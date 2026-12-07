@@ -391,22 +391,41 @@ function G.Update(elapsedTotal)
       local r = math.atan2(-ox, -oy) - facing
       return { -math.sin(r) * d, math.cos(r) * d }
     end
-    local total = 0
+    -- The line starts at your feet and heads straight for the route: points right by you, or
+    -- beside or behind you on the way to the next one (the corner of the walking map you're
+    -- already past), are skipped, so it never hooks back or zigzags before going on.
+    poly[1] = { 0, 0 }
+    local rels = {}
     for i = nearestI + 1, #route do
       local q = rel(route[i])
-      if q then
-        local last = poly[#poly]
-        total = total + math.sqrt((q[1] - last[1]) ^ 2 + (q[2] - last[2]) ^ 2)
-        poly[#poly + 1] = q
-        if total > REACH + 5 then break end
-      end
+      if q then rels[#rels + 1] = q end
+      if #rels > 40 then break end
+    end
+    local first = 1
+    while first < #rels do
+      local q, nx = rels[first], rels[first + 1]
+      local dq = math.sqrt(q[1] ^ 2 + q[2] ^ 2)
+      if dq > 12 then break end
+      local dn = math.sqrt(nx[1] ^ 2 + nx[2] ^ 2)
+      -- going on to the next point means turning back past this one: it's behind you
+      local back = dn > 0 and (q[1] * nx[1] + q[2] * nx[2]) / (dq * dn + 1e-6) < 0.3
+      -- or it's so close it would only make a kink at your feet
+      if dq < 4 or (back and dn < dq + 25) then first = first + 1 else break end
+    end
+    local total = 0
+    for i = first, #rels do
+      local q = rels[i]
+      local last = poly[#poly]
+      total = total + math.sqrt((q[1] - last[1]) ^ 2 + (q[2] - last[2]) ^ 2)
+      poly[#poly + 1] = q
+      if total > REACH + 5 then break end
     end
     local q = rel(cur.target.pt)
     if q and total <= REACH + 5 then poly[#poly + 1] = q end
     -- sample every STEP yards along the polyline
     local seg, segPos = 1, 0
     for i = 1, N + 1 do
-      local want = (i - 1 + flow) * STEP
+      local want = (i - 1 + flow) * STEP + 1.4
       if want > math.min(realDist - 2, REACH) then break end
       local walked = 0
       local placed = false
