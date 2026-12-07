@@ -826,6 +826,12 @@ function UI.Update()
   local cave = NS.Paths and NS.Paths.CaveEntrance and cur.target and cur.target.pt and NS.Paths.CaveEntrance(cur.target.pt)
   if cave and not NS.Paths.InsideCave(cave) then
     notes[#notes + 1] = ("|cff66ccffIt's inside a cave (%s): the arrow takes you to the entrance first.|r"):format(cave.caveName or cave.name or "cave")
+  elseif not cave and NS.Paths and NS.Paths.Underground and cur.target and cur.target.pt then
+    local under = NS.Paths.Underground(cur.target.pt)
+    local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+    if under and not (uz and uz < under + 15) then
+      notes[#notes + 1] = "|cff66ccffIt's down in the cave under the hill: the line takes you in through the cave's mouth.|r"
+    end
   end
   if cur.together and #cur.together > 0 then
     notes[#notes + 1] = ("|cff66ccffAlso here, do them together:|r %s"):format(table.concat(cur.together, ", "))

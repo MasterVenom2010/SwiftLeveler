@@ -597,12 +597,16 @@ local function checkPickupArrival()
   local cur = Core.current
   if not cur or cur.kind ~= "pickup" or not cur.id or not cur.target or not state.pos then arrivedAt = nil return end
   local d = P.dist(state.pos, cur.target.pt)
-  if d and d < 8 then
+  -- Map spots are rough (and a spot over a cave counts only once you're down in it).
+  local under = NS.Paths and NS.Paths.Underground and NS.Paths.Underground(cur.target.pt)
+  local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+  local onTop = under and uz and uz > under + 15
+  if d and d < 15 and not onTop then
     if arrivedFor ~= cur.id then arrivedAt, arrivedFor = GetTime(), cur.id end
-    -- Standing at the giver for 25 seconds without getting the quest.
-    if GetTime() - arrivedAt > 25 and not state.log[cur.id] and GetTime() - (Core.lastQuestWindow or 0) > 30 then
+    -- At the giver for 20 seconds without getting the quest: it isn't there for you (yet).
+    if GetTime() - arrivedAt > 20 and not state.log[cur.id] and GetTime() - (Core.lastQuestWindow or 0) > 30 then
       arrivedAt, arrivedFor = nil, nil
-      Core.NotOffered(cur.id)
+      Core.NotOffered(cur.id, (" here from %s (it may be gone, or want something done first). Moving on"):format(cur.target.label or "that giver"))
     end
   else
     arrivedAt, arrivedFor = nil, nil

@@ -864,6 +864,10 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.7.3"] = {
+    "Caves without their own map (like the Wailing Caverns' outer cave): a spot down in the cave under a hill is reached through the cave's mouth, not on top of the hill.",
+    "No more getting stuck at a quest giver that isn't there: after 20 seconds near it without the quest, the guide moves on (and tries again when you level up).",
+  },
   ["2.7.2"] = {
     "Fixed Lookup: clicking a quest always guides you now (its first quest, its quest giver, or on another continent), and says why when it can't be taken yet.",
     "See rewards: hover a quest in Lookup for its reward items, XP and level; the guide window lists the current quest's rewards (upgrades marked).",

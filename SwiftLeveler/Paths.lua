@@ -209,8 +209,8 @@ local function toEngine(p)
   return { x = p.x, y = p.y, z = p.z }
 end
 local function fromEngine(q, c)
-  if nav.swap then return { c = c, x = q.y, y = q.x } end
-  return { c = c, x = q.x, y = q.y }
+  if nav.swap then return { c = c, x = q.y, y = q.x, z = q.z } end
+  return { c = c, x = q.x, y = q.y, z = q.z }
 end
 
 -- Caves: a stop inside a cave (the game gives the cave its own small map) is reached through
@@ -256,6 +256,48 @@ local function insideCave(cave)
   return m == cave.caveMap
 end
 W.InsideCave = insideCave
+
+-- Caves the game gives no map of their own (the Wailing Caverns' outer cave, many tunnels):
+-- the walking maps still know the ground there is indoors. A stop whose spot has open ground
+-- on top and an indoor floor well below it is in the cave under the hill, so the walk is
+-- asked to end on that floor (it then goes in through the cave's mouth) instead of on top.
+-- -> the floor's height, false when the spot is in the open, nil while the map is still loading.
+local underCache = setmetatable({}, { __mode = "k" })
+local surf = {}
+function W.Underground(to)
+  if not to or not to.c or not to.x then return false end
+  local known = underCache[to]
+  if known ~= nil then return known end
+  local e = navEngine()
+  if not e or type(e.SurfacesAt) ~= "function" or not W.NavAvailable(to.c) then
+    underCache[to] = false
+    return false
+  end
+  local q = toEngine({ x = to.x, y = to.y })
+  local ok, n = pcall(e.SurfacesAt, to.c, q.x, q.y, surf)
+  if not ok then underCache[to] = false return false end
+  if n == nil then return nil end           -- that part of the map is being read
+  local top, topOpen, under = nil, false, nil
+  for i = 1, n do
+    local z, marks = surf[i], surf[-i] or 0
+    if z and (not top or z > top) then top, topOpen = z, marks % 4 < 2 end
+  end
+  if top and topOpen then
+    for i = 1, n do
+      local z, marks = surf[i], surf[-i] or 0
+      if z and marks % 4 >= 2 and z < top - 15 and (not under or z < under) then under = z end
+    end
+  end
+  if e.ReleaseSurfaces then pcall(e.ReleaseSurfaces) end
+  underCache[to] = under or false
+  return under or false
+end
+
+-- Are you down in that cave (rather than on the hill above it)?
+local function downThere(under)
+  local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+  return under and uz and uz < under + 15
+end
 
 function W.NavAvailable(c)
   local e = navEngine()
@@ -307,6 +349,12 @@ local function askNav(from, to)
   elseif nav.target == to and now - nav.asked < 3 then
     return
   end
+  -- Wait (a moment) to learn whether the stop is down in a cave, so the first walk is the right one.
+  local under = W.Underground(to)
+  if under == nil then
+    if nav.underFor ~= to then nav.underFor, nav.underWait = to, now end
+    if now - nav.underWait < 2 then return end
+  end
   if nav.job and e.Cancel then pcall(e.Cancel, nav.job) end
   if nav.coarseJob and e.Cancel then pcall(e.Cancel, nav.coarseJob) end
   if nav.target ~= to then nav.path, nav.coarse = nil, nil end
@@ -317,7 +365,7 @@ local function askNav(from, to)
   local cave = W.CaveEntrance(to)
   local viaCave = cave and not insideCave(cave)
   local goal = viaCave and cave or to
-  local t = toEngine({ x = goal.x, y = goal.y, z = goal.z })
+  local t = toEngine({ x = goal.x, y = goal.y, z = goal.z or (not viaCave and under or nil) })
   t.reach = viaCave and 6 or 40
   local faction = UnitFactionGroup("player")
   local opts = { profile = faction, style = SwiftLevelerDB.routeStyle or "fastest", walkLevel = UnitLevel("player") }
@@ -383,21 +431,27 @@ function W.Steer(to)
   local straight = dist(from, to)
   local cave = W.CaveEntrance(to)
   local viaCave = cave and not insideCave(cave) and (dist(from, cave) or 0) > 12
-  if not straight or (straight < 30 and not viaCave) then return to end
+  local under = not cave and W.Underground(to)
+  local above = under and not downThere(under)     -- on the hill over the cave: follow the walk in
+  if not straight or (straight < 30 and not viaCave and not above) then return to end
   askNav(from, to)
   local route = W.Route(to)
   if route then
     -- Outside a cave the walk ends at its entrance (the spot inside comes last): don't let
     -- the arrow skip ahead to the spot when you're standing on the hill above it.
     local lastI = (viaCave and #route > 2) and (#route - 1) or #route
+    -- Above the cave, its floor under your feet isn't where you are: only the walk's points on
+    -- your own level count as "here".
+    local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+    local function level(p) return not above or not p.z or not uz or math.abs(p.z - uz) < 20 end
     local nearestI, nearestD = 1, math.huge
     for i = 1, lastI do
       local d = dist(from, route[i])
-      if d < nearestD then nearestI, nearestD = i, d end
+      if d < nearestD and level(route[i]) then nearestI, nearestD = i, d end
     end
     for i = nearestI, lastI do
       local p = route[i]
-      if dist(from, p) >= 18 then return p end
+      if dist(from, p) >= 18 or (above and not level(p)) then return p end
     end
     return viaCave and cave or to
   end
