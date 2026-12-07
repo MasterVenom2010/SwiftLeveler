@@ -12,6 +12,9 @@ local ICONS = {
   turnin = { "Interface\\GossipFrame\\ActiveQuestIcon", { 1, 1, 1 }, 16 },
   flight = { "Interface\\Minimap\\Tracking\\FlightMaster", { 1, 1, 1 }, 16 },
   inn = { "Interface\\Minimap\\Tracking\\Innkeeper", { 1, 1, 1 }, 16 },
+  bank = { "Interface\\Minimap\\Tracking\\Banker", { 1, 1, 1 }, 15 },
+  auction = { "Interface\\Minimap\\Tracking\\Auctioneer", { 1, 1, 1 }, 15 },
+  mail = { "Interface\\Minimap\\Tracking\\Mailbox", { 1, 1, 1 }, 14 },
   dungeon = { MEDIA .. "target", { 0.8, 0.55, 1 }, 18 },
   rare = { MEDIA .. "kill", { 1, 0.6, 0.2 }, 18 },
   treasure = { MEDIA .. "loot", { 1, 0.85, 0.3 }, 16 },
@@ -55,6 +58,16 @@ local function collect(mapID)
     end
     addNpcs(E.flightMasters, "flight")
     addNpcs(E.inns, "inn")
+    local X2 = NS.Plus
+    if X2 then
+      addNpcs(X2.banks, "bank")
+      addNpcs(X2.auctions, "auction")
+      for _, id in ipairs(X2.mailboxes or {}) do
+        for _, p in ipairs(P.objectPoints(id)) do
+          if p.pt.m == mapID then out[#out + 1] = { kind = "mail", pt = p.pt, label = "Mailbox" } end
+        end
+      end
+    end
     for _, d in ipairs(P.BuildDungeons() or {}) do
       for _, ent in ipairs(d.entrances) do
         if ent.pt.m == mapID then out[#out + 1] = { kind = "dungeon", pt = ent.pt, label = d.name } end

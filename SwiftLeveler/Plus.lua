@@ -857,6 +857,16 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.5.0"] = {
+    "Flight paths you don't have yet: the guide sends you to pick them up when you're close.",
+    "Shopping page: quest items to buy at the auction house (Auctionator prices) and your next crafting materials, as an Auctionator list.",
+    "Restocking: a button at vendors for the best food, drink and ammo for your level, and a note when you're low near an inn.",
+    "Party panel: party members' levels, what they're doing and quests you share.",
+    "Dungeon runs: time and XP per run, on the Stats page. Settings profiles on the Alts page.",
+    "Finished quests' XP on the XP bar, a disenchant button for enchanters, new trainer spells by name on level up.",
+    "Banks, auction houses and mailboxes on the map; Ember colours; /sl keys for quick key binding.",
+    "Quest names in your language are read from the game in the background.",
+  },
   ["2.4.0"] = {
     "Gear scores from ForeverLevelingBiS when you have it, or from a Pawn scale you import (/sl pawn).",
     "Quest items glow in your bags, in the game's bags and in Baganator.",

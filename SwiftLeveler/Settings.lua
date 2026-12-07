@@ -36,6 +36,7 @@ local OPTIONS = {
   { key = "usePaths", text = "Follow learned paths", tip = "The line bends along paths you've walked instead of going straight over mountains." },
   { key = "usePolestarNav", text = "Real walking routes", tip = "Finds routes over the real ground: town gates, caves, bridges and lifts. Built in (walking maps from Polestar and Leffe, GPL-3.0); uses Polestar's copy instead when Polestar is installed." },
   { key = "avoidEnemyTowns", text = "Walk around enemy towns", tip = "Walking routes go around the other faction's towns and camps, unless your stop is inside one." },
+  { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
   { key = "useSPF", text = "Walking route by Shortest Path Forever", tip = "Only if you have Shortest Path Forever. Swift Leveler picks where to go; Shortest Path Forever shows the way, and the ground line and arrow step aside." },
@@ -44,6 +45,11 @@ local OPTIONS = {
   { key = "autoRepair", text = "Repair at vendors automatically" },
   { key = "guildRepair", text = "Repair from the guild bank first", default = false },
   { key = "tooltips", text = "Quest lines on tooltips" },
+  { key = "restock", text = "Restock food, drink and ammo", tip = "At a vendor, a button to buy the best food and drink for your level (and ammo for hunters). Out in the world, a note when you're low near an inn." },
+  { key = "xpBarMark", text = "Show finished quests' XP on the XP bar", tip = "A green band on the XP bar for the XP waiting in your finished quests." },
+  { key = "disenchantButton", text = "Disenchant button (Enchanting)", tip = "With your bags open, a button that disenchants the next green or blue that isn't an upgrade." },
+  { key = "partyPanel", text = "Party panel", tip = "Party members using Swift Leveler: level, what they're doing and quests you share." },
+  { key = "markQuestMobs", text = "Skull on quest mobs I target", tip = "Puts a skull on your target or mouseover when a quest in your log needs it. Only when you lead the group or play solo.", default = false },
   { key = "bagGlow", text = "Glow quest items in my bags", tip = "Items a quest needs, items that start a quest, and the item the current step uses. Works in the game's bags, Baganator and its look-alikes." },
   { key = "tracker", text = "Swift quest tracker", tip = "Your quests in the order the guide will do them, with what's left and how far. Click one to be guided to it. /sl tracker", after = function() if NS.Plus then NS.Plus.UpdateTracker() end end },
   { key = "zoneBanner", text = "Zone banner when entering a zone", tip = "The zone's name, level range, quests for you there and what the zone route says." },
@@ -243,7 +249,7 @@ local function create()
   choiceRow(-144, "Width", "frameWidth", { { 300, "Narrow" }, { 340, "Normal" }, { 400, "Wide" }, { 460, "Widest" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end)
   choiceRow(-168, "Font", "font", { { "game", "Game" }, { "clean", "Clean" }, { "classic", "Classic" }, { "fancy", "Fancy" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end)
   choiceRow(-24, "Skin", "skin", { { "swift", "Swift" }, { "blizzard", "Blizzard" }, { "classic", "Classic" }, { "glass", "Glass" } }, function() NS.UI.ApplySkin() end)
-  choiceRow(-48, "Colours", "scheme", { { "dusk", "Dusk" }, { "night", "Night" }, { "graphite", "Graphite" } }, function() NS.UI.ApplySkin() end)
+  choiceRow(-48, "Colours", "scheme", { { "dusk", "Dusk" }, { "night", "Night" }, { "graphite", "Graphite" }, { "ember", "Ember" } }, function() NS.UI.ApplySkin() end)
   choiceRow(-72, "Opacity", "opacity", { { 1, "100%" }, { 0.85, "85%" }, { 0.7, "70%" }, { 0.5, "50%" } }, function() NS.UI.ApplySkin() end)
   choiceRow(-192, "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
     if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end

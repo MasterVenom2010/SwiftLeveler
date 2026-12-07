@@ -130,6 +130,10 @@ function E.SpecialSteps(st)
         note = "New spells are ready at level " .. level .. ".", soft = d > 1500 }
     end
   end
+  if NS.Plus and NS.Plus.FlightStep then
+    local ok, f = pcall(NS.Plus.FlightStep, st)
+    if ok and f then out[#out + 1] = f end
+  end
   return out
 end
 

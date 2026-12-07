@@ -121,6 +121,7 @@ local SCHEMES = {
   dusk = { name = "Dusk", tint = { 1, 1, 1 } },
   night = { name = "Night", tint = { 0.6, 0.6, 0.7 } },
   graphite = { name = "Graphite", tint = { 1.6, 1.55, 1.45 } },
+  ember = { name = "Ember", tint = { 1.7, 1.05, 0.7 } },
 }
 UI.SKINS, UI.SCHEMES = SKINS, SCHEMES
 

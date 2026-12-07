@@ -90,6 +90,13 @@ You also need **QuestieDB**. Restart the game after adding new folders.
 - **Quest tracker.** Your quests in the order the guide will do them, with what's left and how far (`/sl tracker`, off by default).
 - **Zone banner.** Entering a zone shows its levels, your quests there and what the zone route says.
 - **Your race's written route.** Worked out once on its own in the background, ready in Guides.
+- **Flight paths you still need.** Every flight master is known, so when one of your faction is close and you don't have its flight path, the guide sends you to it.
+- **Shopping** (`/sl shopping`). Items your quests need that you could buy at the auction house (with Auctionator prices), and the materials for your next profession steps, made into an Auctionator shopping list with one click.
+- **Restocking.** At a vendor, a button to buy the best food and drink for your level (and arrows or bullets for hunters). Out in the world, a note when you're low near an inn.
+- **Party panel.** Party members using Swift Leveler: level, what they're doing and how many quests you share.
+- **Dungeon runs.** Time and XP of every run, on the Stats page.
+- **Settings profiles.** Save and load sets of settings on the Alts page, or `/sl profile save NAME` and `/sl profile load NAME`.
+- **More.** Finished quests' XP shown on the XP bar, a disenchant button for enchanters, the names of new spells at your trainer when you level, banks, auction houses and mailboxes on the map, a skull on quest mobs you target (off by default), and `/sl keys` for quick key binding.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
 ## Requires

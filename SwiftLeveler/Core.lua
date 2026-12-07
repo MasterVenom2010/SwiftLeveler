@@ -95,6 +95,12 @@ local defaults = {
   zoneBanner = true,
   autoRoute = true,
   gearSource = "auto",
+  getFlightPaths = true,
+  restock = true,
+  xpBarMark = true,
+  disenchantButton = true,
+  partyPanel = true,
+  markQuestMobs = false,
   followEUI = true,
   revealMap = false,
 }
@@ -951,6 +957,9 @@ local function help()
   print("  /sl play  - Wyvern Run, a small game for flights")
   print("  /sl tracker  - the Swift quest tracker on or off")
   print("  /sl pawn  - import a Pawn scale for gear scores")
+  print("  /sl shopping  - quest items to buy and crafting materials")
+  print("  /sl profile save NAME | load NAME  - settings profiles")
+  print("  /sl keys  - quick key binding")
   print("  /sl paths  - how much of the world the addon has learned to walk")
   print("  /sl welcome  - show the welcome again")
   print("  /sl skip  - skip the current quest")
@@ -1025,6 +1034,16 @@ SlashCmdList.SWIFTLEVELER = function(input)
     SwiftLevelerDB.tracker = not SwiftLevelerDB.tracker
     NS.Plus.UpdateTracker()
     msg("Quest tracker " .. (SwiftLevelerDB.tracker and "on." or "off."))
+  elseif cmd == "shopping" or cmd == "shop" then
+    NS.Hub.Toggle("shopping")
+  elseif cmd == "profile" then
+    local sub, name = (arg or ""):match("^(%S*)%s*(.-)%s*$")
+    if sub == "save" and name ~= "" then NS.Plus.SaveProfile(name)
+    elseif sub == "load" and name ~= "" then NS.Plus.LoadProfile(name)
+    else NS.Hub.Toggle("alts") end
+  elseif cmd == "keys" then
+    if QuickKeybindFrame then pcall(ShowUIPanel, QuickKeybindFrame)
+    elseif KeyBindingFrame_LoadUI then pcall(KeyBindingFrame_LoadUI) pcall(ShowUIPanel, KeyBindingFrame) end
   elseif cmd == "pawn" then
     NS.Plus.ImportPawn()
   elseif cmd == "play" or cmd == "game" then
