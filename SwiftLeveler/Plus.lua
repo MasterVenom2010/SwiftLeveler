@@ -864,6 +864,9 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.5"] = {
+    "Moves on to the next stop within about a second after you loot, pick up, accept or hand in, instead of up to several seconds.",
+  },
   ["2.6.4"] = {
     "At a quest's objectives the ground line steps aside so only the marked targets show; it comes back when you leave the area (setting: Hide the line at quest objectives).",
   },

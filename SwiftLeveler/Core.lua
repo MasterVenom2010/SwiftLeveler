@@ -263,7 +263,15 @@ local lastPlan = 0
 function Core.Replan(force)
   if not ready or not P.index then return end
   local now = GetTime()
-  if not force and now - lastPlan < 1 then return end
+  if not force and now - lastPlan < 1 then
+    -- Too soon after the last plan: don't drop it, run it as soon as the second is up, so a
+    -- finished objective moves you on within a second instead of waiting for the ticker.
+    if not Core.replanQueued and C_Timer and C_Timer.After then
+      Core.replanQueued = true
+      C_Timer.After(1 - (now - lastPlan) + 0.05, function() Core.replanQueued = false Core.Replan(true) end)
+    end
+    return
+  end
   lastPlan = now
   if dirtyDone then readCompleted(); dirtyDone = false end
   if dirtyLog then
@@ -858,7 +866,8 @@ onEvent = (function(_, event, arg1, arg2)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
       "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "PLAYER_XP_UPDATE", "QUEST_DETAIL",
       "QUEST_PROGRESS", "QUEST_COMPLETE", "GOSSIP_SHOW", "QUEST_GREETING",
-      "PLAYER_MOUNT_DISPLAY_CHANGED" }) do
+      "PLAYER_MOUNT_DISPLAY_CHANGED", "UI_INFO_MESSAGE", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED",
+      "LOOT_CLOSED" }) do
       pcall(f.RegisterEvent, f, e)
     end
     Core.HookQuestSelection()
@@ -883,17 +892,26 @@ onEvent = (function(_, event, arg1, arg2)
   elseif event == "QUEST_LOG_UPDATE" then
     dirtyLog = true
     Core.Replan(false)
+  elseif event == "UI_INFO_MESSAGE" or event == "QUEST_WATCH_UPDATE" or event == "LOOT_CLOSED"
+    or (event == "UNIT_QUEST_LOG_CHANGED" and arg1 == "player") then
+    -- "Item: 1/1", a looted quest item, a tracker update: the quest log changes a moment
+    -- later, so read it right after that and once more to be sure.
+    dirtyLog = true
+    C_Timer.After(0.2, function() dirtyLog = true Core.Replan(true) end)
+    C_Timer.After(0.9, function() dirtyLog = true Core.Replan(true) end)
   elseif event == "QUEST_TURNED_IN" then
     if arg1 then state.done[arg1] = true end
     dirtyLog = true
-    C_Timer.After(0.5, function() Core.Replan(true) end)
+    C_Timer.After(0.3, function() Core.Replan(true) end)
+    C_Timer.After(1.2, function() dirtyLog = true Core.Replan(true) end)
   elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" then
     if event == "QUEST_ACCEPTED" then
       Core.MarkAccepted()
       if NS.Tools then NS.Tools.QuestAccepted((arg2 and arg2 > 0) and arg2 or arg1) end
     end
     dirtyLog = true
-    C_Timer.After(0.3, function() Core.Replan(true) end)
+    C_Timer.After(0.2, function() Core.Replan(true) end)
+    C_Timer.After(1.2, function() dirtyLog = true Core.Replan(true) end)
   elseif event == "PLAYER_LEVEL_UP" then
     C_Timer.After(1, function() Core.Replan(true) end)
   else
