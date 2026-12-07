@@ -92,13 +92,13 @@ local function readCamera(now)
   shoulder = cvarNum("test_cameraOverShoulder") or 0
 end
 
-local function project(x, z, camBack, camUp, w, h)
+local function project(x, z, camBack, camUp, w, h, ground)
   -- camera sits behind and above the player, looking at the player's chest
   local lookY, lookZ = 1.2 - camUp, camBack
   local len = math.sqrt(lookY * lookY + lookZ * lookZ)
   local fy, fz = lookY / len, lookZ / len           -- forward
   local uy, uz = fz, -fy                             -- up (perpendicular, in the y/z plane)
-  local px, py, pz = x - shoulder, -camUp, z + camBack          -- point relative to the camera
+  local px, py, pz = x - shoulder, -camUp + (ground or 0), z + camBack   -- point relative to the camera
   local depth = py * fy + pz * fz
   if depth < 0.5 then return nil end
   local up = py * uy + pz * uz
@@ -107,6 +107,125 @@ local function project(x, z, camBack, camUp, w, h)
 end
 
 local function mix(a, b, t) return a + (b - a) * t end
+
+---------------------------------------------------------------------------------------------
+-- The exact camera. Addons aren't told where the camera points, so the line assumes it looks
+-- the way you face, tilted the usual amount. When the game has its own waypoint marker
+-- (C_Navigation: the marker the game itself draws over a waypoint, at that spot's place on the
+-- screen), we put a hidden waypoint on the route ahead and read where the game draws it. From
+-- that we work out how far the camera is turned from your facing and how far it tilts, so the
+-- line is drawn where the route really is, even while you swing the camera around.
+---------------------------------------------------------------------------------------------
+local cal = { yaw = 0, pitch = nil, seen = -1e9, placedAt = -1e9 }
+G.cal = cal
+
+local function navReady()
+  return type(C_Navigation) == "table" and type(C_Navigation.GetFrame) == "function"
+    and C_Map and C_Map.SetUserWaypoint and C_Map.GetMapPosFromWorldPos and C_Map.GetBestMapForUnit
+    and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
+end
+
+local function calOn()
+  local db = SwiftLevelerDB
+  -- our own marker would move the map pin you asked for, so not while that's on
+  return db and db.exactLine ~= false and not db.blizzardPin and navReady()
+end
+
+local function hideBlizzardMarker(hide)
+  if SuperTrackedFrame and SuperTrackedFrame.SetAlpha then
+    pcall(SuperTrackedFrame.SetAlpha, SuperTrackedFrame, hide and 0 or 1)
+  end
+end
+
+function G.StopExact()
+  if cal.ours then
+    if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+    hideBlizzardMarker(false)
+  end
+  cal.ours, cal.placed, cal.yaw, cal.pitch = nil, nil, 0, nil
+end
+
+-- Put our marker on `pt` (a world point with height z, or nil).
+local function placeMarker(pt, now)
+  if now - cal.placedAt < 1 then return end
+  -- a waypoint you set yourself stays yours
+  if not cal.ours and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then return end
+  local m = C_Map.GetBestMapForUnit("player")
+  if not m then return end
+  local ok, mid, mp = pcall(C_Map.GetMapPosFromWorldPos, pt.c, CreateVector2D(pt.x, pt.y), m)
+  if not ok or not mp then return end
+  local okp, point = pcall(UiMapPoint.CreateFromCoordinates, mid or m, mp.x, mp.y)
+  if not okp or not point then return end
+  if NS.Core and NS.Core.MarkOwnPin then NS.Core.MarkOwnPin() end
+  if not pcall(C_Map.SetUserWaypoint, point) then return end
+  pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+  hideBlizzardMarker(true)
+  cal.ours, cal.placed, cal.placedAt = true, { c = pt.c, x = pt.x, y = pt.y, z = pt.z }, now
+end
+
+-- Where the game draws our marker, in this frame's units (from its bottom-left), or nil.
+local function markerOnScreen()
+  local ok, nf = pcall(C_Navigation.GetFrame)
+  if not ok or not nf or not nf.GetCenter or not nf:IsVisible() then return nil end
+  if C_Navigation.WasClampedToScreen and C_Navigation.WasClampedToScreen() then return nil end
+  local cx, cy = nf:GetCenter()
+  if not cx then return nil end
+  local k = (nf:GetEffectiveScale() or 1) / (frame:GetEffectiveScale() or 1)
+  return cx * k - (frame:GetLeft() or 0), cy * k - (frame:GetBottom() or 0)
+end
+
+-- Work out the camera's turn (yaw, from your facing) and tilt from where the marker is drawn.
+local function calibrate(now, facing, zoom, w, h)
+  if not cal.placed then return end
+  local sx, sy = markerOnScreen()
+  if not sx then return end
+  local ox, oy = NS.UI.Offset(cal.placed)
+  if not ox then return end
+  local d = math.sqrt(ox * ox + oy * oy)
+  if d < 8 then return end                          -- too close to tell the angles apart
+  local bearing = math.atan2(-ox, -oy)
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  local ground = (cal.placed.z and uz) and math.max(-15, math.min(15, cal.placed.z - uz)) or 0
+  local pitch = cal.pitch or (PITCH + math.rad(tonumber(SwiftLevelerDB.lineTilt) or 0))
+  local function at(yaw, pt)
+    local r = bearing - facing - yaw
+    local cb, cu = zoom * math.cos(pt), zoom * math.sin(pt) + 1.6
+    return project(-math.sin(r) * d, math.cos(r) * d, cb, cu, w, h, ground)
+  end
+  -- yaw: the marker's left/right place (bisection; the screen x falls as the yaw grows)
+  -- search the turns that keep the marker in front of the camera (up to ~65 degrees either side)
+  local r0 = bearing - facing
+  r0 = (r0 + math.pi) % (2 * math.pi) - math.pi
+  local lo, hi = r0 - 1.15, r0 + 1.15
+  local xlo, xhi = at(lo, pitch), at(hi, pitch)
+  if not (xlo and xhi) then return end
+  if (xlo - sx) * (xhi - sx) > 0 then return end
+  for _ = 1, 24 do
+    local mid = (lo + hi) / 2
+    local xm = at(mid, pitch)
+    if not xm then return end
+    if (xm - sx) * (xlo - sx) > 0 then lo, xlo = mid, xm else hi = mid end
+  end
+  local yaw = (lo + hi) / 2
+  -- tilt: the marker's height on the screen, with that yaw
+  local plo, phi = -0.2, 1.3
+  local _, ylo = at(yaw, plo)
+  local _, yhi = at(yaw, phi)
+  if ylo and yhi and (ylo - sy) * (yhi - sy) <= 0 then
+    for _ = 1, 24 do
+      local mid = (plo + phi) / 2
+      local _, ym = at(yaw, mid)
+      if not ym then break end
+      if (ym - sy) * (ylo - sy) > 0 then plo, ylo = mid, ym else phi = mid end
+    end
+    local p = (plo + phi) / 2
+    cal.pitch = cal.pitch and (cal.pitch + (p - cal.pitch) * 0.35) or p
+  end
+  local dy = yaw - cal.yaw
+  dy = (dy + math.pi) % (2 * math.pi) - math.pi
+  cal.yaw = cal.yaw + dy * 0.5
+  cal.seen = now
+end
 
 function G.Update(elapsedTotal)
   local db = SwiftLevelerDB
@@ -172,15 +291,34 @@ function G.Update(elapsedTotal)
   else
     G.inArea = false
   end
+  local zoom = math.max(2, zoomNow)
+  local w, h = frame:GetWidth(), frame:GetHeight()
+  if not w or w < 10 or not h or h < 10 then G.reason = "the game view has no size yet" hideAll() return end
+  -- The exact camera, when the game's waypoint marker can tell us (see above).
+  if calOn() then
+    local ok = pcall(calibrate, elapsedTotal, facing, zoom, w, h)
+    -- the marker sits on the route ahead: 20 yd or more away, moved on when you near it
+    local mark = aim ~= cur.target.pt and aim or cur.target.pt
+    local md = NS.Planner.dist(NS.Core.state.pos, mark) or 0
+    local pd = cal.placed and NS.Planner.dist(NS.Core.state.pos, cal.placed) or 0
+    if md >= 20 and (not cal.placed or pd < 15 or pd > 90 or (NS.Planner.dist(cal.placed, mark) or 0) > 25) then
+      pcall(placeMarker, mark, elapsedTotal)
+    end
+    if elapsedTotal - cal.seen > 1.5 then
+      -- marker out of sight for a while: ease back to the usual camera
+      cal.yaw = cal.yaw * 0.9
+      if cal.pitch then cal.pitch = nil end
+    end
+  elseif cal.ours then
+    G.StopExact()
+  end
+  facing = facing + (cal.yaw or 0)
   local bearing = math.atan2(-dx, -dy)
   local rel = bearing - facing
   rel = (rel + math.pi) % (2 * math.pi) - math.pi   -- -pi..pi, positive = to your left
 
-  local zoom = math.max(2, zoomNow)
-  local pitch = PITCH + math.rad(tonumber(db.lineTilt) or 0)
+  local pitch = cal.pitch or (PITCH + math.rad(tonumber(db.lineTilt) or 0))
   local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
-  local w, h = frame:GetWidth(), frame:GetHeight()
-  if not w or w < 10 or not h or h < 10 then G.reason = "the game view has no size yet" hideAll() return end
   G.reason = nil
   local k = h / 768                                  -- sizes follow the screen, not the UI scale
   local near = realDist < 15
