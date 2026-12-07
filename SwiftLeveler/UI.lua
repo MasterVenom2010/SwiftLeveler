@@ -528,12 +528,19 @@ function NS.OnScreen(f)
 end
 
 -- Big windows shrink to fit small or short screens (1280x720, windowed mode, big UI scale).
+-- Leaves room at the bottom for action bars and the XP bar, which many UIs draw on top.
 function NS.FitToScreen(f)
   if not f or not f.GetHeight then return end
   local h, w = f:GetHeight() or 0, f:GetWidth() or 0
   if h <= 0 or w <= 0 then return end
-  local s = math.min(1, (UIParent:GetHeight() - 40) / h, (UIParent:GetWidth() - 40) / w)
-  f:SetScale(math.max(0.5, s))
+  local s = math.min(1, (UIParent:GetHeight() - 170) / h, (UIParent:GetWidth() - 40) / w)
+  s = math.max(0.5, s)
+  f:SetScale(s)
+  -- sit between the top of the screen and the action bars
+  if f.swiftCentered ~= false then
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", 0, -30 / s)
+  end
 end
 
 local watched = {}

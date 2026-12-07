@@ -589,6 +589,7 @@ local function create()
   hub:SetSize(580, 36 + 30 + ROWS * ROW_H + 26)
   hub:SetFrameStrata("HIGH")
   hub:SetPoint("CENTER")
+  hub.swiftCentered = false
   hub:SetMovable(true)
   hub:EnableMouse(true)
   hub:RegisterForDrag("LeftButton")
