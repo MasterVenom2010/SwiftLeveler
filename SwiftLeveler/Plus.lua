@@ -866,6 +866,7 @@ end
 
 X.NEWS = {
   ["2.7.5"] = {
+    "The quest giver you're heading to gets a big red glowing ! (or ? to hand in) over their head once you're close. Settings, Quests to turn it off.",
     "Quest tracker follows the guide: its current step and the next ones on top, in the guide's order, then your other quests.",
     "Grind spots: when quests run short, the guide card suggests the best mobs nearby with XP per hour and the time to your next level (/sl grind to go there, or the Grind spots page).",
     "XP per hour by zone and hub on the Stats page, and the guide window says how this session compares with your usual pace.",

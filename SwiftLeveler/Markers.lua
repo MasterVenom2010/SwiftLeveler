@@ -185,6 +185,12 @@ end
 local function release(unit)
   local f = markers[unit]
   if f then
+    if rawget(f, "giver") then
+      f.giver = nil
+      local mk = rawget(f, "mark")
+      if mk then mk:Hide() end
+      f.glow:SetSize(120, 120)
+    end
     f:Hide()
     f:ClearAllPoints()
     markers[unit] = nil
@@ -192,9 +198,70 @@ local function release(unit)
   end
 end
 
+---------------------------------------------------------------------------------------------
+-- The quest giver you're heading to: a big red glowing "!" (or "?" to hand in) over them.
+-- Friendly NPC name plates are switched on while you're close, so the marker has somewhere to
+-- sit, and switched back to how you had them when you leave.
+---------------------------------------------------------------------------------------------
+
+local GIVER_COLOR = { 1, 0.15, 0.1 }
+
+-- The NPC the current step wants you to talk to: its id (when known) and name.
+local function giverWanted()
+  local cur = NS.Core and NS.Core.current
+  if not cur or not cur.target or (cur.kind ~= "pickup" and cur.kind ~= "turnin") then return nil end
+  local pt = cur.target.pt
+  local id = pt and pt.hk == "n" and pt.hid or nil
+  local name = cur.target.label
+  if name then name = name:gsub("^Flight master: ", "") end
+  return id, name, cur.kind, pt
+end
+
+local function isGiver(unit)
+  local id, name, kind = giverWanted()
+  if not kind then return nil end
+  local npc = npcIDFor(unit)
+  if id and npc then return npc == id and kind or nil end
+  local ok, uname = pcall(UnitName, unit)
+  if ok and uname and not isSecret(uname) and name and uname == name then return kind end
+  return nil
+end
+
+local function showGiver(unit, kind)
+  local plate = C_NamePlate.GetNamePlateForUnit(unit)
+  if not plate then return end
+  local f = table.remove(pool) or newMarker()
+  local ok = pcall(f.SetPoint, f, "BOTTOM", plate, "TOP", 0, 18)
+  if not ok then pool[#pool + 1] = f return end
+  local c = GIVER_COLOR
+  f.icon:SetTexture(nil)
+  if not rawget(f, "mark") then
+    f.mark = f:CreateFontString(nil, "OVERLAY")
+    f.mark:SetFont("Fonts\\FRIZQT__.TTF", 52, "THICKOUTLINE")
+    f.mark:SetPoint("CENTER", 0, 2)
+  end
+  f.mark:SetText(kind == "turnin" and "?" or "!")
+  f.mark:SetTextColor(c[1], c[2], c[3])
+  f.mark:Show()
+  f.glow:SetVertexColor(c[1], c[2], c[3])
+  f.rays:SetVertexColor(c[1], c[2], c[3])
+  f.glow:SetSize(150, 150)
+  f.text:SetText(kind == "turnin" and "Hand in" or "Quest")
+  f.text:SetTextColor(1, 0.35, 0.3)
+  f:SetScale((SwiftLevelerDB.markerScale or 1) * 1.1)
+  f:Show()
+  f.giver = true
+  markers[unit] = f
+end
+
 local function show(unit)
   release(unit)
   if not SwiftLevelerDB.markers then return end
+  if SwiftLevelerDB.giverMarker ~= false and not UnitCanAttack("player", unit) then
+    local kind = isGiver(unit)
+    if kind then showGiver(unit, kind) end
+    return
+  end
   if not UnitCanAttack("player", unit) or UnitIsDead(unit) then return end
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
   if not plate then return end
@@ -314,6 +381,48 @@ end
 -- Events
 ---------------------------------------------------------------------------------------------
 
+-- Friendly NPC name plates while you're near the quest giver (out of combat only).
+local plateCVar, savedPlate, lastGiver
+local function wantFriendlyPlates(on)
+  if InCombatLockdown() or not C_CVar then return end
+  plateCVar = plateCVar or (C_CVar.GetCVar("nameplateShowFriendlyNPCs") and "nameplateShowFriendlyNPCs")
+    or (C_CVar.GetCVar("nameplateShowFriends") and "nameplateShowFriends")
+  if not plateCVar then return end
+  local db = SwiftLevelerDB
+  if on then
+    if db.savedFriendPlates == nil then
+      db.savedFriendPlates = C_CVar.GetCVar(plateCVar) or "0"
+      if db.savedFriendPlates ~= "1" then pcall(C_CVar.SetCVar, plateCVar, "1") end
+    end
+  elseif db.savedFriendPlates ~= nil then
+    if db.savedFriendPlates ~= "1" then pcall(C_CVar.SetCVar, plateCVar, db.savedFriendPlates) end
+    db.savedFriendPlates = nil
+  end
+end
+
+local giverTick = CreateFrame("Frame")
+local acc = 0
+giverTick:SetScript("OnUpdate", function(_, e)
+  acc = acc + e
+  if acc < 0.5 then return end
+  acc = 0
+  if not SwiftLevelerDB or not NS.Core then return end
+  local id, name, kind, pt = giverWanted()
+  local key = kind and (tostring(id) .. ":" .. tostring(name)) or nil
+  local near = false
+  if kind and pt and SwiftLevelerDB.giverMarker ~= false and SwiftLevelerDB.markers then
+    local here = NS.Core.LivePos and NS.Core.LivePos()
+    local d = here and NS.Planner.dist(here, pt)
+    near = d ~= nil and d < 90
+  end
+  wantFriendlyPlates(near)
+  -- the step changed: put the marker on the new quest giver
+  if key ~= lastGiver then
+    lastGiver = key
+    M.RefreshAll()
+  end
+end)
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 ev:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
@@ -329,6 +438,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
     if unit and markers[unit] and UnitIsDead(unit) then release(unit) end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if M.pendingFar then M.ApplyFar() end
+    lastGiver = nil
   end
 end)
 
