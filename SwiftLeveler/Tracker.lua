@@ -344,6 +344,7 @@ local function size() return SIZES[db().trackerSize or "large"] or SIZES.large e
 
 local SECTION_ORDER = { "current", "turnin", "here", "zone" }
 -- ("current" stays empty now: the quest you're on is shown in the guide block on top.)
+local function L(t) return NS.UI and NS.UI.L and NS.UI.L(t) or t end
 local SECTION_NAME = { current = "Now", turnin = "Hand in now", here = "Here", zone = "This zone", gray = "Gray quests" }
 local items, itemBtns = {}, {}
 local spotsFor
@@ -614,7 +615,7 @@ local function buildItems(list, pos)
     local tag
     if e.failed then tag = RED .. "failed|r"
     elseif e.complete then tag = GREEN .. "+" .. fmtXP(e.xp) .. "|r"
-    elseif e.worth then tag = GREEN .. "worth it|r" end
+    elseif e.worth then tag = GREEN .. L("worth it") .. "|r" end
     items[#items + 1] = { kind = "quest", e = e, cur = cur,
       text = ("%s(%d)|r %s%s|r%s"):format(levelColor(e.level), e.level, cur and "|cffffffff" or (e.complete and GREEN or WHITE), e.name, tag and ("  " .. tag) or ""),
       right = fmtDist(e.dist), pt = e.best and e.best.pt, item = questItem(e) }
@@ -622,7 +623,7 @@ local function buildItems(list, pos)
     if e.complete then
       local who = e.best and e.best.label
       items[#items + 1] = { kind = "turnin", e = e, cur = cur,
-        text = ("   %sHand in to|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
+        text = ("   %s" .. L("Hand in to") .. "|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
     else
       for _, o in ipairs(e.objs) do
         local count
@@ -643,7 +644,7 @@ local function buildItems(list, pos)
     local isFolded = foldable and folded(key)
     items[#items + 1] = { kind = "section", key = key, foldable = foldable, folded = isFolded,
       text = (foldable and (isFolded and "|TInterface\\Buttons\\UI-PlusButton-Up:12:12:0:0|t " or "|TInterface\\Buttons\\UI-MinusButton-Up:12:12:0:0|t ") or "")
-        .. (key == "current" and RED or GOLD) .. (label or SECTION_NAME[key]) .. "|r",
+        .. (key == "current" and RED or GOLD) .. (label or L(SECTION_NAME[key])) .. "|r",
       right = n and (DIM .. n .. "|r") or "" }
     return not isFolded
   end
@@ -666,7 +667,7 @@ local function buildItems(list, pos)
     end
   end
   if #guideSteps > 0 then
-    items[#items + 1] = { kind = "section", key = "guide", text = RED .. ((C.guideName and ("Guide: " .. C.guideName)) or "Your guide") .. "|r", right = "" }
+    items[#items + 1] = { kind = "section", key = "guide", text = RED .. ((C.guideName and ("Guide: " .. C.guideName)) or L("Your guide")) .. "|r", right = "" }
   end
   local UI = NS.UI
   for i, st in ipairs(guideSteps) do
@@ -684,7 +685,7 @@ local function buildItems(list, pos)
       if e.complete then
         local who = e.best and e.best.label
         items[#items + 1] = { kind = "turnin", e = e, cur = isCur,
-          text = ("    %sHand in to|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
+          text = ("    %s" .. L("Hand in to") .. "|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
       elseif st.kind == "do" or st.kind == "turnin" then
         for _, o in ipairs(e.objs) do
           local count
@@ -695,7 +696,7 @@ local function buildItems(list, pos)
       end
     elseif st.kind == "pickup" and st.target and st.target.label and isCur then
       items[#items + 1] = { kind = "steptarget", st = st, cur = true,
-        text = ("    %sFrom|r %s"):format(DIM, st.target.label) }
+        text = ("    %s" .. L("From") .. "|r %s"):format(DIM, st.target.label) }
     end
   end
   if db().trackerFolded then return end
@@ -739,7 +740,7 @@ local function buildItems(list, pos)
   if by.gray and #by.gray > 0 then
     if section("gray", #by.gray, true) then
       for _, e in ipairs(by.gray) do addQuest(e, false) end
-      items[#items + 1] = { kind = "drop", text = "   " .. ORANGE .. "Drop gray quests...|r", right = "" }
+      items[#items + 1] = { kind = "drop", text = "   " .. ORANGE .. L("Drop gray quests...") .. "|r", right = "" }
     end
   end
 end
@@ -835,7 +836,7 @@ function T.Refresh(force)
     if #items == 0 then
       local r = rows[1] or newRow(1)
       r.item = nil
-      r.text:SetText(DIM .. "No quests in your log.|r")
+      r.text:SetText(DIM .. L("No quests in your log.") .. "|r")
       r.right:SetText("")
       r.arrow:Hide()
       r.bg:SetColorTexture(0, 0, 0, 0)

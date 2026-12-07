@@ -1041,6 +1041,9 @@ local function help()
   print("  /sl rares | professions | talents  - open that page of the hub")
   print("  /sl undo  - take back the last skip")
   print("  /sl report  - a bug report to copy and send")
+  print("  /sl grind  - go to the best grind spot near you")
+  print("  /sl perf  - what the addon costs (memory and time)")
+  print("  /sl quicksetup  - the three setup questions again")
   print("  /sl route  - work out a fixed 1-60 route for your race (/sl route here: the next 10 levels)")
   print("  /sl stats  - your recorded step times and XP per hour")
   print("  /sl alts | gear | travel | zones  - your characters, upgrades near you, boat times, the zone route")
@@ -1172,6 +1175,12 @@ SlashCmdList.SWIFTLEVELER = function(input)
     end
     SwiftLevelerDB.mapBounds = out
     print(("|cff33ccffSwift Leveler|r: saved %d maps. They are written to the SavedVariables file when you /reload or log out."):format(n))
+  elseif cmd == "grind" then
+    if NS.Growth then NS.Growth.GoGrind() end
+  elseif cmd == "perf" then
+    if NS.Growth then NS.Growth.Perf() end
+  elseif cmd == "setup-guide" or cmd == "quicksetup" then
+    if NS.Growth then NS.Growth.ShowSetup() end
   elseif cmd == "undo" then
     Core.UndoSkip()
   elseif cmd == "welcome" then

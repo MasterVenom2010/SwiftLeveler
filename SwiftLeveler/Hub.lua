@@ -482,6 +482,7 @@ function builders.explore()
 end
 
 function builders.stats()
+  if NS.Growth and NS.Growth.StatsInto then pcall(NS.Growth.StatsInto, items) end
   if NS.Plus and NS.Plus.RunsInto then pcall(NS.Plus.RunsInto, items) end
   local T = NS.Tools
   if not T then return end

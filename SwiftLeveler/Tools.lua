@@ -42,6 +42,34 @@ function T.ReportText()
   else
     add("Step: none")
   end
+  -- What the guide and the arrow were doing, so a wrong turn can be traced.
+  pcall(function()
+    local function at(pt)
+      if not pt then return "?" end
+      local info = pt.m and C_Map.GetMapInfo(pt.m)
+      return ("%s (%s) %.1f, %.1f [c%s %.0f,%.0f]"):format(info and info.name or "?", tostring(pt.m), (pt.mx or 0) * 100, (pt.my or 0) * 100,
+        tostring(pt.c), pt.x or 0, pt.y or 0)
+    end
+    if cur and cur.target then
+      add(("Target: %s at %s%s"):format(cur.target.label or "?", at(cur.target.pt), cur.target.areaR and (" area " .. math.floor(cur.target.areaR)) or ""))
+    end
+    if cur and cur.after then add(("Then: %s %s"):format(cur.after.kind or "?", cur.after.name or "?")) end
+    local P = NS.Paths
+    if P and cur and cur.target and cur.target.pt then
+      local aim = P.Steer and P.Steer(cur.target.pt)
+      if aim and aim ~= cur.target.pt then add(("Arrow aims at: %s"):format(at(aim))) end
+      local under = P.Underground and P.Underground(cur.target.pt)
+      add(("Floor: you %s, goal %s, underground %s, off route %s, route ahead %s"):format(
+        tostring(P.PlayerZ and P.PlayerZ() and math.floor(P.PlayerZ())), tostring(P.GoalZ and P.GoalZ(cur.target.pt) and math.floor(P.GoalZ(cur.target.pt))),
+        tostring(under and math.floor(under) or under), tostring(P.FollowOff and math.floor(P.FollowOff())), tostring(P.RouteAhead and #(P.RouteAhead(cur.target.pt) or {}))))
+    end
+    local home = SwiftLevelerCharDB.home
+    if home then add(("Hearth: %s, ready %s, at home %s"):format(home.name or "?", tostring(NS.Travel and NS.Travel.HearthReady and NS.Travel.HearthReady()),
+      tostring(NS.Travel and NS.Travel.AtHome and NS.Travel.AtHome(p)))) end
+    local nxt = {}
+    for i = 2, math.min(5, #(Core.steps or {})) do local s = Core.steps[i] nxt[#nxt + 1] = (s.kind or "?") .. " " .. (s.name or "?") end
+    if #nxt > 0 then add("Up next: " .. table.concat(nxt, "; ")) end
+  end)
   local c = SwiftLevelerCharDB
   add(("Mode: %s"):format(c.dungeon and "dungeon" or c.guideList and ("guide " .. c.guideList.name) or c.point and "going to a place" or c.focus and "your pick" or "best route"))
   add(("Quest log: %d/%d, data: %s"):format(st.logCount or 0, st.logMax or 0, NS.Planner.DebugInfo()))

@@ -866,6 +866,13 @@ end
 
 X.NEWS = {
   ["2.7.5"] = {
+    "Quest tracker follows the guide: its current step and the next ones on top, in the guide's order, then your other quests.",
+    "Grind spots: when quests run short, the guide card suggests the best mobs nearby with XP per hour and the time to your next level (/sl grind to go there, or the Grind spots page).",
+    "XP per hour by zone and hub on the Stats page, and the guide window says how this session compares with your usual pace.",
+    "Quests the data has no spot for learn one: where you make progress is remembered and used next time (on every character).",
+    "Class quests (pets, spells, class items) come up as soon as you can take them.",
+    "Quick setup for new players: three questions and a short tour (/sl quicksetup to see it again). New keys: show the current step on the map, fold the tracker, go to the best grind spot.",
+    "The ! report now includes what the guide and the arrow were doing. /sl perf shows what the addon costs. Tracker words in German, French, Spanish, Portuguese and Russian.",
     "New quest tracker in place of Questie's: what's left on every quest with distance and a little direction arrow, grouped as Now (your current quest, in red), Hand in now, Here, This zone, other zones and gray quests (folded). Bigger, bold text (Small, Normal or Large in Settings, Screen & maps). Click a quest to follow it, an objective to open the map with every spot for it marked in red and the arrow pointing there, the hand-in line to go to the quest giver; Shift-click links it, right-click to skip, open in the log or abandon. Quest item buttons beside quests that need one. \"worth it\" marks the best XP for your time. Questie's own tracker is switched off while ours is on (it asks to reload once). Settings, Screen & maps to switch back.",
     "Quest card shows where you are in the quest: Step 2 of 3 (pick up, do it, hand in), the part of its chain, the objective the arrow is taking you to with how many are left, and who to hand it in to and where. Picking up shows what the quest will ask; handing in shows the next part of the chain. Settings, Quests to turn it off.",
     "Ground arrow in cities, caves and buildings: it follows ramps and stairs that pass over another floor (it used to think you were still on the floor below), stays on your loop of a spiral stair, and never points at your feet.",

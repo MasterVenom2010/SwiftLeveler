@@ -174,6 +174,38 @@ local T = {
     ["Rare enemies near your level"] = "你等級附近的稀有怪物", ["All profession trainers"] = "所有專業訓練師",
   },
 }
+-- The quest tracker and the new pages.
+local MORE = {
+  deDE = { ["Your guide"] = "Dein Leitfaden", ["Hand in now"] = "Jetzt abgeben", ["Here"] = "Hier", ["This zone"] = "Diese Zone",
+    ["Gray quests"] = "Graue Quests", ["Hand in to"] = "Abgeben bei", ["worth it"] = "lohnt sich", ["From"] = "Von",
+    ["Drop gray quests..."] = "Graue Quests abbrechen...", ["No quests in your log."] = "Keine Quests im Log.", ["Grind spots"] = "Grind-Orte",
+    ["Your XP per hour"] = "Deine EP pro Stunde", ["Best hubs for you"] = "Deine besten Questgebiete", ["Grind spots near you"] = "Grind-Orte in der Nähe",
+    ["Then:"] = "Dann:", ["Now:"] = "Jetzt:", ["Next:"] = "Als Nächstes:", ["Step %d of %d:"] = "Schritt %d von %d:" },
+  frFR = { ["Your guide"] = "Votre guide", ["Hand in now"] = "À rendre", ["Here"] = "Ici", ["This zone"] = "Cette zone",
+    ["Gray quests"] = "Quêtes grises", ["Hand in to"] = "À rendre à", ["worth it"] = "rentable", ["From"] = "Chez",
+    ["Drop gray quests..."] = "Abandonner les quêtes grises...", ["No quests in your log."] = "Aucune quête dans le journal.", ["Grind spots"] = "Zones de farm",
+    ["Your XP per hour"] = "Votre XP par heure", ["Best hubs for you"] = "Vos meilleurs camps", ["Grind spots near you"] = "Zones de farm proches",
+    ["Then:"] = "Puis :", ["Now:"] = "Maintenant :", ["Next:"] = "Ensuite :", ["Step %d of %d:"] = "Étape %d sur %d :" },
+  esES = { ["Your guide"] = "Tu guía", ["Hand in now"] = "Entregar ya", ["Here"] = "Aquí", ["This zone"] = "Esta zona",
+    ["Gray quests"] = "Misiones grises", ["Hand in to"] = "Entregar a", ["worth it"] = "vale la pena", ["From"] = "De",
+    ["Drop gray quests..."] = "Abandonar misiones grises...", ["No quests in your log."] = "No hay misiones en el registro.", ["Grind spots"] = "Zonas para farmear",
+    ["Your XP per hour"] = "Tu EXP por hora", ["Best hubs for you"] = "Tus mejores campamentos", ["Grind spots near you"] = "Zonas para farmear cerca",
+    ["Then:"] = "Después:", ["Now:"] = "Ahora:", ["Next:"] = "Siguiente:", ["Step %d of %d:"] = "Paso %d de %d:" },
+  ptBR = { ["Your guide"] = "Seu guia", ["Hand in now"] = "Entregar agora", ["Here"] = "Aqui", ["This zone"] = "Esta zona",
+    ["Gray quests"] = "Missões cinzas", ["Hand in to"] = "Entregar a", ["worth it"] = "vale a pena", ["From"] = "De",
+    ["Drop gray quests..."] = "Abandonar missões cinzas...", ["No quests in your log."] = "Nenhuma missão no registro.", ["Grind spots"] = "Locais para farmar",
+    ["Your XP per hour"] = "Seu XP por hora", ["Best hubs for you"] = "Seus melhores acampamentos", ["Grind spots near you"] = "Locais para farmar por perto",
+    ["Then:"] = "Depois:", ["Now:"] = "Agora:", ["Next:"] = "A seguir:", ["Step %d of %d:"] = "Passo %d de %d:" },
+  ruRU = { ["Your guide"] = "Ваш гид", ["Hand in now"] = "Сдать сейчас", ["Here"] = "Рядом", ["This zone"] = "Эта зона",
+    ["Gray quests"] = "Серые задания", ["Hand in to"] = "Сдать:", ["worth it"] = "выгодно", ["From"] = "У",
+    ["Drop gray quests..."] = "Отменить серые задания...", ["No quests in your log."] = "В журнале нет заданий.", ["Grind spots"] = "Места для гринда",
+    ["Your XP per hour"] = "Ваш опыт в час", ["Best hubs for you"] = "Лучшие лагеря для вас", ["Grind spots near you"] = "Места для гринда рядом",
+    ["Then:"] = "Затем:", ["Now:"] = "Сейчас:", ["Next:"] = "Далее:", ["Step %d of %d:"] = "Шаг %d из %d:" },
+}
+for loc, t in pairs(MORE) do
+  T[loc] = T[loc] or {}
+  for k, v in pairs(t) do T[loc][k] = v end
+end
 T.esMX = T.esES
 
 local locale = GetLocale and GetLocale() or "enUS"

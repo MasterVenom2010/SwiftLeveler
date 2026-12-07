@@ -414,7 +414,7 @@ function UI.Create()
   local bug = UI.FlatButton(frame, "!", 18, { 1, 0.5, 0.4 })
   bug:SetPoint("RIGHT", dungeonsBtn, "LEFT", -4, 0)
   bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
-  bug.tip = { "Report a bug", "Opens a report with where you are and the last errors, ready to copy." }
+  bug.tip = { "Something wrong? Report it", "Wrong way, wrong quest, no location? Opens a report with where you are, what the guide and the arrow were doing and the last errors, ready to copy and send." }
   local reload = UI.FlatButton(frame, "Reload", 50, { 0.45, 0.9, 0.55 })
   reload:SetPoint("RIGHT", bug, "LEFT", -4, 0)
   reload:SetScript("OnClick", function()
@@ -915,6 +915,8 @@ function UI.Update()
   end
   if cur.kind == "zone" then
     notes[#notes + 1] = "Nothing worth it is left near you. This zone has the most XP for your level."
+    local okg, grind = pcall(function() return NS.Growth and NS.Growth.GrindNote() end)
+    if okg and grind then notes[#notes + 1] = grind end
   end
   -- Quest hubs: one quest giver at a time, with what to do at this one and how many are left.
   if (cur.kind == "pickup" or cur.kind == "turnin") and cur.target and cur.target.label then
@@ -995,6 +997,8 @@ function UI.Update()
   local rateText
   if perHour then
     rateText = ("Level %d in ~%d min  ·  %.1fk XP/hr"):format(UnitLevel("player") + 1, math.ceil(minutes), perHour / 1000)
+    local cmp = NS.Growth and NS.Growth.CompareText and NS.Growth.CompareText(perHour)
+    if cmp then rateText = rateText .. "  ·  " .. cmp end
   else
     rateText = ("Level %d  ·  Quests %d/%d"):format(UnitLevel("player"), st.logCount or 0, st.logMax or 20)
   end

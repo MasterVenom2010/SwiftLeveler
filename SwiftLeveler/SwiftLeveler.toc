@@ -41,6 +41,7 @@ RecordedGuides.lua
 Plus4.lua
 GuideImport.lua
 Tracker.lua
+Growth.lua
 ImportedGuides.lua
 Compat.lua
 Core.lua

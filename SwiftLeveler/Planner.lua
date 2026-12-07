@@ -510,6 +510,11 @@ local function objectivePoints(id, openTexts)
     end
   end
   if #matched > 0 then return matched end
+  -- Nothing in the quest data: the spots where you (on any character) made progress on it.
+  if #all == 0 and P.LearnedPoints then
+    local ok, learned = pcall(P.LearnedPoints, id, openTexts)
+    if ok and learned and #learned > 0 then return learned end
+  end
   return all
 end
 P.objectivePoints = objectivePoints
@@ -767,6 +772,12 @@ function P.Plan(st)
       if s.kind == "turnin" and s.id then chain = P.ChainXP(s.id, st.level) * 0.6 end
       s.score = (s.xp + chain * 0.5) / max(5, s.cost)
       if s.kind == "turnin" then s.score = s.score * 1.3 end
+      -- Class quests (pets, spells, class items) are worth more than their XP: take them as soon
+      -- as you can.
+      if s.id and (s.kind == "pickup" or s.kind == "turnin" or s.kind == "do") then
+        local cls = get(QDB, s.id, "requiredClasses")
+        if cls and cls ~= 0 then s.score = s.score * 1.8 s.classQuest = true end
+      end
       if s.danger then s.score = s.score * 0.4 end
       -- Zone route: keep to the route's zones for your level.
       if st.zoneFocus and s.target and s.target.pt and s.target.pt.m then
@@ -1575,12 +1586,106 @@ function P.PickupsOnMap(st, mapID)
 end
 
 ---------------------------------------------------------------------------------------------
+-- Grinding: the best places nearby to kill mobs for XP when quests run short (or you're a
+-- little under-level for the next hub). Mobs around your level in the zone you're in, packed
+-- close together, not too far.
+---------------------------------------------------------------------------------------------
+
+-- XP for one kill (classic formula, no rested bonus).
+function P.KillXP(mobLevel, level)
+  local base = level * 5 + 45
+  if mobLevel >= level then return math.floor(base * (1 + 0.05 * math.min(4, mobLevel - level))) end
+  local zd = level <= 7 and 5 or level <= 9 and 6 or level <= 11 and 7 or level <= 15 and 8 or level <= 19 and 9
+    or level <= 29 and 11 or level <= 39 and 12 or level <= 44 and 13 or level <= 49 and 14 or level <= 54 and 15 or 16
+  local diff = level - mobLevel
+  if diff >= zd then return 0 end
+  return math.floor(base * (1 - diff / zd))
+end
+
+local mapToAreas
+local grindCache = { t = 0 }
+function P.GrindSpots(st, maxN)
+  if not (P.zoneNpcs and st and st.pos and st.pos.m) then return {} end
+  local level = st.level or UnitLevel("player") or 1
+  local key = st.pos.m .. ":" .. level .. ":" .. floor(st.pos.x / 200) .. ":" .. floor(st.pos.y / 200)
+  if grindCache.key == key and GetTime() - grindCache.t < 60 then return grindCache.list end
+  if not mapToAreas then
+    mapToAreas = {}
+    for area, m in pairs(area2map) do mapToAreas[m] = mapToAreas[m] or {} table.insert(mapToAreas[m], area) end
+  end
+  local myMap = st.pos.m
+  local info = C_Map.GetMapInfo(myMap)
+  for _ = 1, 3 do
+    if not info or info.mapType == 3 or not info.parentMapID or info.parentMapID == 0 then break end
+    myMap = info.parentMapID
+    info = C_Map.GetMapInfo(myMap)
+  end
+  local faction = (UnitFactionGroup("player") == "Alliance") and "A" or "H"
+  local pts, seenSpawn = {}, {}
+  for _, area in ipairs(mapToAreas[myMap] or {}) do
+    for _, npc in ipairs(P.zoneNpcs[area] or {}) do
+      local lo, hi = get(NDB, npc, "minLevel") or 0, get(NDB, npc, "maxLevel") or 0
+      local rank = get(NDB, npc, "rank") or 0
+      local friendly = get(NDB, npc, "friendlyToFaction")
+      local flags = get(NDB, npc, "npcFlags") or 0
+      if lo >= level - 3 and hi <= level + 2 and hi > 0 and rank == 0 and flags == 0
+        and not (friendly and friendly:find(faction, 1, true)) then
+        local name = get(NDB, npc, "name")
+        local xp = P.KillXP(math.floor((lo + hi) / 2), level)
+        if xp > 0 then
+          for _, p in ipairs(npcPoints(npc)) do
+            local d = dist(p.pt, st.pos)
+            local k = floor(p.pt.x / 6) .. ":" .. floor(p.pt.y / 6)
+            if d and d < 2500 and not seenSpawn[k] then
+              seenSpawn[k] = true
+              pts[#pts + 1] = { pt = p.pt, name = name, lo = lo, hi = hi, xp = xp, d = d, id = npc }
+            end
+          end
+        end
+      end
+    end
+  end
+  -- densest spots: mobs within 70 yd of each point, worth their XP, minus the walk there
+  local R = 70
+  local scored = {}
+  for i, a in ipairs(pts) do
+    local n, xp, names = 0, 0, {}
+    for _, b in ipairs(pts) do
+      local dd = dist(a.pt, b.pt)
+      if dd and dd <= R then n = n + 1 xp = xp + b.xp names[b.name] = (names[b.name] or 0) + 1 end
+    end
+    -- about 60 kills an hour at most, fewer when spawns are thin (they need time to respawn)
+    local perHour = math.min(60, n * 8) * (xp / n)
+    local walk = a.d / 7 / 60
+    scored[#scored + 1] = { pt = a.pt, n = n, xpHour = perHour, score = perHour / (1 + walk / 10), names = names, lo = a.lo, hi = a.hi, d = a.d }
+    if i > 1500 then break end
+  end
+  table.sort(scored, function(x, y) return x.score > y.score end)
+  local out = {}
+  for _, c in ipairs(scored) do
+    local far = true
+    for _, o in ipairs(out) do if (dist(o.pt, c.pt) or 1e9) < 250 then far = false break end end
+    if far and c.n >= 4 then
+      local top, topN = nil, 0
+      local lo, hi = 99, 0
+      for nm, k in pairs(c.names) do if k > topN then top, topN = nm, k end end
+      for _, b in ipairs(pts) do
+        if (dist(b.pt, c.pt) or 1e9) <= R then lo, hi = math.min(lo, b.lo), math.max(hi, b.hi) end
+      end
+      out[#out + 1] = { pt = c.pt, label = top, count = c.n, xpHour = c.xpHour, lo = lo, hi = hi, dist = c.d }
+      if #out >= (maxN or 3) then break end
+    end
+  end
+  grindCache = { key = key, t = GetTime(), list = out }
+  return out
+end
+
+---------------------------------------------------------------------------------------------
 -- Exploration: spots on the zone map you haven't uncovered. The game only lists what you HAVE
 -- explored, so spots are a grid over the zone, minus explored areas, kept to places where
 -- NPCs live (so the sea and the map's empty corners don't count).
 ---------------------------------------------------------------------------------------------
 
-local mapToAreas
 function P.UnexploredSpots(mapID)
   if not (C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures) then return nil, "no exploration data in this game" end
   if not P.zoneNpcs then return nil, "reading data" end
