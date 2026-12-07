@@ -400,10 +400,13 @@ function T.ShowOnMap(p, all, label)
     return
   end
   if not WorldMapFrame then return end
-  if not WorldMapFrame:IsShown() then
-    if ToggleWorldMap then ToggleWorldMap() else ShowUIPanel(WorldMapFrame) end
-  end
   local m = p.pt and p.pt.m
+  local opened = false
+  if not WorldMapFrame:IsShown() then
+    if OpenWorldMap and m then opened = pcall(OpenWorldMap, m) and WorldMapFrame:IsShown() end
+    if not opened and ToggleWorldMap then pcall(ToggleWorldMap) end
+    if not WorldMapFrame:IsShown() then pcall(ShowUIPanel, WorldMapFrame) end
+  end
   if m and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, m) end
   NS.Core.msg(("Marked |cffffd100%s|r on your map. The arrow points there."):format(label))
 end
@@ -451,7 +454,10 @@ local function newRow(i)
     local e = it.e
     if button == "RightButton" then openMenu(e) return end
     if it.kind == "quest" then
-      if IsShiftKeyDown() then linkQuest(e) else NS.Core.Focus(e.id) end
+      if IsShiftKeyDown() then linkQuest(e) return end
+      NS.Core.Focus(e.id)
+      -- and show it: every spot for what's left (or the quest giver once it's done)
+      if e.best then T.ShowOnMap(e.best, e.pts, e.complete and ("Hand in: " .. e.name) or e.name) end
     elseif it.kind == "obj" then
       local pos = (NS.Core.LivePos and NS.Core.LivePos()) or NS.Core.state.pos
       local p = pointFor(e, it.o.name, pos)
@@ -476,7 +482,7 @@ local function newRow(i)
     if e.xp and e.xp > 0 then GameTooltip:AddLine(("%s XP  ·  about %d min"):format(fmtXP(e.xp), math.ceil(e.minutes or 1)), 0.6, 0.9, 0.6) end
     if it.kind == "obj" then GameTooltip:AddLine("Click: show it on the map and point the arrow there.", 0.5, 0.5, 0.5, true)
     elseif it.kind == "turnin" then GameTooltip:AddLine("Click: show the quest giver on the map and point the arrow there.", 0.5, 0.5, 0.5, true)
-    else GameTooltip:AddLine("Click: follow it.  Shift-click: link it.  Right-click: more.", 0.5, 0.5, 0.5, true) end
+    else GameTooltip:AddLine("Click: follow it and show it on the map.  Shift-click: link it.  Right-click: more.", 0.5, 0.5, 0.5, true) end
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)

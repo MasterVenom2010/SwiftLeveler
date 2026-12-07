@@ -450,7 +450,19 @@ function Core.Replan(force)
     if not found then
       local entry = state.log[focus]
       found = { kind = entry.complete and "turnin" or "do", id = focus, name = entry.title or P.QuestName(focus) or "Quest",
-        xp = P.QuestXP(focus, state.level), open = entry.open, noTarget = true }
+        xp = P.QuestXP(focus, state.level), open = entry.open }
+      -- Not in the plan (often: it's on another continent). Its spot from the quest data: the
+      -- nearest on your continent, otherwise the first one anywhere (travel gets you there).
+      local pts = entry.complete and P.finisherPoints(focus) or P.objectivePoints(focus, entry.open)
+      if (not pts or #pts == 0) and not entry.complete then pts = P.finisherPoints(focus) end
+      local best, d = P.nearest(pts or {}, state.pos)
+      best = best or (pts and pts[1])
+      if best then
+        found.target = { pt = best.pt, label = best.label }
+        found.dist = d
+      else
+        found.noTarget = true
+      end
     end
     found.focused = true
     table.insert(steps, 1, found)
