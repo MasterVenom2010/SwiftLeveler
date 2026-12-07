@@ -39,15 +39,15 @@ local OPTIONS = {
   { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
-  { key = "hubLoops", text = "Quest in hub loops (like speed-levelling guides)", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
-  { key = "exactLine", text = "Exact ground line (reads the camera from the game's waypoint marker)", tip = "Places a hidden waypoint on the route ahead and reads where the game draws it, so the line follows the camera even when you swing it around. Uses the map waypoint slot while on.", after = function() if NS.GroundLine and NS.GroundLine.StopExact and SwiftLevelerDB.exactLine == false then NS.GroundLine.StopExact() end end },
-  { key = "markTracker", text = "Mark the quest I'm on in the Questie Tracker", tip = "A gold band and bar behind the current quest in Questie's quest tracker." },
-  { key = "objectiveFlash", text = "Say what to do when I reach a quest area", tip = "A big line in the middle of the screen: what to kill, loot or use there and how many are left." },
-  { key = "acceptOnGuide", text = "Auto accept only quests on the guide", tip = "Auto accept takes only the quests the guide picked for the fastest leveling. Others you can still accept yourself. Off: every quest that isn't gray." },
+  { key = "hubLoops", text = "Quest in hub loops", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
+  { key = "exactLine", text = "Exact ground line", tip = "Places a hidden waypoint on the route ahead and reads where the game draws it, so the line follows the camera even when you swing it around. Uses the map waypoint slot while on.", after = function() if NS.GroundLine and NS.GroundLine.StopExact and SwiftLevelerDB.exactLine == false then NS.GroundLine.StopExact() end end },
+  { key = "markTracker", text = "Mark my quest in Questie's tracker", tip = "A gold band and bar behind the current quest in Questie's quest tracker." },
+  { key = "objectiveFlash", text = "Say what to do at a quest area", tip = "A big line in the middle of the screen: what to kill, loot or use there and how many are left." },
+  { key = "acceptOnGuide", text = "Auto accept only guide quests", tip = "Auto accept takes only the quests the guide picked for the fastest leveling. Others you can still accept yourself. Off: every quest that isn't gray." },
   { key = "suggestDrop", text = "Suggest dropping low-value quests", tip = "At login and when you level up, lists quests in your log that are gray or worth little XP now and lead nowhere, so you can drop them in one click." },
   { key = "autoDrop", text = "Drop low-value quests by myself", tip = "Drops those quests without asking (never finished quests, class quests, or quests you chose to keep)." },
   { key = "hideLineInArea", text = "Hide the line at quest objectives", tip = "Once you reach the area where a quest's mobs or items are, the ground line goes away and the marked targets show what to do. It comes back when you leave the area." },
-  { key = "useSPF", text = "Walking route by Shortest Path Forever", tip = "Only if you have Shortest Path Forever. Swift Leveler picks where to go; Shortest Path Forever shows the way, and Swift Leveler's ground line and arrow step aside." },
+  { key = "useSPF", text = "Use Shortest Path Forever's route", tip = "Only if you have Shortest Path Forever. Swift Leveler picks where to go; Shortest Path Forever shows the way, and Swift Leveler's ground line and arrow step aside." },
   { head = "Vendors and items" },
   { key = "sellJunk", text = "Sell gray items at vendors", tip = "Hold Shift when opening a vendor to skip it." },
   { key = "autoRepair", text = "Repair at vendors automatically" },
@@ -72,7 +72,7 @@ local OPTIONS = {
   { head = "Screen" },
   { key = "markers", text = "Glowing markers over quest enemies", after = function() NS.Markers.RefreshAll() end },
   { key = "far", text = "Name plates from farther away", after = function() NS.Markers.ApplyFar() end },
-  { key = "mapPins", text = "Next stop on the world map and minimap", after = function()
+  { key = "mapPins", text = "Next stop on the maps", after = function()
     SwiftLevelerDB.mapDots = SwiftLevelerDB.mapPins
     NS.Markers.RefreshMap()
   end },
@@ -111,6 +111,52 @@ local OPTIONS = {
   { key = "recorder", text = "Record my step times", tip = "Saved only on your computer. Makes the route better for your characters and shows on the Stats page." },
 }
 
+-- Pages. Every option sits on the page of its heading above; a few move to the page where
+-- players look for them, and the most used also show on Basics.
+local PAGES = {
+  { "basics", "Basics", "The few things most players change." },
+  { "quests", "Quests", "Accepting, handing in and choosing quests." },
+  { "route", "Route & line", "How the guide gets you there, and the line on the ground." },
+  { "look", "Look", "Windows, colours and fonts." },
+  { "items", "Items & vendors", "Selling, repairing, bags and gear." },
+  { "screen", "Screen & maps", "Markers, buttons, alerts and map icons." },
+  { "group", "Group & more", "Party, friends and recording." },
+}
+local HEAD_PAGE = { Quests = "quests", Route = "route", ["Vendors and items"] = "items", Screen = "screen", Maps = "screen", ["Group and friends"] = "group", Recorder = "group" }
+local MOVE = {
+  hubLoops = "quests", acceptOnGuide = "quests", suggestDrop = "quests", autoDrop = "quests", objectiveFlash = "quests", markTracker = "quests",
+  exactLine = "route", hideLineInArea = "route", lineEta = "route",
+  showBorder = "look", showHeader = "look", followEUI = "look", reduceMotion = "look", compact = "look", guideTabs = "look", locked = "look",
+  recordJourney = "group", zoneArt = "screen", zoneBanner = "screen", gameOnFlights = "screen", localNames = "group", autoRoute = "group",
+  tracker = "screen", partyPanel = "group",
+}
+local BASICS = { "hubLoops", "autoAccept", "autoTurnIn", "autoReward", "skipGossip", "instantText", "useFlights", "useHearth",
+  "sellJunk", "autoRepair", "mapPins", "markTracker", "minimapButton", "locked" }
+
+-- Choice rows: { page, label, key, choices, after }
+local CHOICES = {
+  { "basics", "Guide", "guide", { { "line", "Ground line" }, { "arrow", "Arrow" }, { "both", "Both" } }, function(v)
+    SwiftLevelerDB.showArrow = v ~= "line"
+    NS.UI.ApplyVisibility()
+  end },
+  { "basics", "Skin", "skin", { { "swift", "Swift" }, { "blizzard", "Blizzard" }, { "classic", "Classic" }, { "glass", "Glass" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Skin", "skin", { { "swift", "Swift" }, { "blizzard", "Blizzard" }, { "classic", "Classic" }, { "glass", "Glass" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Colours", "scheme", { { "dusk", "Dusk" }, { "night", "Night" }, { "graphite", "Graphite" }, { "ember", "Ember" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Opacity", "opacity", { { 1, "100%" }, { 0.85, "85%" }, { 0.7, "70%" }, { 0.5, "50%" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Window", "windowStyle", { { "standard", "Standard" }, { "transparent", "Transparent" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Width", "frameWidth", { { 300, "Narrow" }, { 340, "Normal" }, { 400, "Wide" }, { 460, "Widest" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end },
+  { "look", "Font", "font", { { "game", "Game" }, { "clean", "Clean" }, { "classic", "Classic" }, { "fancy", "Fancy" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end },
+  { "route", "Guide", "guide", { { "line", "Ground line" }, { "arrow", "Arrow" }, { "both", "Both" } }, function(v)
+    SwiftLevelerDB.showArrow = v ~= "line"
+    NS.UI.ApplyVisibility()
+  end },
+  { "route", "Line", "lineStyle", { { "arrows", "Arrows" }, { "dots", "Dots" } } },
+  { "route", "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } } },
+  { "route", "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
+    if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end
+  end },
+}
+
 local function isOn(o)
   local v = SwiftLevelerDB[o.key]
   if v == nil then return o.default ~= false end
@@ -122,40 +168,121 @@ local function onChange(o)
   if o.after then o.after() end
 end
 
-local COLW, ROWH = 270, 20
-local colH = 0
+local SIDE_W, CONTENT_W, COLW, ROWH = 130, 560, 280, 22
+local page = "basics"
 
+local function pageOf(o, head)
+  return MOVE[o.key] or HEAD_PAGE[head] or "basics"
+end
+
+-- One checkbox for option o (an option can show on two pages: one box each, same setting).
+local function makeCheck(o, parent)
+  local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+  cb:SetSize(22, 22)
+  local label = type(cb.Text) == "table" and cb.Text or type(cb.text) == "table" and cb.text
+  if not label then
+    label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+  end
+  label:SetFontObject("GameFontHighlight")
+  label:SetText(o.text)
+  if label.SetWidth then label:SetWidth(COLW - 30) end
+  if label.SetWordWrap then label:SetWordWrap(false) end
+  if label.SetJustifyH then label:SetJustifyH("LEFT") end
+  cb:SetScript("OnClick", function(self)
+    SwiftLevelerDB[o.key] = self:GetChecked() and true or false
+    onChange(o)
+    S.Refresh()
+  end)
+  cb:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(o.text, 1, 1, 1)
+    if o.tip then GameTooltip:AddLine(o.tip, nil, nil, nil, true) end
+    GameTooltip:Show()
+  end)
+  cb:SetScript("OnLeave", GameTooltip_Hide)
+  cb.opt = o
+  if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.Checkbox, cb) end
+  panel.checks[#panel.checks + 1] = cb
+  return cb
+end
+
+local function makeChoiceRow(c, parent)
+  local pageKey, label, key, choices, after = c[1], c[2], c[3], c[4], c[5]
+  local row = CreateFrame("Frame", nil, parent)
+  row:SetSize(CONTENT_W, 24)
+  local l = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  l:SetPoint("LEFT", 0, 0)
+  l:SetText("|cff8899aa" .. label:upper() .. "|r")
+  local x = 96
+  row.key, row.buttons = key, {}
+  for _, ch in ipairs(choices) do
+    local b = NS.UI.FlatButton(row, ch[2], 100)
+    b:SetPoint("LEFT", x, 0)
+    b.value = ch[1]
+    b:SetScript("OnClick", function()
+      SwiftLevelerDB[key] = ch[1]
+      if after then after(ch[1]) end
+      S.Refresh()
+    end)
+    row.buttons[#row.buttons + 1] = b
+    x = x + 106
+  end
+  panel.choiceRows[#panel.choiceRows + 1] = row
+  return row
+end
+
+-- Lay out the current page (or, while searching, every match).
 local function relayout()
   local filter = (panel.search:GetText() or ""):lower()
-  local visible = {}
-  local lastHead
-  for _, o in ipairs(OPTIONS) do
-    if o.head then
-      lastHead = o
-    elseif filter == "" or o.text:lower():find(filter, 1, true) or (lastHead and lastHead.head:lower():find(filter, 1, true)) then
-      if lastHead and not lastHead.shown then lastHead.shown = true visible[#visible + 1] = lastHead end
-      visible[#visible + 1] = o
+  for _, w in ipairs(panel.all) do w:Hide() end
+  local y = 0
+  local searching = filter ~= ""
+  panel.pageTitle:SetText(searching and ("Results for \"" .. filter .. "\"") or panel.pageName[page])
+  panel.pageNote:SetText(searching and "" or panel.pageDesc[page])
+  if not searching then
+    for _, row in ipairs(panel.rowsByPage[page] or {}) do
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
+      row:Show()
+      y = y + 28
     end
+    if y > 0 then y = y + 8 end
   end
-  for _, o in ipairs(OPTIONS) do o.widget:Hide() end
-  -- Split into three columns at section breaks.
-  local third = math.ceil(#visible / 3)
-  local col, y = 0, 0
-  colH = 0
-  for i, o in ipairs(visible) do
-    if col < 2 and i > third * (col + 1) - 2 and o.head and y > 0 then col, y = col + 1, 0 end
-    o.widget:ClearAllPoints()
-    o.widget:SetPoint("TOPLEFT", panel.body, "TOPLEFT", col * COLW + (o.head and 4 or 0), -y)
-    o.widget:Show()
-    y = y + (o.head and 20 or ROWH)
-    colH = math.max(colH, y)
+  local list = {}
+  if searching then
+    local seen = {}
+    for _, cb in ipairs(panel.checks) do
+      local o = cb.opt
+      if not seen[o.key] and (o.text:lower():find(filter, 1, true) or (o.tip and o.tip:lower():find(filter, 1, true))) then
+        seen[o.key] = true
+        list[#list + 1] = cb
+      end
+    end
+  else
+    list = panel.checksByPage[page] or {}
   end
-  for _, o in ipairs(OPTIONS) do o.shown = nil end
+  local half = math.ceil(#list / 2)
+  for i, cb in ipairs(list) do
+    local col = (i > half) and 1 or 0
+    local r = (i > half) and (i - half - 1) or (i - 1)
+    cb:ClearAllPoints()
+    cb:SetPoint("TOPLEFT", panel.body, "TOPLEFT", col * COLW, -(y + r * ROWH))
+    cb:Show()
+  end
+  if #list == 0 and searching then
+    panel.pageNote:SetText("No setting matches.")
+  end
+  for _, b in ipairs(panel.tabs) do
+    local on = not searching and b.key == page
+    if b.text then b.text:SetTextColor(on and 0.3 or 0.85, on and 0.85 or 0.85, on and 1 or 0.85) end
+    b:SetAlpha(on and 1 or 0.75)
+  end
 end
 
 local function create()
   panel = CreateFrame("Frame", "SwiftLevelerSettings", UIParent, "BackdropTemplate")
-  panel:SetSize(830, 600)
+  panel:SetSize(SIDE_W + CONTENT_W + 40, 470)
   panel:SetPoint("CENTER")
   panel:SetFrameStrata("FULLSCREEN_DIALOG")
   panel:SetMovable(true)
@@ -178,95 +305,78 @@ local function create()
   search:SetPoint("TOPRIGHT", -40, -12)
   search:SetAutoFocus(false)
   search:SetScript("OnTextChanged", function() relayout() end)
-  search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
   local sl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   sl:SetPoint("RIGHT", search, "LEFT", -8, 0)
   sl:SetText("Search")
   panel.search = search
   if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.EditBox, search) end
 
-  panel.body = CreateFrame("Frame", nil, panel)
-  panel.body:SetPoint("TOPLEFT", 10, -40)
-  panel.body:SetSize(810, 1)
+  -- sidebar
+  panel.tabs, panel.pageName, panel.pageDesc = {}, {}, {}
+  for i, pg in ipairs(PAGES) do
+    local b = NS.UI.FlatButton(panel, pg[2], SIDE_W - 10)
+    b:SetHeight(24)
+    b:SetPoint("TOPLEFT", 10, -44 - (i - 1) * 28)
+    b.key = pg[1]
+    b:SetScript("OnClick", function()
+      page = pg[1]
+      panel.search:SetText("")
+      relayout()
+    end)
+    panel.tabs[i] = b
+    panel.pageName[pg[1]], panel.pageDesc[pg[1]] = pg[2], pg[3]
+  end
 
-  panel.checks = {}
+  -- page heading and body
+  panel.pageTitle = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  panel.pageTitle:SetPoint("TOPLEFT", SIDE_W + 14, -46)
+  panel.pageNote = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  panel.pageNote:SetPoint("TOPLEFT", panel.pageTitle, "BOTTOMLEFT", 0, -3)
+  panel.body = CreateFrame("Frame", nil, panel)
+  panel.body:SetPoint("TOPLEFT", SIDE_W + 14, -86)
+  panel.body:SetSize(CONTENT_W, 1)
+
+  panel.checks, panel.choiceRows, panel.all = {}, {}, {}
+  panel.checksByPage, panel.rowsByPage = {}, {}
+  local byKey = {}
+  local head
   for _, o in ipairs(OPTIONS) do
     if o.head then
-      local h = panel.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      h:SetText("|cff8899aa" .. o.head:upper() .. "|r")
-      o.widget = h
+      head = o.head
     else
-      local cb = CreateFrame("CheckButton", nil, panel.body, "UICheckButtonTemplate")
-      cb:SetSize(22, 22)
-      local label = type(cb.Text) == "table" and cb.Text or type(cb.text) == "table" and cb.text
-      if not label then
-        label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-      end
-      label:SetFontObject("GameFontHighlightSmall")
-      label:SetText(o.text)
-      cb:SetScript("OnClick", function(self)
-        SwiftLevelerDB[o.key] = self:GetChecked() and true or false
-        onChange(o)
-      end)
-      if o.tip then
-        cb:SetScript("OnEnter", function(self)
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText(o.text, 1, 1, 1)
-          GameTooltip:AddLine(o.tip, nil, nil, nil, true)
-          GameTooltip:Show()
-        end)
-        cb:SetScript("OnLeave", GameTooltip_Hide)
-      end
-      cb.opt = o
-      o.widget = cb
-      if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.Checkbox, cb) end
-      panel.checks[#panel.checks + 1] = cb
+      byKey[o.key] = o
+      local pg = pageOf(o, head)
+      local cb = makeCheck(o, panel.body)
+      panel.checksByPage[pg] = panel.checksByPage[pg] or {}
+      table.insert(panel.checksByPage[pg], cb)
+      panel.all[#panel.all + 1] = cb
     end
   end
-
-  -- Looks and guide style along the bottom.
-  local bottom = CreateFrame("Frame", nil, panel)
-  bottom:SetPoint("BOTTOMLEFT", 10, 10)
-  bottom:SetSize(620, 236)
-  panel.choiceRows = {}
-  local function choiceRow(y, label, key, choices, after)
-    local l = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l:SetPoint("TOPLEFT", 4, y - 4)
-    l:SetText("|cff8899aa" .. label:upper() .. "|r")
-    local x = 90
-    local row = { key = key, buttons = {} }
-    for _, c in ipairs(choices) do
-      local b = NS.UI.FlatButton(bottom, c[2], 86)
-      b:SetPoint("TOPLEFT", x, y)
-      b.value = c[1]
-      b:SetScript("OnClick", function()
-        SwiftLevelerDB[key] = c[1]
-        if after then after(c[1]) end
-        S.Refresh()
-      end)
-      row.buttons[#row.buttons + 1] = b
-      x = x + 92
+  panel.checksByPage.basics = panel.checksByPage.basics or {}
+  for _, k in ipairs(BASICS) do
+    local o = byKey[k]
+    if o then
+      local cb = makeCheck(o, panel.body)
+      table.insert(panel.checksByPage.basics, cb)
+      panel.all[#panel.all + 1] = cb
     end
-    panel.choiceRows[#panel.choiceRows + 1] = row
   end
-  choiceRow(0, "Guide", "guide", { { "line", "Ground line" }, { "arrow", "Arrow" }, { "both", "Both" } }, function(v)
-    SwiftLevelerDB.showArrow = v ~= "line"
-    NS.UI.ApplyVisibility()
-  end)
-  choiceRow(-96, "Line", "lineStyle", { { "arrows", "Arrows" }, { "dots", "Dots" } })
-  choiceRow(-120, "Window", "windowStyle", { { "standard", "Standard" }, { "transparent", "Transparent" } }, function() NS.UI.UserPickedLook() end)
-  choiceRow(-144, "Width", "frameWidth", { { 300, "Narrow" }, { 340, "Normal" }, { 400, "Wide" }, { 460, "Widest" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end)
-  choiceRow(-168, "Font", "font", { { "game", "Game" }, { "clean", "Clean" }, { "classic", "Classic" }, { "fancy", "Fancy" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end)
-  choiceRow(-24, "Skin", "skin", { { "swift", "Swift" }, { "blizzard", "Blizzard" }, { "classic", "Classic" }, { "glass", "Glass" } }, function() NS.UI.UserPickedLook() end)
-  choiceRow(-48, "Colours", "scheme", { { "dusk", "Dusk" }, { "night", "Night" }, { "graphite", "Graphite" }, { "ember", "Ember" } }, function() NS.UI.UserPickedLook() end)
-  choiceRow(-72, "Opacity", "opacity", { { 1, "100%" }, { 0.85, "85%" }, { 0.7, "70%" }, { 0.5, "50%" } }, function() NS.UI.UserPickedLook() end)
-  choiceRow(-192, "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
-    if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end
-  end)
-  choiceRow(-216, "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } })
+  for _, c in ipairs(CHOICES) do
+    local row = makeChoiceRow(c, panel.body)
+    panel.rowsByPage[c[1]] = panel.rowsByPage[c[1]] or {}
+    table.insert(panel.rowsByPage[c[1]], row)
+    panel.all[#panel.all + 1] = row
+  end
+  -- tall enough for the fullest page
+  local most = 0
+  for _, pg in ipairs(PAGES) do
+    local rows = #(panel.rowsByPage[pg[1]] or {})
+    local h = rows * 28 + (rows > 0 and 8 or 0) + math.ceil(#(panel.checksByPage[pg[1]] or {}) / 2) * ROWH
+    most = math.max(most, h)
+  end
+  panel:SetHeight(math.max(44 + #PAGES * 28 + 20, 96 + most + 20))
   relayout()
-  panel:SetHeight(40 + colH + 254)
 
   -- Gamepad: D-pad moves between options, A toggles, B closes.
   if panel.EnableGamePadButton then
@@ -279,11 +389,18 @@ local function create()
       local vis = {}
       for _, cb in ipairs(panel.checks) do if cb:IsShown() then vis[#vis + 1] = cb end end
       if button == "PADDDOWN" or button == "PADDUP" or button == "PADDLEFT" or button == "PADDRIGHT" then
-        local step = (button == "PADDDOWN" and 1) or (button == "PADDUP" and -1) or (button == "PADDRIGHT" and 20) or -20
+        local step = (button == "PADDDOWN" and 1) or (button == "PADDUP" and -1) or (button == "PADDRIGHT" and math.ceil(#vis / 2)) or -math.ceil(#vis / 2)
         idx = math.max(1, math.min(#vis, idx + step))
       elseif button == "PAD1" then
         local cb = vis[idx]
         if cb then cb:Click() end
+      elseif button == "PADRSHOULDER" or button == "PADLSHOULDER" then
+        local i = 1
+        for k, pg in ipairs(PAGES) do if pg[1] == page then i = k end end
+        i = i + (button == "PADRSHOULDER" and 1 or -1)
+        if i < 1 then i = #PAGES elseif i > #PAGES then i = 1 end
+        page, idx = PAGES[i][1], 0
+        relayout()
       elseif button == "PAD2" then
         panel:Hide() return
       else
@@ -305,7 +422,7 @@ function S.Refresh()
   for _, cb in ipairs(panel.checks) do cb:SetChecked(isOn(cb.opt)) end
   for _, row in ipairs(panel.choiceRows) do
     local cur = SwiftLevelerDB[row.key]
-    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0 })[row.key] end
+    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest" })[row.key] end
     for _, b in ipairs(row.buttons) do
       local on = cur == b.value
       if b.text then b.text:SetTextColor(on and 0.3 or 0.8, on and 0.85 or 0.8, on and 1 or 0.8) end
@@ -314,9 +431,15 @@ function S.Refresh()
   end
 end
 
-function S.Toggle()
+-- Open on a page ("basics", "quests", "route", "look", "items", "screen", "group").
+function S.Toggle(which)
   if not panel then create() end
-  if panel:IsShown() then panel:Hide() else S.Refresh() NS.FitToScreen(panel) panel:Show() end
+  if which then page = which end
+  if panel:IsShown() and not which then panel:Hide() else
+    if panel.search then panel.search:SetText("") end
+    relayout()
+    S.Refresh() NS.FitToScreen(panel) panel:Show()
+  end
 end
 
 ---------------------------------------------------------------------------------------------

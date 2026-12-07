@@ -603,6 +603,11 @@ local function create()
   title:SetText("|cff33ccffSwift|r Leveler")
   local close = CreateFrame("Button", nil, hub, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
+  -- Settings, one click away
+  local settings = UI.FlatButton(hub, "Settings", 70, { 0.55, 0.8, 1 })
+  settings:SetPoint("TOPRIGHT", -36, -8)
+  settings:SetScript("OnClick", function() if NS.Settings then NS.Settings.Toggle("basics") end end)
+  settings.tip = { "Settings", "All of Swift Leveler's options, page by page." }
 
   -- The pages, in three groups with a heading each: levelling, the world around you, your character.
   local GROUPS = {
