@@ -827,6 +827,21 @@ onEvent = (function(_, event, arg1, arg2)
     if SwiftLevelerCharDB.hidden == nil then SwiftLevelerCharDB.hidden = false end
   elseif event == "PLAYER_LOGIN" then
     NS.UI.Create()
+    -- Install check: the walking maps are separate folders and easy to leave behind.
+    local missing = {}
+    for _, name in ipairs({ "SwiftLeveler_Nav", "SwiftLeveler_Nav_EK", "SwiftLeveler_Nav_Kalimdor" }) do
+      local ok, exists = pcall(function()
+        if C_AddOns and C_AddOns.DoesAddOnExist then return C_AddOns.DoesAddOnExist(name) end
+        local getInfo = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+        if not getInfo then return true end
+        local _, _, _, _, reason = getInfo(name)
+        return reason ~= "MISSING"
+      end)
+      if ok and exists == false then missing[#missing + 1] = name end
+    end
+    if #missing > 0 then
+      msg("Walking routes are missing: copy these folders into Interface\\AddOns too: " .. table.concat(missing, ", ") .. ". Then restart the game.")
+    end
     local ok, err = P.Init()
     if not ok then
       NS.UI.SetStatus(err)

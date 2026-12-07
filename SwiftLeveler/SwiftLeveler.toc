@@ -9,8 +9,7 @@
 ## AddonCompartmentFuncOnLeave: SwiftLeveler_OnAddonCompartmentLeave
 ## X-License: GPL-3.0-or-later
 ## X-Website: https://github.com/MasterVenom2010/SwiftLeveler
-## Dependencies: QuestieDB
-## OptionalDeps: EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
+## OptionalDeps: QuestieDB, EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
 ## SavedVariables: SwiftLevelerDB
 ## SavedVariablesPerCharacter: SwiftLevelerCharDB
 

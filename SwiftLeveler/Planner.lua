@@ -68,7 +68,7 @@ end
 
 function P.Init()
   LQ = _G.LibQuestieDB
-  if not LQ then return false, "QuestieDB is not installed or is turned off." end
+  if not LQ then return false, "Swift Leveler needs the QuestieDB addon. Install QuestieDB (CurseForge app, search \"QuestieDB\"), tick it in the AddOns list at character select, then restart the game." end
   if LQ.RequireContract then
     local ok, msg = LQ.RequireContract(5)
     if not ok then return false, msg end
