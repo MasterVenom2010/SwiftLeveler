@@ -361,18 +361,25 @@ local function readSurfaces(c, x, y)
 end
 
 -- The surface that continues from height z: nearest to it, at most RISE above it.
-local function continueFrom(z, n, onlyIndoor, moved)
+local function continueFrom(z, n, onlyIndoor, moved, hint)
   -- you can climb RISE yd at once, plus a stair's worth for every yard you moved since the last look
   local up = RISE + 1.2 * math.max(1, moved or 1)
-  local best, bd, near, nd
+  local best, bd, near, nd, onRoute, rd
   for i = 1, n do
     local h, marks = fsurf[i], fsurf[-i] or 0
     if h and (not onlyIndoor or marks % 4 >= 2) then
       local d = math.abs(h - z)
       if h <= z + up and (not bd or d < bd) then best, bd = h, d end
       if not nd or d < nd then near, nd = h, d end
+      -- walking the route: the surface at the route's own height (a ramp or stair over a floor
+      -- below it reads both; the one the route is on is the one you're on)
+      if hint and h <= z + up + 3 and h >= z - 12 then
+        local dh = math.abs(h - hint)
+        if dh <= 3 and (not rd or dh < rd) then onRoute, rd = h, dh end
+      end
     end
   end
+  if onRoute then return onRoute end
   -- nothing you could have stepped onto: the nearest surface within 10 yd, rather than holding on
   -- to a floor that's no longer under you
   if not best and nd and nd <= 10 then best = near end
@@ -395,6 +402,26 @@ function W.SeedFloor(z)
   if best then fl.z, fl.cands, fl.onX, fl.onY = best, nil, pos.x, pos.y end
 end
 
+-- Within 8 yd of a lift's landing (the walking maps' chokepoints of kind "lift")?
+local liftCache = {}
+function W.NearLift(pos)
+  local list = type(SwiftLevelerNavChokepoints) == "table" and SwiftLevelerNavChokepoints[pos.c]
+  if not list then return false end
+  local lifts = liftCache[pos.c]
+  if not lifts then
+    lifts = {}
+    for _, k in ipairs(list) do if k.kind == "lift" and k.wx then lifts[#lifts + 1] = k end end
+    liftCache[pos.c] = lifts
+  end
+  if #lifts == 0 then return false end
+  local q = toEngine({ x = pos.x, y = pos.y })
+  for _, k in ipairs(lifts) do
+    local dx, dy = k.wx - q.x, k.wy - q.y
+    if dx * dx + dy * dy <= 64 then return k end
+  end
+  return false
+end
+
 -- -> your floor's height, or nil while it isn't known (several floors could be yours).
 function W.PlayerZ()
   if UnitPosition then
@@ -407,6 +434,8 @@ function W.PlayerZ()
   local moved = fl.x and fl.c == pos.c and (dist(pos, { c = fl.c, x = fl.x, y = fl.y }) or 0) or math.huge
   if fl.c ~= pos.c or moved > FLOOR_JUMP then W.ForgetFloor() end
   if fl.x and moved < FLOOR_MOVE and now - fl.at < FLOOR_EVERY then return fl.z end
+  -- On or by a lift your floor changes without you walking: read it afresh there.
+  if W.NearLift(pos) then fl.z = nil fl.cands = nil end
   local n = readSurfaces(pos.c, pos.x, pos.y)
   if n == nil then return fl.z end                     -- that part of the map is still being read
   fl.c, fl.x, fl.y, fl.at = pos.c, pos.x, pos.y, now
@@ -417,7 +446,7 @@ function W.PlayerZ()
   local indoors = IsIndoors and IsIndoors() or false
   local stepped = (moved ~= math.huge) and moved or 1
   if fl.z then
-    local z = continueFrom(fl.z, n, false, stepped)
+    local z = continueFrom(fl.z, n, false, stepped, W.RouteHeightHere and W.RouteHeightHere(pos))
     if z then fl.z, fl.onX, fl.onY = z, pos.x, pos.y end
     return fl.z
   end
@@ -505,6 +534,9 @@ local function askNav(from, to)
       end
       local stale = now - nav.asked > 600
       local movedFromAsk = not nav.from or (dist(from, nav.from) or 99) > 5
+        -- on another floor than the route (dropped off a ledge, up on a roof): ask again from here,
+        -- moved or not, but not more than every 10 s
+        or (W.FollowOffFloor and W.FollowOffFloor() and now - nav.asked >= 10)
       if not (nav.offAt and now - nav.offAt >= 0 and movedFromAsk) and not stale then return end
       if now - nav.asked < 2 then return end
     end
@@ -537,7 +569,16 @@ local function askNav(from, to)
   end
   local function convert(points, full)
     local list = {}
-    for i, q in ipairs(points) do list[i] = fromEngine(q, from.c) end
+    for i, q in ipairs(points) do
+      local p = fromEngine(q, from.c)
+      if q.rideFrom then
+        -- a lift ride ends here (the engine's ride from the point before)
+        local b = type(q.boarding) == "table" and q.boarding or nil
+        p.ride = true
+        p.lift = b and (b.lift or b.name) or nil
+      end
+      list[i] = p
+    end
     if full and W.Straighten then list = W.Straighten(list, from.c) end
     if viaCave then list[#list + 1] = { c = from.c, x = to.x, y = to.y } end
     return list
@@ -628,7 +669,7 @@ local function straighten(list, c)
   while i < n do
     local far = i + 1
     for j = i + 2, n do
-      if steep(list[j - 1], list[j]) or (dist(list[i], list[j]) or 0) > 150 then break end
+      if list[j].ride or steep(list[j - 1], list[j]) or (dist(list[i], list[j]) or 0) > 150 then break end
       far = j
     end
     local best, j = i + 1, far
@@ -675,6 +716,7 @@ local function setRoute(route)
   fo.held, fo.heldSeen, fo.lookAt = nil, nil, nil
   fo.reachAt, fo.reachAimS, fo.reachS, fo.shut = nil, nil, nil, 0
   fo.lastAimS, fo.ended, fo.off, fo.sighted = nil, false, 0, false
+  fo.at = nil
 end
 
 -- The point s yards along the route (and the piece it's on).
@@ -693,6 +735,7 @@ end
 -- Is point j a floor change (the floor changes on the piece into it or out of it)?
 local function floorAt(j, out)
   local route = fo.route
+  if (route[j] and route[j].ride) or (route[j + 1] and route[j + 1].ride) then return true end
   local strict = (not out) or fo.dbl[j]
   return (route[j - 1] and steep(route[j - 1], route[j], strict)) or (route[j + 1] and steep(route[j], route[j + 1], strict))
 end
@@ -755,13 +798,15 @@ local function project(from, uz, out)
       local t = L2 > 0 and (((from.x - a.x) * dx + (from.y - a.y) * dy) / L2) or 0
       t = t < 0 and 0 or (t > 1 and 1 or t)
       local zc = (a.z and b.z) and (a.z + (b.z - a.z) * t) or nil
-      if not (uz and zc and math.abs(uz - zc) > 10) then
+      -- never onto a loop of a spiral (the one over or under you looks just as near)
+      if not (fo.dbl[i] or fo.dbl[i - 1]) and not (uz and zc and math.abs(uz - zc) > 10) then
         local ex, ey = a.x + dx * t - from.x, a.y + dy * t - from.y
         local d = math.sqrt(ex * ex + ey * ey)
         if not cd or d < cd then cd, ci, ct = d, i, t end
       end
     end
-    if cd and (not bestD or cd < bestD - HYST) then bestI, bestD, bestT = ci, cd, ct end
+    -- only a piece near you (not the far end of the route when nothing here is on your floor)
+    if cd and cd <= STRAY and (not bestD or cd < bestD - HYST) then bestI, bestD, bestT = ci, cd, ct end
   end
   if fo.fresh then
     -- a route that landed late: start from your place on it, if you're near it
@@ -770,14 +815,37 @@ local function project(from, uz, out)
   if not bestI then bestI, bestT, bestD = startI, 0, curD or (dist(from, route[startI - 1]) or 0) end
   local s = cum[bestI - 1] + (cum[bestI] - cum[bestI - 1]) * bestT
   if not fo.fresh and s < fo.s then s = fo.s end         -- never back
+  -- Where the route doubles back over itself (spiral stairs, ramps over ramps) the spot over or
+  -- under you is a different loop: your place moves on no faster than you walk.
+  local moved = fo.at and (dist(from, fo.at) or 0) or 0
+  if not fo.fresh and s > fo.s + 0.5 then
+    local twisty = false
+    for k = math.max(1, fo.idx - 1), bestI do
+      if cum[k] >= fo.s - 2 and fo.dbl[k] then twisty = true break end
+      if cum[k] > s then break end
+    end
+    if twisty then
+      local cap = fo.s + moved * 1.3 + 3
+      if s > cap then
+        s = cap
+        local _, pi = pointAt(s)
+        bestI = pi
+        bestD = dist(from, pointAt(s)) or bestD
+      end
+    end
+  end
+  fo.at = { c = from.c, x = from.x, y = from.y }
   fo.idx, fo.s, fo.off, fo.fresh = bestI, s, bestD, false
   local here = pointAt(s)
   fo.placeZ = here and here.z or fo.placeZ
+  -- fallen off (a bridge, a ledge) or climbed off it: you're off the route, whatever the map says
+  fo.offFloor = (uz and here and here.z and math.abs(uz - here.z) > 10) and true or false
+  if fo.offFloor then fo.off = math.max(fo.off, STRAY + 5) end
   return s, bestI, bestD
 end
 
 -- How far along the aim may go: the first floor change ahead you haven't reached, or `lastS`.
-local function limitAfter(i, s, lastS, out)
+local function limitAfter(i, s, lastS, out, from)
   local route, cum = fo.route, fo.cum
   for k = math.max(i - 1, 1), #route - 1 do
     if cum[k] > s + 0.5 and cum[k] > fo.passed and floorAt(k, out) then return math.min(cum[k], lastS) end
@@ -785,7 +853,9 @@ local function limitAfter(i, s, lastS, out)
     local p = route[k]
     if cum[k] > s + 0.5 and fo.placeZ and p.z then
       local dz = math.abs(p.z - fo.placeZ)
-      if dz > FLOOR and (fo.dbl[k] or dz > cum[k] - s) then
+      -- (over or under you: much higher than it is far from you, or where the route doubles back;
+      -- not a steep stair ahead)
+      if dz > FLOOR and (fo.dbl[k] or dz > 2 * (dist(from, p) or 0)) then
         -- the furthest spot before it still on your floor
         local prevS = cum[k - 1] or s
         return math.max(s, math.min(lastS, prevS > s and prevS or s + (cum[k] - s) * 0.5))
@@ -953,18 +1023,76 @@ local function followAim(route, from, lastI)
   fo.place, fo.placeI = pointAt(s), i
   if (dist(from, route[lastI]) or 99) <= REACH and lastS - s < REACH + 2 then fo.ended = true end
   if fo.ended then return nil end
-  local limit = limitAfter(i, s, lastS, out)
+  local limit = limitAfter(i, s, lastS, out, from)
   local aimS = corridorAim(from, s, i, limit, out)
   aimS = keepReachable(from, uz, s, i, aimS)
+  local reachS = aimS
   local held = out and sightAim(from, uz, s, i, off, limit, aimS) or nil
   if held and held > aimS then aimS = held end
   -- An aim at your feet swings with every step: while more of the route lies ahead on your floor,
   -- keep it at least NEAR_AIM yd away along the route.
+  -- A spot steeper than 45 degrees from you (a loop of a spiral stair above you, a ledge below)
+  -- isn't where to head: on the stairs, aim at the next step you can actually reach.
+  -- A drop on the route (off a ledge, down a shaft: the next point straight below this one): at
+  -- its top, aim past the edge along the route below, so you step off the right way.
+  fo.drop = nil
+  for k = i, math.min(#route, i + 3) do
+    local a, b = route[k - 1], route[k]
+    if a and b and a.z and b.z and a.z - b.z > FLOOR and not b.ride and (dist(a, b) or 0) < (a.z - b.z) then
+      if (dist(from, a) or 99) <= REACH + 1 then
+        for j = k + 1, #route do
+          if (dist(from, route[j]) or 0) >= NEAR_AIM or j == #route then
+            fo.drop, fo.lastAimS = true, fo.cum[k]
+            local q = route[j]
+            local dx, dy = q.x - from.x, q.y - from.y
+            local L = math.sqrt(dx * dx + dy * dy)
+            if L > 0.5 then
+              local r = math.min(L, NEAR_AIM)
+              return { c = from.c, x = from.x + dx / L * r, y = from.y + dy / L * r, z = b.z }
+            end
+            break
+          end
+        end
+      end
+      break
+    end
+    if fo.cum[k] - s > 15 then break end
+  end
+  local zref = uz or fo.placeZ
+  local function climbable(t)
+    if not zref then return true end
+    local q = pointAt(t)
+    if not q.z then return true end
+    local dz = math.abs(q.z - zref)
+    return dz <= 3 or dz <= (dist(from, q) or 0)
+  end
   local capS = math.min(lastS, limit)
   if (dist(from, pointAt(aimS)) or 0) < NEAR_AIM and capS > aimS + 0.5 then
     local t, step = aimS, 2
-    while t < capS and (dist(from, pointAt(t)) or 0) < NEAR_AIM do t = math.min(capS, t + step) end
+    while t < capS and (dist(from, pointAt(t)) or 0) < NEAR_AIM and climbable(math.min(capS, t + step)) do
+      t = math.min(capS, t + step)
+    end
     aimS = t
+  end
+  if not climbable(aimS) then
+    local t = aimS
+    while t > s + 0.5 and not climbable(t) do t = math.max(s, t - 1) end
+    if t > s + 0.5 then
+      aimS = t
+    else
+      -- nothing on the way is reachable straight: the route's next point at least 3 yd from you
+      -- (never your feet, which would spin the arrow)
+      local k = i
+      while k < lastI and fo.cum[k] <= s + 0.5 or (k < lastI and (dist(from, route[k]) or 0) < 3) do k = k + 1 end
+      aimS = math.min(aimS > s + 0.5 and aimS or fo.cum[k], fo.cum[k])
+    end
+  end
+  -- Steady: the last aim stays while it's still ahead of you, within reach and on your way
+  -- (two near-equal choices mustn't flip the arrow from one frame to the next).
+  local prev = fo.lastAimS
+  if prev and prev > aimS + 0.5 and prev > s + 0.5 and prev <= capS and prev <= reachS + 2 and climbable(prev)
+    and (dist(from, pointAt(prev)) or 99) <= RADIUS and math.abs(prev - aimS) < 15 then
+    aimS = prev
   end
   fo.lastAimS = aimS
   return pointAt(aimS)
@@ -979,7 +1107,51 @@ function W.RouteAhead(to)
   return out
 end
 W.FollowHeld = function() return fo.sighted == true end
+-- The route's height where you are, while you're walking on it (within 4 yd of your place).
+function W.RouteHeightHere(pos)
+  if not (fo.route and fo.place and fo.place.z and fo.at) then return nil end
+  if (fo.off or 99) > 4 or (dist(pos, fo.place) or 99) > 6 then return nil end
+  return fo.place.z
+end
 W.FollowOff = function() return fo.off or 0 end
+W.FollowOffFloor = function() return fo.offFloor == true end
+
+-- What to tell you about floors on the way to `to`, in plain words, or nil:
+--   a lift ride ahead ("Take the lift up"), a climb or drop of more than a floor within 60 yd
+--   along the route ("Go up ahead, 20 yd"), or, close to the stop, that it's on another floor.
+function W.FloorHint(to)
+  if not to then return nil end
+  local uz = W.PlayerZ()
+  local route = W.Route(to)
+  if route and fo.route == route and fo.cum then
+    local s = fo.s or 0
+    local zref = uz or fo.placeZ
+    for k = math.max(2, fo.idx or 2), #route do
+      local a, b = route[k - 1], route[k]
+      local ahead = math.max(0, fo.cum[k - 1] - s)
+      if ahead > 60 then break end
+      if fo.drop and k <= (fo.idx or 2) + 3 and a.z and b.z and a.z - b.z > FLOOR and (dist(a, b) or 0) < (a.z - b.z) then
+        return "Jump down here", ahead
+      end
+      if b.ride then
+        local up = (b.z or 0) > (a.z or 0)
+        return (up and "Take the lift up" or "Take the lift down"), ahead
+      end
+      -- a real floor change (stairs, a ramp steeper than 45 degrees, a spiral), not a hillside
+      if zref and b.z and math.abs(b.z - zref) > FLOOR and (steep(a, b, fo.dbl[k] or fo.dbl[k - 1]) or not outdoors()) then
+        local up = b.z > zref
+        local words = up and "Go up" or "Go down"
+        if ahead < 4 then return words .. " here", ahead end
+        return ("%s in %d yd"):format(words, ahead), ahead
+      end
+    end
+  end
+  local gz = W.GoalZ(to) or W.Underground(to) or nil
+  local pos = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
+  if gz and uz and pos and (dist(pos, to) or 99) < 40 and math.abs(gz - uz) > FLOOR and (dist(pos, to) or 99) < math.abs(gz - uz) * 3 then
+    return gz > uz and "It's upstairs" or "It's downstairs"
+  end
+end
 
 -- The walking route, as world points from near you to the stop (the full one, or the rough
 -- one while the full one is being searched).

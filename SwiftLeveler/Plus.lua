@@ -866,6 +866,9 @@ end
 
 X.NEWS = {
   ["2.7.5"] = {
+    "Ground arrow in cities, caves and buildings: it follows ramps and stairs that pass over another floor (it used to think you were still on the floor below), stays on your loop of a spiral stair, and never points at your feet.",
+    "Getting out of a city is smooth: drops on the way (off a ledge, down a shaft) point you over the edge with \"Jump down here\", lifts say \"Take the lift up/down\", and floor changes say \"Go up in 20 yd\" or \"It's upstairs\".",
+    "When you end up on another floor than the walk (a roof, a ledge, a fall), a new walk is worked out from where you are, even if you stand still.",
     "Import a guide (Guides page): paste a leveling guide from a website (Guidelime, RestedXP-style text or plain steps like \"Accept Raptor Thieves\") and follow it step by step. A second option next to our own guides; quests your race or class can't take are passed over.",
     "Guide files: put .txt or .lua guides in the \"Swift Leveler Guides\" folder next to your Interface folder, run \"Add my guides\" in the Swift Leveler folder, then /reload. Installed Guidelime guide packs are picked up too.",
     "Simpler Settings in pages, a Settings button on the Guides page, the Guides page cut down to the speed-leveling and class guides, a resizable guide window and a Reload button.",

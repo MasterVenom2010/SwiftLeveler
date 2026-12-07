@@ -875,6 +875,11 @@ function UI.Update()
       notes[#notes + 1] = "|cff66ccffIt's down in the cave under the hill: the line takes you in through the cave's mouth.|r"
     end
   end
+  do
+    local okh, hint = false, nil
+    if NS.Paths and NS.Paths.FloorHint and cur.target and cur.target.pt then okh, hint = pcall(NS.Paths.FloorHint, cur.target.pt) end
+    if okh and hint then notes[#notes + 1] = "|cff66ccff" .. hint .. ".|r" end
+  end
   if cur.together and #cur.together > 0 then
     notes[#notes + 1] = ("|cff66ccffAlso here, do them together:|r %s"):format(table.concat(cur.together, ", "))
   end
@@ -1028,13 +1033,16 @@ function UI.UpdateArrow()
   else
     arrow.tex:SetAlpha(0.3)
   end
+  local okh, hint = false, nil
+  if NS.Paths and NS.Paths.FloorHint then okh, hint = pcall(NS.Paths.FloorHint, cur.target.pt) end
+  if not okh then hint = nil end
   if d then
-    if d < 15 then
+    if d < 15 and not hint then
       arrow.tex:SetVertexColor(0.3, 1, 0.4)
       arrow.dist:SetText("Here")
     else
       arrow.tex:SetVertexColor(1, 0.82, 0.2)
-      arrow.dist:SetText(fmtDist(d))
+      arrow.dist:SetText(fmtDist(d) .. (hint and ("\n|cff66ccff" .. hint .. "|r") or ""))
     end
   else
     arrow.dist:SetText("Other continent")
