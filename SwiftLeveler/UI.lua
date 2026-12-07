@@ -121,7 +121,7 @@ end
 
 -- What to do for a quest, one line per objective: an action, what, and how many are left.
 -- Finished objectives get a tick. Returns lines and a short summary for the screen banner.
-local VERB = { monster = "Kill", item = "Loot", object = "Use", event = "", reputation = "Raise", log = "", spell = "Cast" }
+local VERB = { monster = "Kill", item = "Collect", object = "", event = "", reputation = "", log = "", spell = "" }
 local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
 function UI.ObjectiveLines(id)
   local objs = id and C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
@@ -937,21 +937,31 @@ function UI.Update()
     if givers > 1 then table.insert(notes, ("|cff8899aaQuest giver %d of %d here|r"):format(order, givers)) end
   end
   -- What to do, first and plain; notes after it.
+  -- What to do, plainest first: one sentence, the checklist, the quest's own words, then a
+  -- small line with the step, the chain and where it's handed in.
   local todo = {}
-  if cur.kind == "do" and cur.id and st.log[cur.id] then
-    todo = UI.ObjectiveLines(cur.id)
-    if #todo == 0 and cur.open then for _, t in ipairs(cur.open) do todo[#todo + 1] = "|cffffd100•|r " .. t end end
-  elseif cur.kind == "pickup" and cur.target and cur.target.label then
-    todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to take the quest"):format(cur.target.label)
-  elseif cur.kind == "turnin" and cur.target and cur.target.label then
-    todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to hand it in"):format(cur.target.label)
+  local questStep = cur.id and (cur.kind == "pickup" or cur.kind == "do" or cur.kind == "turnin")
+  local okI, instr = pcall(UI.Instruction, cur, st)
+  if okI and instr then todo[#todo + 1] = "|cffffd100»|r " .. instr end
+  if cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete then
+    local lines = UI.ObjectiveLines(cur.id)
+    if #lines > 1 or (#lines == 1 and not (okI and instr)) then
+      for _, l in ipairs(lines) do todo[#todo + 1] = "   " .. l end
+    end
+    if #lines == 0 and cur.open then for _, t in ipairs(cur.open) do todo[#todo + 1] = "   |cffffd100•|r " .. t end end
+  end
+  if questStep and SwiftLevelerDB.questStage ~= false then
+    if cur.kind ~= "turnin" then
+      local text = NS.Planner.ObjectivesText and NS.Planner.ObjectivesText(cur.id)
+      if text then
+        if #text > 150 then text = text:sub(1, 147) .. "..." end
+        todo[#todo + 1] = "|cffaab4c0" .. text .. "|r"
+      end
+    end
+    local okF, foot = pcall(UI.QuestFooter, cur, st)
+    if okF and foot then todo[#todo + 1] = foot end
   end
   if st.logFull and cur.kind == "pickup" then notes[#notes + 1] = "Quest log full: no new quests until you turn some in (/sl cleanup)." end
-  -- Where you are in the quest (and its chain), and exactly what comes next.
-  if SwiftLevelerDB.questStage ~= false and cur.id and (cur.kind == "pickup" or cur.kind == "do" or cur.kind == "turnin") then
-    local ok, stage = pcall(UI.QuestStage, cur, st)
-    if ok and stage then for i = #stage, 1, -1 do table.insert(todo, 1, stage[i]) end end
-  end
   for _, n in ipairs(notes) do todo[#todo + 1] = n end
   c.objectives:SetText(table.concat(todo, "\n"))
 
@@ -1037,6 +1047,92 @@ local function finisherWhere(id)
 end
 
 UI.FinisherWhere = finisherWhere
+
+-- One plain sentence: exactly what to do right now.
+--   Click the Locked ball and chain to rescue Drull.   Kill Bristleback Geomancers (8 more).
+--   Collect Raptor Heads from Sunscale Raptors (8 more).   Talk to Krusk to hand it in.
+local function lowerFirst(t) return (t:gsub("^%u", string.lower)) end
+local function plural(name, n)
+  if n == 1 or name:find("s$") then return name end
+  return name .. "s"
+end
+
+function UI.Instruction(cur, st)
+  local label = cur.target and cur.target.label
+  local pt = cur.target and cur.target.pt
+  local kind = pt and pt.hk
+  local W = "|cffffffff"
+  if cur.kind == "pickup" then
+    return label and ("Talk to %s%s|r to take the quest."):format(W, label) or "Pick up the quest."
+  elseif cur.kind == "turnin" then
+    return label and ("Talk to %s%s|r to hand it in."):format(W, label) or "Hand the quest in."
+  elseif cur.kind ~= "do" or not cur.id then
+    return nil
+  end
+  local entry = st.log[cur.id]
+  if entry and entry.complete then
+    local where = UI.FinisherWhere and UI.FinisherWhere(cur.id)
+    return ("%sAll done!|r Hand it in%s."):format("|cff33ff66", where and (" to " .. W .. where .. "|r") or "")
+  end
+  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(cur.id) or {}
+  local pick
+  local l = label and label:lower()
+  for _, o in ipairs(objs) do
+    if not o.finished then
+      if l and (o.text or ""):lower():find(l, 1, true) then pick = o break end
+      pick = pick or o
+    end
+  end
+  if not pick then
+    if label then return ("Go to %s%s|r."):format(W, label) end
+    return nil
+  end
+  local have, need = pick.numFulfilled or 0, pick.numRequired or 0
+  local name = (pick.text or ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%d+%s*/%s*%d+%s*", ""):gsub("%s+slain$", "")
+  local left = need - have
+  local count = left > 1 and (" |cffffd100(%d more)|r"):format(left) or ""
+  if pick.type == "monster" then
+    return ("Kill %s%s|r%s."):format(W, plural(name, left), count)
+  elseif pick.type == "item" then
+    if label and label:lower() ~= name:lower() and kind == "n" then
+      return ("Collect %s%s|r from %s%s|r%s."):format(W, plural(name, left), W, plural(label, 2), count)
+    elseif label and kind == "o" and label:lower() ~= name:lower() then
+      return ("Loot %s%s|r from the %s%s|r%s."):format(W, name, W, label, count)
+    end
+    return ("Collect %s%s|r%s."):format(W, plural(name, left), count)
+  end
+  -- something to do there (rescue, free, burn, use, explore): say where and what
+  if label and kind == "o" then
+    return ("Click the %s%s|r to %s%s|r%s."):format(W, label, W, lowerFirst(name), count)
+  elseif label and kind == "n" and label:lower() ~= name:lower() then
+    return ("Go to %s%s|r: %s%s|r%s."):format(W, label, W, lowerFirst(name), count)
+  end
+  return ("%s%s|r%s."):format(W, name, count)
+end
+
+-- One small line: where you are in the quest and what comes after.
+--   Step 2/3 · part 1 of 6 · then hand in to Krusk, Hillsbrad Foothills 63, 21
+function UI.QuestFooter(cur, st)
+  local Pl = NS.Planner
+  local id = cur.id
+  local parts = {}
+  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+  local hasObj = (objs and #objs > 0) or Pl.HasObjectives(id)
+  local done = st.log[id] and st.log[id].complete
+  local total = hasObj and 3 or 2
+  local at = cur.kind == "pickup" and 1 or (cur.kind == "do" and not done) and 2 or total
+  parts[#parts + 1] = ("Step %d/%d"):format(at, total)
+  local part, n, nextQ = Pl.ChainPos(id)
+  if part then parts[#parts + 1] = ("part %d of %d"):format(part, n) end
+  if cur.kind == "do" and not done then
+    local where = finisherWhere(id)
+    if where then parts[#parts + 1] = "then hand in to " .. where end
+  elseif nextQ and (cur.kind == "turnin" or done) then
+    local name = Pl.QuestName(nextQ)
+    if name then parts[#parts + 1] = "next: " .. name end
+  end
+  return DIMC .. table.concat(parts, "  ·  ") .. "|r"
+end
 
 function UI.QuestStage(cur, st)
   local Pl = NS.Planner

@@ -1222,8 +1222,10 @@ function P.ObjectivesText(id)
     t = table.concat(parts, " ")
   end
   if type(t) ~= "string" or t == "" then return nil end
-  t = t:gsub("%$[Bb]", " "):gsub("%$[Nn]", UnitName("player") or "you"):gsub("%$[Cc]", UnitClass("player") or "adventurer")
-    :gsub("%$[Rr]", UnitRace("player") or "adventurer"):gsub("%$[Gg]([^:;]*):([^;]*);", "%1"):gsub("%s+", " ")
+  local me = UnitName and UnitName("player") or "you"
+  local cls = UnitClass and UnitClass("player") or "adventurer"
+  local race = UnitRace and UnitRace("player") or "adventurer"
+  t = t:gsub("%$[Bb]", " "):gsub("%$[Nn]", me):gsub("%$[Cc]", cls):gsub("%$[Rr]", race):gsub("%$[Gg]([^:;]*):([^;]*);", "%1"):gsub("%s+", " ")
   return (t:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
