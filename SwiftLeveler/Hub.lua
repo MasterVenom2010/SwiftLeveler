@@ -604,15 +604,50 @@ local function create()
   local close = CreateFrame("Button", nil, hub, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
 
-  hub.tabs = {}
-  for i, s in ipairs(SECTIONS) do
-    local b = UI.FlatButton(hub, L(s[2]), 100)
-    b:SetHeight(24)
-    b:SetPoint("TOPLEFT", 10, -36 - (i - 1) * 28)
-    b.key = s[1]
-    b:SetScript("OnClick", function() section = s[1] offset = 0 dungeonView = nil H.Refresh() end)
-    hub.tabs[i] = b
+  -- The pages, in three groups with a heading each: levelling, the world around you, your character.
+  local GROUPS = {
+    { "Leveling", { "guides", "zones", "dungeons", "talents", "gear" } },
+    { "World", { "lookup", "rares", "explore", "travel" } },
+    { "Character", { "collect", "professions", "shopping", "alts", "stats" } },
+  }
+  local label, placed = {}, {}
+  for _, x in ipairs(SECTIONS) do label[x[1]] = x[2] end
+  local ordered = {}
+  for _, g in ipairs(GROUPS) do
+    local keys = {}
+    for _, k in ipairs(g[2]) do if label[k] then keys[#keys + 1] = k placed[k] = true end end
+    g.keys = keys
   end
+  local extra = {}
+  for _, x in ipairs(SECTIONS) do if not placed[x[1]] then extra[#extra + 1] = x[1] end end
+  if #extra > 0 then GROUPS[#GROUPS + 1] = { "More", extra, keys = extra } end
+  hub.tabs = {}
+  local y = -34
+  for _, g in ipairs(GROUPS) do
+    if #g.keys > 0 then
+      local head = hub:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      head:SetPoint("TOPLEFT", 12, y - 2)
+      head:SetText(L(g[1]):upper())
+      head:SetTextColor(0.55, 0.62, 0.72)
+      y = y - 16
+      for _, k in ipairs(g.keys) do
+        local b = UI.FlatButton(hub, L(label[k]), 100)
+        b:SetHeight(21)
+        b:SetPoint("TOPLEFT", 10, y)
+        b.key = k
+        b:SetScript("OnClick", function() section = k offset = 0 dungeonView = nil H.Refresh() end)
+        hub.tabs[#hub.tabs + 1] = b
+        ordered[#ordered + 1] = { k, label[k] }
+        y = y - 23
+      end
+      y = y - 4
+    end
+  end
+  -- the gamepad's page switching follows the same order
+  for i = #SECTIONS, 1, -1 do SECTIONS[i] = nil end
+  for i, x in ipairs(ordered) do SECTIONS[i] = x end
+  hub.tabsBottom = -y
+  if hub:GetHeight() and hub.tabsBottom + 8 > hub:GetHeight() then hub:SetHeight(hub.tabsBottom + 8) end
 
   local search = CreateFrame("EditBox", "SwiftLevelerHubSearch", hub, "InputBoxTemplate")
   search:SetSize(300, 22)
