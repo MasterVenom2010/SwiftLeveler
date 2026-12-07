@@ -865,6 +865,7 @@ end
 
 X.NEWS = {
   ["2.7.4"] = {
+    "The quest you're on is marked in the Questie Tracker with a gold band (Settings: Mark the quest I'm on in the Questie Tracker).",
     "The arrow knows which floor you're on (Forever doesn't tell addons your height, so it follows the ground under you as you walk) and which floor the quest giver or object is on, so walks in caves, buildings and cities end on the right floor.",
     "The arrow follows the walking route much more steadily: it slides round corners, looks ahead to where you can walk straight, catches up when a new route arrives late, and never aims at your feet.",
   },

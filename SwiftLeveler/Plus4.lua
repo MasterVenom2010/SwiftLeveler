@@ -464,3 +464,66 @@ X._record = record
 X._cleaned = cleaned
 X._journal = journal
 X._loadShipped = loadShipped
+
+---------------------------------------------------------------------------------------------
+-- The quest you're on, marked in the Questie Tracker: a gold band behind its title and
+-- objectives and a bar down its left side, so you can find it at a glance. Questie draws its
+-- tracker from a pool of line frames (linePool1, linePool2, ...) that each carry the quest they
+-- show (line.Quest.Id); we only add a texture behind them and never change Questie's own frames.
+---------------------------------------------------------------------------------------------
+local function currentQuestId()
+  local cur = NS.Core and NS.Core.current
+  if not cur or not cur.id then return nil end
+  if cur.kind == "do" or cur.kind == "turnin" or cur.kind == "pickup" then return cur.id end
+end
+
+local function markOf(line)
+  local m = line.swiftMark
+  if m then return m end
+  m = {}
+  m.band = line:CreateTexture(nil, "BACKGROUND", nil, -7)
+  m.band:SetPoint("TOPLEFT", line, "TOPLEFT", -6, 1)
+  m.band:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", 4, -1)
+  m.band:SetColorTexture(1, 0.82, 0.1, 0.16)
+  m.bar = line:CreateTexture(nil, "BACKGROUND", nil, -6)
+  m.bar:SetPoint("TOPLEFT", line, "TOPLEFT", -8, 1)
+  m.bar:SetPoint("BOTTOMLEFT", line, "BOTTOMLEFT", -8, -1)
+  m.bar:SetWidth(3)
+  m.bar:SetColorTexture(1, 0.82, 0.1, 0.95)
+  line.swiftMark = m
+  return m
+end
+
+local function setMark(line, on)
+  local m = line.swiftMark
+  if not on then
+    if m then m.band:Hide() m.bar:Hide() end
+    return
+  end
+  m = markOf(line)
+  m.band:Show()
+  m.bar:Show()
+end
+
+function X.MarkQuestieTracker()
+  local want = SwiftLevelerDB and SwiftLevelerDB.markTracker ~= false and currentQuestId() or nil
+  for i = 1, 250 do
+    local line = _G["linePool" .. i]
+    if not line then break end
+    local id = line.Quest and line.Quest.Id
+    local on = want ~= nil and id == want and line:IsShown()
+      and (line.mode == "quest" or line.mode == "objective")
+    if on or line.swiftMark then pcall(setMark, line, on) end
+  end
+end
+
+do
+  local t = 0
+  local f = CreateFrame("Frame")
+  f:SetScript("OnUpdate", function(_, elapsed)
+    t = t + elapsed
+    if t < 0.5 then return end
+    t = 0
+    if _G.linePool1 then pcall(X.MarkQuestieTracker) end
+  end)
+end
