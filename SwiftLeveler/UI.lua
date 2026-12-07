@@ -223,6 +223,31 @@ function UI.ApplyStyle()
   end
 end
 
+-- Picking a skin, colours, opacity or window style is a choice of your own look, so stop
+-- following EllesmereUI's theme. Windows it already painted need a reload to let go.
+function UI.UserPickedLook()
+  local db = SwiftLevelerDB
+  if NS.EUIS and db.followEUI ~= false then
+    db.followEUI = false
+    if next(euiDone) then
+      if StaticPopupDialogs and StaticPopup_Show then
+        StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK = StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK or {
+          text = "Swift Leveler will use your own skin, colours and opacity instead of EllesmereUI's look.\n\nReload the interface now to switch?",
+          button1 = RELOADUI or "Reload", button2 = LATER or "Later",
+          OnAccept = function() ReloadUI() end,
+          timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        StaticPopup_Show("SWIFTLEVELER_RELOAD_LOOK")
+      else
+        print("|cff33ccffSwift Leveler:|r type /reload to switch to your own skin.")
+      end
+      if NS.Settings and NS.Settings.Refresh then NS.Settings.Refresh() end
+      return
+    end
+  end
+  UI.ApplySkin()
+end
+
 function UI.ApplySkin()
   if NS.EUIS and SwiftLevelerDB.followEUI ~= false then UI.EUIAll() return end
   for f, c in pairs(skinned) do pcall(paint, f, c[1], c[2]) end
