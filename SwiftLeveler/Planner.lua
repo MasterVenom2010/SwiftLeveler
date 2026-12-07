@@ -193,6 +193,70 @@ local function nearest(points, from)
   return best, bestD
 end
 
+-- Where to go for a quest's objectives: the middle of a group of spawns near you, not the
+-- single nearest spawn (which changes with every step you take and makes the map pin hop).
+-- The chosen area is kept for the quest until a clearly closer group shows up.
+local AREA_R = 90        -- yards: spawns this close together count as one area
+local areaMemo = {}
+P.areaMemo = areaMemo
+
+local function areaTarget(key, points, from)
+  local cand = {}
+  for i = 1, #points do
+    local d = dist(points[i].pt, from)
+    if d then cand[#cand + 1] = { p = points[i], d = d } end
+  end
+  if #cand == 0 then return nil end
+  -- Cheap check first: no group can be much closer than the nearest spawn, so while the
+  -- area you're heading to is about that close, keep it without regrouping.
+  local old = areaMemo[key]
+  if old then
+    local minD = math.huge
+    for i = 1, #cand do if cand[i].d < minD then minD = cand[i].d end end
+    local oldD = dist(old.target.pt, from)
+    if oldD and oldD <= minD + 60 then return old.target, oldD end
+  end
+  table.sort(cand, function(a, b) return a.d < b.d end)
+  local n, m = math.min(#cand, 40), math.min(#cand, 160)
+  local bestI, bestScore
+  for i = 1, n do
+    local members = 0
+    for j = 1, m do
+      local dd = dist(cand[j].p.pt, cand[i].p.pt)
+      if dd and dd <= AREA_R then members = members + 1 end
+    end
+    -- closer is better; a busy spot is worth some extra walking
+    local score = cand[i].d - 35 * math.min(members, 10)
+    if not bestScore or score < bestScore then bestI, bestScore = i, score end
+  end
+  -- the middle of that group: the spawn closest to the group's centre
+  local seed = cand[bestI].p.pt
+  local group, cx, cy = {}, 0, 0
+  for j = 1, m do
+    local q = cand[j].p
+    local dd = dist(q.pt, seed)
+    if dd and dd <= AREA_R then group[#group + 1] = q cx = cx + q.pt.x cy = cy + q.pt.y end
+  end
+  cx, cy = cx / #group, cy / #group
+  local mid, midD
+  for _, q in ipairs(group) do
+    local d2 = (q.pt.x - cx) ^ 2 + (q.pt.y - cy) ^ 2
+    if not midD or d2 < midD then mid, midD = q, d2 end
+  end
+  local r = 0
+  for _, q in ipairs(group) do r = math.max(r, dist(q.pt, mid.pt) or 0) end
+  local newD = dist(mid.pt, from) or 0
+  if old then
+    local oldD = dist(old.target.pt, from)
+    -- keep the area you're heading to unless another is much closer
+    if oldD and oldD <= newD + 150 then return old.target, oldD end
+  end
+  local target = { pt = mid.pt, label = mid.label, areaR = math.min(120, r), area = #group }
+  areaMemo[key] = { target = target }
+  return target, newD
+end
+P.AreaTarget = areaTarget
+
 ---------------------------------------------------------------------------------------------
 -- Quest index: every quest the character's race and class can take.
 ---------------------------------------------------------------------------------------------
@@ -562,7 +626,9 @@ function P.Plan(st)
           }
         end
       elseif not entry.failed then
-        local best, d = nearest(objectivePoints(id, entry.open), pos)
+        local okKey, openKey = pcall(function() return id .. ":" .. ((type(entry.open) == "table" and table.concat(entry.open, "|")) or "") end)
+        if not okKey then openKey = tostring(id) end
+        local best, d = areaTarget(openKey, objectivePoints(id, entry.open), pos)
         if best then
           local remaining = max(1, entry.remaining or 1)
           local work = min(600, max(40, remaining * 25))

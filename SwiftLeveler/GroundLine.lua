@@ -149,7 +149,9 @@ function G.Update(elapsedTotal)
   -- doesn't blink at the edge; the stop moves to the nearest spot as you clear it.
   if cur.kind == "do" and db.hideLineInArea ~= false then
     if G.areaQuest ~= cur.id then G.areaQuest, G.inArea = cur.id, false end
-    if realDist < 40 then G.inArea = true elseif realDist > 70 then G.inArea = false end
+    -- the area's own size (how far its spawns spread), at least 40 yards
+    local r = math.max(40, math.min(120, tonumber(cur.target.areaR) or 0))
+    if realDist < r then G.inArea = true elseif realDist > r + 30 then G.inArea = false end
     if G.inArea then
       G.reason = "you're in the quest area: the marked targets show what to kill or loot (it comes back when you leave)"
       hideAll() return

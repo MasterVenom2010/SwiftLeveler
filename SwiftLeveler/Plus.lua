@@ -864,6 +864,10 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.6"] = {
+    "Quest objectives point to the middle of the area where the mobs or items are, and the map pin stays put instead of hopping between single spawns.",
+    "The world map shades the whole objective area.",
+  },
   ["2.6.5"] = {
     "Moves on to the next stop within about a second after you loot, pick up, accept or hand in, instead of up to several seconds.",
   },

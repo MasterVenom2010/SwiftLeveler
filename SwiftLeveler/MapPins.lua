@@ -13,7 +13,7 @@ local GREEN = { 0.3, 1, 0.45 }
 -- World map
 ---------------------------------------------------------------------------------------------
 
-local mapPin, pathDots = nil, {}
+local mapPin, pathDots, mapArea = nil, {}, nil
 
 local function mapPosFor(pt, mapID)
   if pt.m == mapID then return pt.mx, pt.my end
@@ -74,6 +74,7 @@ end
 
 local function hideMap()
   if mapPin then mapPin:Hide() end
+  if mapArea then mapArea:Hide() end
   for _, d in ipairs(pathDots) do d:Hide() end
 end
 
@@ -95,6 +96,34 @@ function MP.UpdateWorldMap()
   mapPin:SetScale(math.min(2.5, scale))
   mapPin.label:SetText(cur.name)
   mapPin:Show()
+
+  -- A quest's objectives: shade the whole area, not just one spot.
+  local r = cur.kind == "do" and tonumber(cur.target.areaR)
+  if r and r > 15 then
+    local p = cur.target.pt
+    -- how many pixels r yards is on this map (both world axes, the larger)
+    local ax, ay = mapPosFor({ c = p.c, x = p.x + r, y = p.y, m = -1 }, mapID)
+    local bx, by = mapPosFor({ c = p.c, x = p.x, y = p.y + r, m = -1 }, mapID)
+    if ax and bx then
+      local rad = math.max(math.sqrt(((ax - tx) * w) ^ 2 + ((ay - ty) * h) ^ 2),
+        math.sqrt(((bx - tx) * w) ^ 2 + ((by - ty) * h) ^ 2))
+      if not mapArea then
+        mapArea = canvas:CreateTexture(nil, "OVERLAY")
+        mapArea:SetTexture(MEDIA .. "softglow")
+        mapArea:SetBlendMode("ADD")
+      end
+      local a = mapArea
+      a:ClearAllPoints()
+      a:SetPoint("CENTER", canvas, "TOPLEFT", tx * w, -ty * h)
+      a:SetSize(rad * 2.4, rad * 2.4)
+      a:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.35)
+      a:Show()
+    elseif mapArea then
+      mapArea:Hide()
+    end
+  elseif mapArea then
+    mapArea:Hide()
+  end
 
   -- Dotted path from you to the stop
   local here = NS.Core.PlayerPoint()
