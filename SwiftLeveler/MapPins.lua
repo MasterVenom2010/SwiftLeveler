@@ -128,54 +128,137 @@ local function pathDot(canvas, i)
   return d
 end
 
--- Spots picked from the quest tracker: every place for one objective, marked on the world map
--- for a couple of minutes (or until another is picked).
-local spots, spotDots = nil, {}
-function MP.ShowSpots(points, label)
-  spots = { pts = points or {}, label = label, untilT = GetTime() + 150 }
+-- Spots picked from the quest tracker: a big red "Go here" pin on the nearest one and a solid
+-- red dot (with a dark edge, readable on any map art) on every other spot for it. Shown for a
+-- few minutes or until another is picked; the map pins setting doesn't hide it.
+local spots, spotDots, spotPin = nil, {}, nil
+function MP.ShowSpots(points, label, best)
+  spots = { pts = points or {}, label = label, best = best, untilT = GetTime() + 240 }
+end
+function MP.ClearSpots() spots = nil end
+
+local RED = { 1, 0.22, 0.18 }
+
+local function makeSpotPin(canvas)
+  local f = CreateFrame("Frame", nil, canvas)
+  f:SetSize(40, 40)
+  local ring = f:CreateTexture(nil, "BACKGROUND")
+  ring:SetTexture(MEDIA .. "glow")
+  ring:SetPoint("CENTER")
+  ring:SetSize(96, 96)
+  ring:SetVertexColor(RED[1], RED[2], RED[3], 0.9)
+  local edge = f:CreateTexture(nil, "BORDER")
+  edge:SetTexture(MEDIA .. "target")
+  edge:SetPoint("CENTER")
+  edge:SetSize(46, 46)
+  edge:SetVertexColor(0, 0, 0, 0.9)
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(MEDIA .. "target")
+  icon:SetPoint("CENTER")
+  icon:SetSize(40, 40)
+  icon:SetVertexColor(RED[1], RED[2], RED[3])
+  local center = f:CreateTexture(nil, "OVERLAY")
+  center:SetTexture(MEDIA .. "dot")
+  center:SetPoint("CENTER")
+  center:SetSize(12, 12)
+  center:SetVertexColor(1, 1, 1)
+  local label = f:CreateFontString(nil, "OVERLAY")
+  label:SetFont("Fonts\\FRIZQT__.TTF", 15, "OUTLINE")
+  label:SetTextColor(1, 0.9, 0.3)
+  label:SetPoint("TOP", f, "BOTTOM", 0, -4)
+  f.label = label
+  local pulse = ring:CreateAnimationGroup()
+  local a = pulse:CreateAnimation("Alpha")
+  a:SetFromAlpha(0.35) a:SetToAlpha(1) a:SetDuration(0.5)
+  pulse:SetLooping("BOUNCE") pulse:Play()
+  local grow = f:CreateAnimationGroup()
+  local sc = grow:CreateAnimation("Scale")
+  if sc.SetScaleFrom then sc:SetScaleFrom(1, 1) sc:SetScaleTo(1.15, 1.15) elseif sc.SetScale then sc:SetScale(1.15, 1.15) end
+  sc:SetDuration(0.5)
+  grow:SetLooping("BOUNCE") grow:Play()
+  return f
+end
+
+local function spotDot(canvas, i)
+  local d = spotDots[i]
+  if not d then
+    local o = overlayOn(canvas)
+    d = { edge = o:CreateTexture(nil, "ARTWORK"), fill = o:CreateTexture(nil, "OVERLAY") }
+    d.edge:SetTexture(MEDIA .. "dot")
+    d.edge:SetVertexColor(0, 0, 0, 0.85)
+    d.fill:SetTexture(MEDIA .. "dot")
+    d.fill:SetVertexColor(RED[1], RED[2], RED[3], 1)
+    spotDots[i] = d
+  end
+  return d
 end
 
 local function drawSpots(canvas, mapID)
   local n = 0
+  local showPin = false
   if spots and GetTime() < spots.untilT then
     local w, h = canvas:GetWidth(), canvas:GetHeight()
-    local scale = math.min(50, 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()))
-    local pulse = 0.65 + 0.35 * math.sin(GetTime() * 5)
+    -- the same size on screen at any zoom
+    local k = 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local best = spots.best
     for _, p in ipairs(spots.pts) do
-      local x, y = p.pt and mapPosFor(p.pt, mapID)
-      if x and n < 150 then
-        n = n + 1
-        local d = spotDots[n]
-        if not d then
-          d = overlayOn(canvas):CreateTexture(nil, "OVERLAY")
-          d:SetTexture(MEDIA .. "glow")
-          d:SetBlendMode("ADD")
-          spotDots[n] = d
+      if p ~= best and p.pt and n < 200 then
+        local x, y = mapPosFor(p.pt, mapID)
+        if x then
+          n = n + 1
+          local d = spotDot(canvas, n)
+          d.edge:ClearAllPoints()
+          d.edge:SetPoint("CENTER", canvas, "TOPLEFT", x * w, -y * h)
+          d.edge:SetSize(13 * k, 13 * k)
+          d.fill:ClearAllPoints()
+          d.fill:SetPoint("CENTER", canvas, "TOPLEFT", x * w, -y * h)
+          d.fill:SetSize(9 * k, 9 * k)
+          d.edge:Show() d.fill:Show()
         end
-        d:ClearAllPoints()
-        d:SetPoint("CENTER", canvas, "TOPLEFT", x * w, -y * h)
-        d:SetSize(20 * scale * 0.9, 20 * scale * 0.9)
-        d:SetVertexColor(1, 0.25, 0.2, pulse)
-        d:Show()
       end
     end
+    local bx, by
+    if best and best.pt then bx, by = mapPosFor(best.pt, mapID) end
+    if bx then
+      if not spotPin then spotPin = makeSpotPin(canvas) end
+      spotPin:SetParent(canvas)
+      spotPin:SetFrameLevel(topLevel(canvas) + 5)
+      local scale = math.min(50, k)
+      spotPin:SetScale(scale)
+      spotPin:ClearAllPoints()
+      spotPin:SetPoint("CENTER", canvas, "TOPLEFT", bx * w / scale, -by * h / scale)
+      spotPin.label:SetText("Go here: " .. (spots.label or ""))
+      spotPin:Show()
+      showPin = true
+    end
   end
-  for i = n + 1, #spotDots do spotDots[i]:Hide() end
+  for i = n + 1, #spotDots do spotDots[i].edge:Hide() spotDots[i].fill:Hide() end
+  if spotPin and not showPin then spotPin:Hide() end
 end
 
 local function hideMap()
-  for _, d in ipairs(spotDots) do d:Hide() end
+  for _, d in ipairs(spotDots) do d.edge:Hide() d.fill:Hide() end
+  if spotPin then spotPin:Hide() end
   if mapPin then mapPin:Hide() end
   if mapArea then mapArea:Hide() end
   for _, d in ipairs(pathDots) do d:Hide() end
 end
 
 function MP.UpdateWorldMap()
-  if not WorldMapFrame or not WorldMapFrame:IsShown() or not SwiftLevelerDB.mapPins then hideMap() return end
+  if not WorldMapFrame or not WorldMapFrame:IsShown() then hideMap() return end
   local cur = NS.Core.current
   local canvas = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
   local mapID = WorldMapFrame:GetMapID()
-  if canvas and mapID then pcall(drawSpots, canvas, mapID) end
+  if canvas and mapID then
+    local ok, err = pcall(drawSpots, canvas, mapID)
+    if not ok and not MP.spotErr then MP.spotErr = true NS.Core.msg("Map marker: " .. tostring(err)) end
+  end
+  if not SwiftLevelerDB.mapPins then
+    if mapPin then mapPin:Hide() end
+    if mapArea then mapArea:Hide() end
+    for _, d in ipairs(pathDots) do d:Hide() end
+    return
+  end
   if not cur or not cur.target or not canvas or not mapID then
     if mapPin then mapPin:Hide() end
     if mapArea then mapArea:Hide() end
@@ -183,7 +266,12 @@ function MP.UpdateWorldMap()
     return
   end
   local tx, ty = mapPosFor(cur.target.pt, mapID)
-  if not tx then hideMap() return end
+  if not tx then
+    if mapPin then mapPin:Hide() end
+    if mapArea then mapArea:Hide() end
+    for _, d in ipairs(pathDots) do d:Hide() end
+    return
+  end
   local w, h = canvas:GetWidth(), canvas:GetHeight()
   if not mapPin then mapPin = makeMapPin(canvas) end
   mapPin:SetParent(canvas)

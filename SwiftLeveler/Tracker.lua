@@ -394,7 +394,7 @@ end
 -- Open the world map on the spot, with every spot for it marked (red, pulsing) and the arrow
 -- already pointing there. Not in combat: the map can't be opened by an addon then.
 function T.ShowOnMap(p, all, label)
-  if NS.MapPins and NS.MapPins.ShowSpots then NS.MapPins.ShowSpots(all, label) end
+  if NS.MapPins and NS.MapPins.ShowSpots then NS.MapPins.ShowSpots(all, label, p) end
   if InCombatLockdown() then
     NS.Core.msg(("Heading to |cffffd100%s|r. Open the map after the fight to see it."):format(label))
     return

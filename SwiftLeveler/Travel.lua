@@ -192,7 +192,7 @@ local function buildGraph(from, speed)
     edge(t[1], t[2], t[3].time, { mode = "boat", kind = t[3].kind, fromName = t[3].a.name, toName = t[3].b.name, from = t[3].a })
     edge(t[2], t[1], t[3].time, { mode = "boat", kind = t[3].kind, fromName = t[3].b.name, toName = t[3].a.name, from = t[3].b })
   end
-  if SwiftLevelerDB.useHearth ~= false and SwiftLevelerCharDB.home and T.HearthReady() then
+  if SwiftLevelerDB.useHearth ~= false and SwiftLevelerCharDB.home and T.HearthReady() and not T.AtHome(from) then
     local h = addNode(SwiftLevelerCharDB.home, { home = true })
     edge(1, h, HEARTH_CAST, { mode = "hearth" })
   end
@@ -230,6 +230,23 @@ local function buildGraph(from, speed)
     for _, e in ipairs(extra[u] or {}) do if not done[e[1]] then relax(e[1], e[2], e[3]) end end
   end
   return nodes
+end
+
+-- Already at (or right by) your hearthstone's inn: hearthing home gains nothing. By distance,
+-- and by name too (in a city the map position can be off from where the inn was saved).
+function T.AtHome(from)
+  local home = SwiftLevelerCharDB.home
+  if not home then return false end
+  local d = from and dist(from, home)
+  if d and d < 500 then return true end
+  local bind = GetBindLocation and GetBindLocation()
+  if bind and bind ~= "" then
+    for _, f in ipairs({ GetRealZoneText, GetZoneText, GetSubZoneText, GetMinimapZoneText }) do
+      local ok, z = pcall(f)
+      if ok and z and z ~= "" and (z == bind or bind:find(z, 1, true) or z:find(bind, 1, true)) then return true end
+    end
+  end
+  return false
 end
 
 function T.Best(from, to, speed)
