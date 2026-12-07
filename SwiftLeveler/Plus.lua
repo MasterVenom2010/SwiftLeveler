@@ -870,7 +870,6 @@ X.NEWS = {
   },
   ["2.7.2"] = {
     "Fixed Lookup: clicking a quest always guides you now (its first quest, its quest giver, or on another continent), and says why when it can't be taken yet.",
-    "See rewards: hover a quest in Lookup for its reward items, XP and level; the guide window lists the current quest's rewards (upgrades marked).",
     "Caves: a stop inside a cave is reached through the cave's entrance, not over the hill on top of it.",
   },
   ["2.7.1"] = {

@@ -138,32 +138,6 @@ function UI.ObjectiveLines(id)
   return lines, table.concat(todo, "  ·  ")
 end
 
--- A quest's rewards: item names in their quality colour (upgrades marked) and the XP it gives
--- you. Item data loads in the background, so a name can be missing on the first look.
-function UI.QuestRewards(id)
-  local P = NS.Planner
-  local list = id and P and P.rewards and P.rewards[id]
-  local out = {}
-  for _, item in ipairs(list or {}) do
-    local name, _, quality = GetItemInfo(item)
-    if not name then
-      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
-      name, quality = "item " .. item, 1
-    end
-    local r, g, b = 1, 1, 1
-    if GetItemQualityColor then
-      local ok, rr, gg, bb = pcall(GetItemQualityColor, quality or 1)
-      if ok and rr then r, g, b = rr, gg, bb end
-    end
-    local text = ("|cff%02x%02x%02x[%s]|r"):format(r * 255, g * 255, b * 255, name)
-    local gain = NS.Extras and NS.Extras.UpgradeGain and NS.Extras.UpgradeGain("item:" .. item)
-    if gain and gain > 0.5 then text = text .. " |cff33ff66(upgrade)|r" end
-    out[#out + 1] = { item = item, text = text, upgrade = gain and gain > 0.5 }
-  end
-  local xp = P and P.QuestXP and id and P.QuestXP(id, UnitLevel("player")) or nil
-  return out, xp
-end
-
 -- A big line in the middle of the screen for a few seconds.
 local flash
 function UI.Flash(text)
@@ -885,15 +859,6 @@ function UI.Update()
     todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to take the quest"):format(cur.target.label)
   elseif cur.kind == "turnin" and cur.target and cur.target.label then
     todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to hand it in"):format(cur.target.label)
-  end
-  if cur.id and (cur.kind == "pickup" or cur.kind == "do" or cur.kind == "turnin") and SwiftLevelerDB.showRewards ~= false then
-    local rw = UI.QuestRewards(cur.id)
-    if #rw > 0 then
-      local names = {}
-      for i, r in ipairs(rw) do if i <= 3 then names[#names + 1] = r.text end end
-      local more = #rw > 3 and (" +%d more"):format(#rw - 3) or ""
-      table.insert(todo, ("|cff8899aaRewards:|r %s%s"):format(table.concat(names, ", "), more))
-    end
   end
   if st.logFull and cur.kind == "pickup" then notes[#notes + 1] = "Quest log full: no new quests until you turn some in (/sl cleanup)." end
   for _, n in ipairs(notes) do todo[#todo + 1] = n end

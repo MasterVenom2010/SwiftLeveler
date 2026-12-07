@@ -107,7 +107,6 @@ local defaults = {
   hideLineInArea = true,
   acceptOnGuide = true,
   objectiveFlash = true,
-  showRewards = true,
   suggestDrop = true,
   autoDrop = false,
   followEUI = true,

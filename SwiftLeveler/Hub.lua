@@ -230,16 +230,7 @@ function builders.lookup()
       tipFn = function(tt)
         tt:AddLine(r.name, 1, 0.82, 0)
         local lv = Pl.QuestLevel(r.id)
-        local rw, xp = NS.UI.QuestRewards(r.id)
-        if lv then tt:AddLine(("Level %d%s"):format(lv, xp and ("  ·  %d XP for you"):format(xp) or ""), 1, 1, 1) end
-        if #rw > 0 then
-          tt:AddLine(" ")
-          tt:AddLine("Rewards", 0.55, 0.6, 0.67)
-          for _, x in ipairs(rw) do tt:AddLine(x.text) end
-        else
-          tt:AddLine("No item rewards.", 0.55, 0.6, 0.67)
-        end
-        tt:AddLine(" ")
+        if lv then tt:AddLine(("Level %d"):format(lv), 1, 1, 1) end
         tt:AddLine(st.log[r.id] and "Click: work on this quest now." or st.done[r.id] and "Click: show where it's given." or "Click: guide me to it (and anything it needs first).", 0.4, 0.8, 1, true)
       end
     end
