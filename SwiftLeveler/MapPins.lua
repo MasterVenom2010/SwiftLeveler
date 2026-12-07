@@ -128,7 +128,43 @@ local function pathDot(canvas, i)
   return d
 end
 
+-- Spots picked from the quest tracker: every place for one objective, marked on the world map
+-- for a couple of minutes (or until another is picked).
+local spots, spotDots = nil, {}
+function MP.ShowSpots(points, label)
+  spots = { pts = points or {}, label = label, untilT = GetTime() + 150 }
+end
+
+local function drawSpots(canvas, mapID)
+  local n = 0
+  if spots and GetTime() < spots.untilT then
+    local w, h = canvas:GetWidth(), canvas:GetHeight()
+    local scale = math.min(50, 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()))
+    local pulse = 0.65 + 0.35 * math.sin(GetTime() * 5)
+    for _, p in ipairs(spots.pts) do
+      local x, y = p.pt and mapPosFor(p.pt, mapID)
+      if x and n < 150 then
+        n = n + 1
+        local d = spotDots[n]
+        if not d then
+          d = overlayOn(canvas):CreateTexture(nil, "OVERLAY")
+          d:SetTexture(MEDIA .. "glow")
+          d:SetBlendMode("ADD")
+          spotDots[n] = d
+        end
+        d:ClearAllPoints()
+        d:SetPoint("CENTER", canvas, "TOPLEFT", x * w, -y * h)
+        d:SetSize(20 * scale * 0.9, 20 * scale * 0.9)
+        d:SetVertexColor(1, 0.25, 0.2, pulse)
+        d:Show()
+      end
+    end
+  end
+  for i = n + 1, #spotDots do spotDots[i]:Hide() end
+end
+
 local function hideMap()
+  for _, d in ipairs(spotDots) do d:Hide() end
   if mapPin then mapPin:Hide() end
   if mapArea then mapArea:Hide() end
   for _, d in ipairs(pathDots) do d:Hide() end
@@ -139,7 +175,13 @@ function MP.UpdateWorldMap()
   local cur = NS.Core.current
   local canvas = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
   local mapID = WorldMapFrame:GetMapID()
-  if not cur or not cur.target or not canvas or not mapID then hideMap() return end
+  if canvas and mapID then pcall(drawSpots, canvas, mapID) end
+  if not cur or not cur.target or not canvas or not mapID then
+    if mapPin then mapPin:Hide() end
+    if mapArea then mapArea:Hide() end
+    for _, d in ipairs(pathDots) do d:Hide() end
+    return
+  end
   local tx, ty = mapPosFor(cur.target.pt, mapID)
   if not tx then hideMap() return end
   local w, h = canvas:GetWidth(), canvas:GetHeight()

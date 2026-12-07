@@ -333,9 +333,19 @@ end
 -- The window.
 ---------------------------------------------------------------------------------------------
 
+-- Text sizes (and row heights) for Small, Normal and Large; Large is the default.
+local SIZES = {
+  small = { width = 270, section = 12, quest = 12, obj = 11, h = { section = 17, quest = 16, obj = 14, turnin = 14, drop = 14 } },
+  normal = { width = 300, section = 14, quest = 14, obj = 12.5, h = { section = 20, quest = 19, obj = 16, turnin = 16, drop = 16 } },
+  large = { width = 330, section = 15, quest = 15.5, obj = 14, h = { section = 22, quest = 21, obj = 18, turnin = 18, drop = 18 } },
+}
+local FONT = "Fonts\\FRIZQT__.TTF"
+local function size() return SIZES[db().trackerSize or "large"] or SIZES.large end
+
 local SECTION_ORDER = { "current", "turnin", "here", "zone" }
 local SECTION_NAME = { current = "Now", turnin = "Hand in now", here = "Here", zone = "This zone", gray = "Gray quests" }
 local items, itemBtns = {}, {}
+local spotsFor
 local layoutSig, pendingLayout = nil, false
 
 local function fmtDist(d)
@@ -368,6 +378,34 @@ end
 
 local function goTo(p, label)
   if p and p.pt then NS.Core.GoToPoint(p.pt, label) end
+end
+
+-- Every spot for one objective (all its mobs, objects or items), for the map.
+function spotsFor(e, objName)
+  local lname = objName:lower()
+  local mine = {}
+  for _, p in ipairs(e.pts) do
+    local l = p.label and p.label:lower()
+    if l and (lname:find(l, 1, true) or l:find(lname, 1, true)) then mine[#mine + 1] = p end
+  end
+  return #mine > 0 and mine or e.pts
+end
+
+-- Open the world map on the spot, with every spot for it marked (red, pulsing) and the arrow
+-- already pointing there. Not in combat: the map can't be opened by an addon then.
+function T.ShowOnMap(p, all, label)
+  if NS.MapPins and NS.MapPins.ShowSpots then NS.MapPins.ShowSpots(all, label) end
+  if InCombatLockdown() then
+    NS.Core.msg(("Heading to |cffffd100%s|r. Open the map after the fight to see it."):format(label))
+    return
+  end
+  if not WorldMapFrame then return end
+  if not WorldMapFrame:IsShown() then
+    if ToggleWorldMap then ToggleWorldMap() else ShowUIPanel(WorldMapFrame) end
+  end
+  local m = p.pt and p.pt.m
+  if m and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, m) end
+  NS.Core.msg(("Marked |cffffd100%s|r on your map. The arrow points there."):format(label))
 end
 
 local function newRow(i)
@@ -415,10 +453,15 @@ local function newRow(i)
     if it.kind == "quest" then
       if IsShiftKeyDown() then linkQuest(e) else NS.Core.Focus(e.id) end
     elseif it.kind == "obj" then
-      local p = pointFor(e, it.o.name, (NS.Core.LivePos and NS.Core.LivePos()) or NS.Core.state.pos)
-      if p then goTo(p, it.o.name) NS.Core.msg(("Heading to |cffffd100%s|r for %s."):format(it.o.name, e.name)) end
+      local pos = (NS.Core.LivePos and NS.Core.LivePos()) or NS.Core.state.pos
+      local p = pointFor(e, it.o.name, pos)
+      if p then
+        goTo(p, it.o.name)
+        T.ShowOnMap(p, spotsFor(e, it.o.name), it.o.name .. " (" .. e.name .. ")")
+      end
     elseif it.kind == "turnin" then
       goTo(e.best, e.best and e.best.label or e.name)
+      if e.best then T.ShowOnMap(e.best, { e.best }, "Hand in: " .. e.name) end
     end
   end)
   b:SetScript("OnEnter", function(self)
@@ -431,8 +474,8 @@ local function newRow(i)
     local where = NS.UI.FinisherWhere and NS.UI.FinisherWhere(e.id)
     if where then GameTooltip:AddLine("Hand in: " .. where, 0.6, 0.7, 0.8, true) end
     if e.xp and e.xp > 0 then GameTooltip:AddLine(("%s XP  ·  about %d min"):format(fmtXP(e.xp), math.ceil(e.minutes or 1)), 0.6, 0.9, 0.6) end
-    if it.kind == "obj" then GameTooltip:AddLine("Click: point the arrow at this objective.", 0.5, 0.5, 0.5, true)
-    elseif it.kind == "turnin" then GameTooltip:AddLine("Click: point the arrow at the quest giver.", 0.5, 0.5, 0.5, true)
+    if it.kind == "obj" then GameTooltip:AddLine("Click: show it on the map and point the arrow there.", 0.5, 0.5, 0.5, true)
+    elseif it.kind == "turnin" then GameTooltip:AddLine("Click: show the quest giver on the map and point the arrow there.", 0.5, 0.5, 0.5, true)
     else GameTooltip:AddLine("Click: follow it.  Shift-click: link it.  Right-click: more.", 0.5, 0.5, 0.5, true) end
     GameTooltip:Show()
   end)
@@ -477,7 +520,7 @@ end
 
 local function create()
   frame = CreateFrame("Frame", "SwiftLevelerTracker", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  frame:SetWidth(WIDTH)
+  frame:SetWidth(size().width)
   frame:SetHeight(40)
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
@@ -563,7 +606,7 @@ local function buildItems(list, pos)
         local op, od = pointFor(e, o.name, pos)
         local own = op and op ~= e.best
         items[#items + 1] = { kind = "obj", e = e, o = o, cur = cur,
-          text = ("   %s%s|r%s"):format(cur and "|cffffffff" or "|cffd0d0d0", o.name, count and ("  " .. count) or ""),
+          text = ("    %s%s|r%s"):format(cur and "|cffffffff" or "|cffe8e8e8", o.name, count and ("  " .. count) or ""),
           right = own and (DIM .. fmtDist(od) .. "|r") or "", pt = own and op.pt or nil }
       end
     end
@@ -603,7 +646,7 @@ local function buildItems(list, pos)
   end
 end
 
-local HEIGHT = { section = 17, quest = 16, obj = 13, turnin = 13, drop = 14 }
+
 
 function T.Refresh(force)
   if not enabled() then
@@ -619,6 +662,9 @@ function T.Refresh(force)
   dirty, lastBuild = false, now
 
   local list, pos = collect()
+  if not InCombatLockdown() then frame:SetWidth(size().width) end
+  header.title:SetFont(FONT, size().section + 1, "OUTLINE")
+  header.count:SetFont(FONT, size().obj, "OUTLINE")
   local st = NS.Core.state
   header.title:SetText("|cff33ccffSwift|r Quests")
   header.count:SetText(("%d/%d"):format(st.logCount or #list, st.logMax or 20))
@@ -640,10 +686,14 @@ function T.Refresh(force)
     local r = rows[i] or newRow(i)
     if not combat or i <= #rows then
       r.item = it
-      local h = HEIGHT[it.kind] or 14
-      local fs = it.kind == "quest" and 12 or it.kind == "section" and 12 or 11
-      local path = r.text:GetFont()
-      if path then r.text:SetFont(path, fs, "") end
+      local sz = size()
+      local h = sz.h[it.kind] or 16
+      local fs = (it.kind == "quest" and sz.quest) or (it.kind == "section" and sz.section) or sz.obj
+      -- bold and easy to read: a clear font with a thin outline over the dark window
+      r.text:SetFont(FONT, fs, "OUTLINE")
+      r.right:SetFont(FONT, math.max(10, sz.obj - 1), "OUTLINE")
+      r:SetWidth(sz.width - 12)
+      r.arrow:SetSize(fs, fs)
       r.text:SetText(it.text)
       r.right:SetText(it.right or "")
       r.pt = it.pt
