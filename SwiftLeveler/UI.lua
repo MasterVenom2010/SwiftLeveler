@@ -125,6 +125,20 @@ local SCHEMES = {
 }
 UI.SKINS, UI.SCHEMES = SKINS, SCHEMES
 
+-- Opacity and the Glass skin are for the guide window; menus stay solid so they're readable.
+local SOLID = { SwiftLevelerSettings = true, SwiftLevelerHub = true, SwiftLevelerReport = true,
+  SwiftLevelerTextDialog = true, SwiftLevelerWelcome = true }
+local function inSolid(f)
+  local p, n = f, 0
+  while p and n < 12 do
+    local name = p.GetName and p:GetName()
+    if name and SOLID[name] then return true end
+    p = p.GetParent and p:GetParent()
+    n = n + 1
+  end
+  return false
+end
+
 local function paint(f, bg, border)
   local db = SwiftLevelerDB or {}
   local skin = SKINS[db.skin or "swift"] or SKINS.swift
@@ -138,7 +152,8 @@ local function paint(f, bg, border)
       insets = { left = i, right = i, top = i, bottom = i } })
   end
   local t = scheme.tint
-  local alpha = (bg[4] or 1) * (isButton and 1 or (db.opacity or 1)) * ((not isButton and skin.alpha) or 1)
+  local solid = isButton or inSolid(f)
+  local alpha = (bg[4] or 1) * (solid and 1 or (db.opacity or 1)) * ((not solid and skin.alpha) or 1)
   if skin.keepColor and not isButton then
     f:SetBackdropColor(1, 1, 1, alpha)
     f:SetBackdropBorderColor(1, 1, 1, 1)
