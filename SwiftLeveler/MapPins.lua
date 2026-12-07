@@ -15,13 +15,67 @@ local GREEN = { 0.3, 1, 0.45 }
 
 local mapPin, pathDots, mapArea = nil, {}, nil
 
-local function mapPosFor(pt, mapID)
+-- OpenMap stitches every zone into one world map. Its canvas still belongs to one zone map,
+-- but the view reaches past it, so points are placed through OpenMap's own API (stitched
+-- world <-> zone map) and may lie outside 0..1 of the map underneath.
+local function stitched()
+  local OM = OpenMapAPI
+  if not (OM and OM.IsStitched) then return false end
+  local ok, on = pcall(OM.IsStitched)
+  return ok and on
+end
+
+-- A point as zone-map coordinates on homeMap (from its world position when needed).
+local function onMap(pt, homeMap)
+  if pt.m == homeMap and pt.mx then return pt.mx, pt.my end
+  local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, pt.c, CreateVector2D(pt.x, pt.y), homeMap)
+  if not ok or not pos then return nil end
+  return pos:GetXY()
+end
+
+local function mapPosFor(pt, mapID, home)
+  if stitched() then
+    local OM = OpenMapAPI
+    local hm = home or pt.m
+    local zx, zy
+    if hm and hm > 0 then zx, zy = onMap(pt, hm) end
+    if zx then
+      local ok, u, v = pcall(OM.WorldFromMap, hm, zx, zy)
+      if ok and u then
+        local ok2, x, y = pcall(OM.MapFromWorld, mapID, u, v)
+        if ok2 and x and x > -2 and x < 3 and y > -2 and y < 3 then return x, y end
+      end
+    end
+  end
   if pt.m == mapID then return pt.mx, pt.my end
   local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, pt.c, CreateVector2D(pt.x, pt.y), mapID)
   if not ok or not pos then return nil end
   local x, y = pos:GetXY()
   if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
   return x, y
+end
+
+-- Above OpenMap's stitched art, which sits on the canvas at high frame levels.
+local function topLevel(canvas)
+  local lvl = canvas:GetFrameLevel() + 2100
+  local OM = OpenMapAPI
+  if OM and OM.ArtTopLevel then
+    local ok, art = pcall(OM.ArtTopLevel)
+    if ok and type(art) == "number" then lvl = math.max(lvl, art + 20) end
+  end
+  return math.min(lvl, 9000)
+end
+
+-- Dots and the area shading live on their own frame so they can sit above the art too.
+local overlay
+local function overlayOn(canvas)
+  if not overlay then overlay = CreateFrame("Frame", nil, canvas) end
+  overlay:SetParent(canvas)
+  overlay:ClearAllPoints()
+  overlay:SetAllPoints(canvas)
+  overlay:SetFrameLevel(topLevel(canvas) - 1)
+  overlay:Show()
+  return overlay
 end
 
 local function makeMapPin(canvas)
@@ -62,7 +116,7 @@ end
 local function pathDot(canvas, i)
   local d = pathDots[i]
   if not d then
-    d = canvas:CreateTexture(nil, "OVERLAY")
+    d = overlayOn(canvas):CreateTexture(nil, "OVERLAY")
     d:SetTexture(MEDIA .. "glow")
     d:SetBlendMode("ADD")
     d:SetSize(14, 14)
@@ -89,7 +143,8 @@ function MP.UpdateWorldMap()
   local w, h = canvas:GetWidth(), canvas:GetHeight()
   if not mapPin then mapPin = makeMapPin(canvas) end
   mapPin:SetParent(canvas)
-  mapPin:SetFrameLevel(canvas:GetFrameLevel() + 2100)
+  mapPin:SetFrameLevel(topLevel(canvas))
+  overlayOn(canvas)
   mapPin:ClearAllPoints()
   mapPin:SetPoint("CENTER", canvas, "TOPLEFT", tx * w, -ty * h)
   local scale = 1 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
@@ -102,13 +157,13 @@ function MP.UpdateWorldMap()
   if r and r > 15 then
     local p = cur.target.pt
     -- how many pixels r yards is on this map (both world axes, the larger)
-    local ax, ay = mapPosFor({ c = p.c, x = p.x + r, y = p.y, m = -1 }, mapID)
-    local bx, by = mapPosFor({ c = p.c, x = p.x, y = p.y + r, m = -1 }, mapID)
+    local ax, ay = mapPosFor({ c = p.c, x = p.x + r, y = p.y, m = -1 }, mapID, p.m)
+    local bx, by = mapPosFor({ c = p.c, x = p.x, y = p.y + r, m = -1 }, mapID, p.m)
     if ax and bx then
       local rad = math.max(math.sqrt(((ax - tx) * w) ^ 2 + ((ay - ty) * h) ^ 2),
         math.sqrt(((bx - tx) * w) ^ 2 + ((by - ty) * h) ^ 2))
       if not mapArea then
-        mapArea = canvas:CreateTexture(nil, "OVERLAY")
+        mapArea = overlayOn(canvas):CreateTexture(nil, "OVERLAY")
         mapArea:SetTexture(MEDIA .. "softglow")
         mapArea:SetBlendMode("ADD")
       end
@@ -130,7 +185,7 @@ function MP.UpdateWorldMap()
   local px, py
   if here then px, py = mapPosFor(here, mapID) end
   local n = 0
-  if px then
+  if px and math.abs(px - tx) < 3 and math.abs(py - ty) < 3 then
     local dx, dy = (tx - px) * w, (ty - py) * h
     local len = math.sqrt(dx * dx + dy * dy)
     local spacing = 18 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
