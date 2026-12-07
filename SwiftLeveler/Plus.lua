@@ -864,6 +864,9 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.3"] = {
+    "Setup check at login: switches on what Swift Leveler needs (QuestieDB, walking routes, enemy name plates) and warns about addons that get in the way, with one-click fixes (/sl check).",
+  },
   ["2.6.2"] = {
     "Swift Leveler's own ground line is on by default, also when another addon uses /path (Shortest Path Forever only if you turn it on).",
     "/sl why tells you why the ground line isn't showing.",

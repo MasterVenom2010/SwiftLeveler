@@ -127,7 +127,7 @@ UI.SKINS, UI.SCHEMES = SKINS, SCHEMES
 
 -- Opacity and the Glass skin are for the guide window; menus stay solid so they're readable.
 local SOLID = { SwiftLevelerSettings = true, SwiftLevelerHub = true, SwiftLevelerReport = true,
-  SwiftLevelerTextDialog = true, SwiftLevelerWelcome = true }
+  SwiftLevelerTextDialog = true, SwiftLevelerWelcome = true, SwiftLevelerCheck = true }
 local function inSolid(f)
   local p, n = f, 0
   while p and n < 12 do

@@ -1005,6 +1005,7 @@ local function help()
   print("  /sl lock | unlock  - lock or move the windows")
   print("  /sl scale 0.8  - resize the windows")
   print("  /sl why  - why the ground line isn't showing")
+  print("  /sl check  - switch on what Swift Leveler needs and list addons that get in the way")
   print("  /sl tilt 8  - ground line sits too low or too high? move it (-15 to 25, 0 is normal)")
   print("  /sl reset  - put the windows back in the middle")
 end
@@ -1202,6 +1203,8 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "lock" or cmd == "unlock" then
     db.locked = cmd == "lock"
     msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "check" or cmd == "setup" then
+    if NS.Compat then NS.Compat.Run(true) end
   elseif cmd == "why" then
     local G = NS.GroundLine
     if G and G.reason then
