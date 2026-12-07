@@ -538,7 +538,7 @@ local function onAddonMessage(prefix, text)
   local v = text:match("^VER:(.+)$")
   if v and not told and versionNum(v) > versionNum(VERSION) then
     told = true
-    msg(("A newer Swift Leveler (%s) is out. You have %s. Update it in the CurseForge app."):format(v, VERSION))
+    msg(("A newer Swift Leveler (%s) is out. You have %s. Double-click \"Update Swift Leveler.bat\" in your AddOns folder (or update in the CurseForge app), then /reload."):format(v, VERSION))
   end
 end
 

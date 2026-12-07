@@ -11,3 +11,4 @@ FreedoomArcade_E1/** -text -diff
 FreedoomArcade_E2/** -text -diff
 FreedoomArcade_E3/** -text -diff
 FreedoomArcade_E4/** -text -diff
+*.bat text eol=crlf

@@ -12,6 +12,10 @@ Copy these nine folders into `World of Warcraft/_forever_/Interface/AddOns`:
 
 You also need **QuestieDB**. Restart the game after adding new folders.
 
+## Staying up to date
+
+Put **Update Swift Leveler.bat** (from this repository) in the same `AddOns` folder and double-click it whenever you want the newest version. It downloads Swift Leveler from GitHub and replaces its folders (and Freedoom Arcade's, if you have it). Then type `/reload` in game, or restart the game if new files were added. Swift Leveler also tells you in chat when a friend in your party or guild has a newer version.
+
 ## For developers
 
 - `tests/check_syntax.py`: compiles every Lua file as Lua 5.1 and checks every TOC entry.
