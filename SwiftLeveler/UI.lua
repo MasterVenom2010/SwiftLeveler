@@ -942,7 +942,12 @@ function UI.Update()
   local todo = {}
   local questStep = cur.id and (cur.kind == "pickup" or cur.kind == "do" or cur.kind == "turnin")
   local okI, instr = pcall(UI.Instruction, cur, st)
-  if okI and instr then todo[#todo + 1] = "|cffffd100»|r " .. instr end
+  if okI and instr then
+    -- the whole sentence in yellow (names too), so it's the first thing you read
+    local yellow = instr:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
+    if instr:find("^|cff33ff66") then yellow = "|cff33ff66" .. yellow .. "|r" else yellow = "|cffffd100" .. yellow .. "|r" end
+    todo[#todo + 1] = "|cffffd100»|r " .. yellow
+  end
   if cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete then
     local lines = UI.ObjectiveLines(cur.id)
     if #lines > 1 or (#lines == 1 and not (okI and instr)) then
