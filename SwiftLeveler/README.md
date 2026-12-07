@@ -69,6 +69,11 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 - **Share and import.** `/sl share` gives your quest times to paste on GitHub or send a friend; `/sl import` takes shared times or a community guide.
 - **Warnings.** Before selling or deleting an item a quest still needs, the time left on timed quests, and the 5 instances an hour limit. The guide shows the XP waiting in finished quests.
 - **Wyvern Run.** A small game for long flights (`/sl play`).
+- **Gear scores your way.** From ForeverLevelingBiS when it's installed (its own weights and spec), or from a Pawn scale you import (`/sl pawn`), or Swift Leveler's weights for your spec. Pick in the Gear page.
+- **Quest items glow in your bags.** Items a quest needs, items that start a quest, and the item the current step uses, in the game's bags and in Baganator. Swift Leveler also gives Baganator upgrade arrows when ForeverLevelingBiS isn't there.
+- **Quest tracker.** Your quests in the order the guide will do them, with what's left and how far (`/sl tracker`, off by default).
+- **Zone banner.** Entering a zone shows its levels, your quests there and what the zone route says.
+- **Your race's written route.** Worked out once on its own in the background, ready in Guides.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
 ## Requires

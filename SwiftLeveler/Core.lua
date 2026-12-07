@@ -90,6 +90,11 @@ local defaults = {
   equipOffer = true,
   localNames = true,
   gameOnFlights = true,
+  bagGlow = true,
+  tracker = false,
+  zoneBanner = true,
+  autoRoute = true,
+  gearSource = "auto",
   followEUI = true,
   revealMap = false,
 }
@@ -944,6 +949,8 @@ local function help()
   print("  /sl alts | gear | travel | zones  - your characters, upgrades near you, boat times, the zone route")
   print("  /sl share | import  - share your quest times, or import times or a community guide")
   print("  /sl play  - Wyvern Run, a small game for flights")
+  print("  /sl tracker  - the Swift quest tracker on or off")
+  print("  /sl pawn  - import a Pawn scale for gear scores")
   print("  /sl paths  - how much of the world the addon has learned to walk")
   print("  /sl welcome  - show the welcome again")
   print("  /sl skip  - skip the current quest")
@@ -1014,6 +1021,12 @@ SlashCmdList.SWIFTLEVELER = function(input)
     NS.Plus.ShareTimes()
   elseif cmd == "import" then
     NS.Plus.Import()
+  elseif cmd == "tracker" then
+    SwiftLevelerDB.tracker = not SwiftLevelerDB.tracker
+    NS.Plus.UpdateTracker()
+    msg("Quest tracker " .. (SwiftLevelerDB.tracker and "on." or "off."))
+  elseif cmd == "pawn" then
+    NS.Plus.ImportPawn()
   elseif cmd == "play" or cmd == "game" then
     NS.Plus.Game()
   elseif cmd == "stats" then

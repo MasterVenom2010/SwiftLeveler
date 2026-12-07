@@ -7,7 +7,7 @@ local GetItemCount, GetItemInfo, GetItemIcon, GetItemSpell = NS.API.GetItemCount
 local A = {}
 NS.Assist = A
 
-local VERSION = "2.3.0"
+local VERSION = "2.4.0"
 local function msg(t) NS.Core.msg(t) end
 local function on(key) return SwiftLevelerDB and SwiftLevelerDB[key] ~= false end
 

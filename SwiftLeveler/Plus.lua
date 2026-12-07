@@ -357,7 +357,7 @@ function X.GearPage(items)
     local inLog = st.log[f.quest] and (GREEN .. " (in your log)|r") or ""
     items[#items + 1] = {
       text = f.link .. "  " .. GRAY .. slot .. "|r",
-      right = ("+%.0f  ·  [%d] "):format(f.gain, f.level) .. inLog,
+      right = (f.gain < 10 and "+%.2f  ·  [%d] " or "+%.0f  ·  [%d] "):format(f.gain, f.level) .. inLog,
       link = { kind = "item", id = f.item },
       tip = "From: " .. (Pl.QuestName(f.quest) or ("quest " .. f.quest)) .. "\nScore is how much better it is than what you wear, by your spec's stat weights.\nClick to be guided to the quest.",
       onClick = function() NS.Core.SetGuide(Pl.QuestName(f.quest) or "Quest", { f.quest }) end,
@@ -857,6 +857,14 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.4.0"] = {
+    "Gear scores from ForeverLevelingBiS when you have it, or from a Pawn scale you import (/sl pawn).",
+    "Quest items glow in your bags, in the game's bags and in Baganator.",
+    "Swift quest tracker: your quests in the order the guide will do them (/sl tracker).",
+    "Zone banner with the zone's levels, your quests there and the zone route.",
+    "Your race's written route is worked out on its own, ready in Guides.",
+    "Also new since 2.2: alts page, boat and zeppelin times, gear page, zone route, names in your language, sharing, warnings and Wyvern Run.",
+  },
   ["2.3.0"] = {
     "Alts page: every character's level, rested XP by now, gold, zone, professions and next step.",
     "Boat and zeppelin times: learned from your trips and shared with guild and party; a warning 30 s before it leaves.",

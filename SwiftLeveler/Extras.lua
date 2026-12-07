@@ -151,8 +151,15 @@ local WEIGHTS = {
 local STATKEYS = {
   ITEM_MOD_STRENGTH_SHORT = "STR", ITEM_MOD_AGILITY_SHORT = "AGI", ITEM_MOD_STAMINA_SHORT = "STA",
   ITEM_MOD_INTELLECT_SHORT = "INT", ITEM_MOD_SPIRIT_SHORT = "SPI", RESISTANCE0_NAME = "ARMOR",
-  ITEM_MOD_SPELL_POWER_SHORT = "SP", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "SP",
+  ITEM_MOD_SPELL_POWER_SHORT = "SP", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "SP", ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "SP",
   ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "DPS",
+  -- Used by imported Pawn scales (Swift Leveler's own weights leave them out).
+  ITEM_MOD_ATTACK_POWER_SHORT = "AP", ITEM_MOD_RANGED_ATTACK_POWER_SHORT = "RAP",
+  ITEM_MOD_HIT_RATING_SHORT = "HIT", ITEM_MOD_CRIT_RATING_SHORT = "CRIT",
+  ITEM_MOD_HIT_SPELL_RATING_SHORT = "SHIT", ITEM_MOD_CRIT_SPELL_RATING_SHORT = "SCRIT",
+  ITEM_MOD_MANA_REGENERATION_SHORT = "MP5", ITEM_MOD_HEALTH_REGENERATION_SHORT = "HP5",
+  ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "DEF", ITEM_MOD_DODGE_RATING_SHORT = "DODGE",
+  ITEM_MOD_PARRY_RATING_SHORT = "PARRY", ITEM_MOD_BLOCK_RATING_SHORT = "BLOCK", ITEM_MOD_BLOCK_VALUE_SHORT = "BLOCKV",
 }
 local SLOTS = {
   INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
@@ -202,15 +209,32 @@ function E.PickReward()
   local n = GetNumQuestChoices()
   if not n or n < 2 then return nil end
   local _, classToken = UnitClass("player")
-  local weights = (NS.More and NS.More.SpecWeights and NS.More.SpecWeights()) or WEIGHTS[classToken] or WEIGHTS.WARRIOR
+  local weights = (NS.Plus and NS.Plus.Weights and NS.Plus.Weights()) or (NS.More and NS.More.SpecWeights and NS.More.SpecWeights()) or WEIGHTS[classToken] or WEIGHTS.WARRIOR
   local level = UnitLevel("player")
   local bestUp, bestUpI, bestSell, bestSellI = 0, nil, -1, nil
+  -- ForeverLevelingBiS (or a Pawn scale) decides when it's the gear source.
+  if NS.Plus and NS.Plus.GearSource and NS.Plus.GearSource() == "flb" then
+    for i = 1, n do
+      local link = GetQuestItemLink("choice", i)
+      if not link then return nil end
+      local used, gain = NS.Plus.FLBGain(link)
+      if used and gain and gain > bestUp then bestUp, bestUpI = gain, i end
+      local name, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(link)
+      if not name then return nil end
+      local value = math.max(sellPrice or 0, (NS.Plus.AHPrice and NS.Plus.AHPrice(link) or 0) * 0.8)
+      if value > bestSell then bestSell, bestSellI = value, i end
+    end
+    if bestUpI then return bestUpI, "an upgrade for you (ForeverLevelingBiS)" end
+    if bestSellI then return bestSellI, "none are upgrades, so the one worth the most" end
+    return nil
+  end
   for i = 1, n do
     local link = GetQuestItemLink("choice", i)
     if not link then return nil end
     local name, _, _, _, _, _, _, _, equipLoc, _, sellPrice, classID, subclassID = GetItemInfo(link)
     if not name then return nil end -- item info not loaded yet: let the player choose
-    if (sellPrice or 0) > bestSell then bestSell, bestSellI = sellPrice or 0, i end
+    local value = math.max(sellPrice or 0, (NS.Plus and NS.Plus.AHPrice and NS.Plus.AHPrice(link) or 0) * 0.8)
+    if value > bestSell then bestSell, bestSellI = value, i end
     local slots = SLOTS[equipLoc or ""]
     local wearable = slots and (classID ~= 4 or canWearArmor(subclassID, classToken, level))
     if wearable and classID == 2 then
@@ -231,7 +255,7 @@ function E.PickReward()
     end
   end
   if bestUpI then return bestUpI, "an upgrade for you" end
-  if bestSellI then return bestSellI, "none are upgrades, so the one that sells for the most" end
+  if bestSellI then return bestSellI, "none are upgrades, so the one worth the most" end
   return nil
 end
 
@@ -239,6 +263,10 @@ end
 -- Returns gain (can be negative), or nil when you can't use it or it isn't gear.
 function E.UpgradeGain(link)
   if not link then return nil end
+  if NS.Plus and NS.Plus.FLBGain then
+    local used, gain = NS.Plus.FLBGain(link)
+    if used then return gain end
+  end
   local name, _, _, _, _, _, _, _, equipLoc, _, _, classID, subclassID = GetItemInfo(link)
   if not name then return nil end
   local slots = SLOTS[equipLoc or ""]
@@ -251,7 +279,7 @@ function E.UpgradeGain(link)
     local curSub = cur and select(13, GetItemInfo(cur))
     if cur and curSub ~= subclassID then return nil end
   end
-  local weights = (NS.More and NS.More.SpecWeights and NS.More.SpecWeights()) or WEIGHTS[classToken] or WEIGHTS.WARRIOR
+  local weights = (NS.Plus and NS.Plus.Weights and NS.Plus.Weights()) or (NS.More and NS.More.SpecWeights and NS.More.SpecWeights()) or WEIGHTS[classToken] or WEIGHTS.WARRIOR
   local new = score(link, weights)
   local worst = math.huge
   for _, slot in ipairs(slots) do
@@ -270,6 +298,9 @@ BINDING_HEADER_SWIFTLEVELER = "Swift Leveler"
 _G["BINDING_NAME_CLICK SwiftLevelerItemButton:LeftButton"] = "Use quest item"
 
 local itemBtn, pendingItem
+
+-- The item the quest item button holds now (an item id), for the bag glow.
+function E.CurrentItem() return type(pendingItem) == "number" and pendingItem or nil end
 
 local function findQuestItem(step)
   if step and step.spell then return "spell:" .. step.spell end
