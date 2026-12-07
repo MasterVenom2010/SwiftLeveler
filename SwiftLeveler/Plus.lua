@@ -864,6 +864,9 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.8"] = {
+    "On a flight path the ground line and the arrow go away; they come back when you land.",
+  },
   ["2.6.7"] = {
     "Fixed: the world map pin drifted away from your stop when the map was zoomed; it now sits exactly on it at every zoom.",
     "Map pins keep their size on OpenMap's stitched map and show above its art.",

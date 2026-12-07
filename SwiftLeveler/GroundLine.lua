@@ -120,6 +120,13 @@ function G.Update(elapsedTotal)
   elseif not cur.target then why = "the current step has no place to go to"
   elseif NS.Paths and NS.Paths.SPFActive() then why = "Shortest Path Forever is drawing the way. Turn off \"Walking route by Shortest Path Forever\" in /sl settings to use Swift Leveler's line"
   end
+  -- On a flight path: nothing to steer, so the line and the arrow wait until you land.
+  local taxi = UnitOnTaxi and UnitOnTaxi("player") or false
+  if taxi ~= G.onTaxi then
+    G.onTaxi = taxi
+    if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end
+  end
+  if not why and taxi then why = "you're on a flight (it comes back when you land)" end
   if why then G.reason = why hideAll() return end
   if not frame then create() end
   -- Alt+Z (UI hidden) hides the line too.

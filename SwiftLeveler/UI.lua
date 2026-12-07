@@ -615,7 +615,8 @@ function UI.ApplyVisibility()
   frame:SetShown(not hidden)
   local cur = NS.Core.current
   local fp = NS.GroundLine and NS.GroundLine.firstPerson and SwiftLevelerDB.guide ~= "arrow"
-  arrow:SetShown(not hidden and ((SwiftLevelerDB.showArrow and SwiftLevelerDB.guide ~= "line") or fp)
+  local flying = NS.GroundLine and NS.GroundLine.onTaxi
+  arrow:SetShown(not hidden and not flying and ((SwiftLevelerDB.showArrow and SwiftLevelerDB.guide ~= "line") or fp)
     and cur ~= nil and cur.target ~= nil and not (NS.Paths and NS.Paths.SPFActive()))
 end
 
