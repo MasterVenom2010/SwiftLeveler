@@ -71,6 +71,16 @@ local KINDTXT = {
   hearth = "HEARTH", train = "TRAIN", repair = "REPAIR", talent = "TALENT", boat = "TRAVEL",
 }
 local QUESTKIND = { pickup = true, ["do"] = true, turnin = true }
+UI.KINDTXT, UI.KINDCOL = KINDTXT, KINDCOL
+
+-- Capital cities (Undercity is underground by nature; a "cave under the hill" note is wrong there).
+local CITY_MAPS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+function UI.InCity(pt)
+  if not pt then return false end
+  if pt.m and CITY_MAPS[pt.m] then return true end
+  local m = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  return m and CITY_MAPS[m] and pt.m == m or false
+end
 
 -- The headline for a step.
 local function stepTitle(s, questTitle)
@@ -868,7 +878,8 @@ function UI.Update()
   local cave = NS.Paths and NS.Paths.CaveEntrance and cur.target and cur.target.pt and NS.Paths.CaveEntrance(cur.target.pt)
   if cave and not NS.Paths.InsideCave(cave) then
     notes[#notes + 1] = ("|cff66ccffIt's inside a cave (%s): the arrow takes you to the entrance first.|r"):format(cave.caveName or cave.name or "cave")
-  elseif not cave and NS.Paths and NS.Paths.Underground and cur.target and cur.target.pt then
+  elseif not cave and QUESTKIND[cur.kind] and not UI.InCity(cur.target and cur.target.pt)
+    and NS.Paths and NS.Paths.Underground and cur.target and cur.target.pt then
     local under = NS.Paths.Underground(cur.target.pt)
     local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
     if under and not (uz and uz < under + 15) then

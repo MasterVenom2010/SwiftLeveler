@@ -343,6 +343,7 @@ local FONT = "Fonts\\FRIZQT__.TTF"
 local function size() return SIZES[db().trackerSize or "large"] or SIZES.large end
 
 local SECTION_ORDER = { "current", "turnin", "here", "zone" }
+-- ("current" stays empty now: the quest you're on is shown in the guide block on top.)
 local SECTION_NAME = { current = "Now", turnin = "Hand in now", here = "Here", zone = "This zone", gray = "Gray quests" }
 local items, itemBtns = {}, {}
 local spotsFor
@@ -452,7 +453,19 @@ local function newRow(i)
       return
     end
     local e = it.e
-    if button == "RightButton" then openMenu(e) return end
+    if button == "RightButton" then if e then openMenu(e) end return end
+    if it.kind == "step" or it.kind == "steptarget" then
+      local st = it.st
+      if e then
+        if IsShiftKeyDown() then linkQuest(e) return end
+        NS.Core.Focus(e.id)
+        if e.best then T.ShowOnMap(e.best, e.pts, e.complete and ("Hand in: " .. e.name) or e.name) end
+      elseif st and st.target and st.target.pt then
+        local p = { pt = st.target.pt, label = st.target.label }
+        T.ShowOnMap(p, { p }, st.target.label or st.name or "There")
+      end
+      return
+    end
     if it.kind == "quest" then
       if IsShiftKeyDown() then linkQuest(e) return end
       NS.Core.Focus(e.id)
@@ -472,6 +485,15 @@ local function newRow(i)
   end)
   b:SetScript("OnEnter", function(self)
     local it = self.item
+    if it and it.st and not it.e then
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:SetText(it.st.name or "", 1, 0.82, 0)
+      if it.st.target and it.st.target.label then GameTooltip:AddLine(it.st.target.label, 1, 1, 1, true) end
+      if it.st.note then GameTooltip:AddLine(it.st.note, 0.8, 0.8, 0.8, true) end
+      GameTooltip:AddLine("Click: show it on the map.", 0.5, 0.5, 0.5, true)
+      GameTooltip:Show()
+      return
+    end
     if not it or not it.e then return end
     local e = it.e
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -625,10 +647,80 @@ local function buildItems(list, pos)
       right = n and (DIM .. n .. "|r") or "" }
     return not isFolded
   end
-  if db().trackerFolded then
-    local e = (by.current and by.current[1]) or list[1]
-    if e then addQuest(e, true) end
-    return
+  -- The guide, exactly as the guide window has it: what you're doing now (red) and what's
+  -- next, with each quest's objectives. Your other quests follow, out of the guide's way.
+  local C = NS.Core
+  local byId = {}
+  for _, e in ipairs(list) do byId[e.id] = e end
+  local shownIds = {}
+  local guideSteps = {}
+  if C.current then guideSteps[1] = C.current end
+  local seen = {}
+  for _, st in ipairs(C.steps or {}) do
+    if #guideSteps >= (db().trackerFolded and 1 or 5) then break end
+    local key = (st.kind or "") .. ":" .. tostring(st.id or st.name)
+    local curKey = C.current and ((C.current.kind or "") .. ":" .. tostring(C.current.id or C.current.name))
+    if not seen[key] and key ~= curKey and st ~= C.current then
+      seen[key] = true
+      guideSteps[#guideSteps + 1] = st
+    end
+  end
+  if #guideSteps > 0 then
+    items[#items + 1] = { kind = "section", key = "guide", text = RED .. ((C.guideName and ("Guide: " .. C.guideName)) or "Your guide") .. "|r", right = "" }
+  end
+  local UI = NS.UI
+  for i, st in ipairs(guideSteps) do
+    local isCur = i == 1
+    local col = (UI.KINDCOL and UI.KINDCOL[st.kind]) or { 0.8, 0.8, 0.8 }
+    local tag = (UI.KINDTXT and UI.KINDTXT[st.kind]) or (st.kind or ""):upper()
+    local e = st.id and byId[st.id]
+    local d = st.target and st.target.pt and pos and NS.Planner.dist(st.target.pt, pos)
+    items[#items + 1] = { kind = "step", st = st, e = e, cur = isCur,
+      text = ("|cff%02x%02x%02x%s|r  %s%s|r%s"):format(col[1] * 255, col[2] * 255, col[3] * 255, tag,
+        isCur and "|cffffffff" or WHITE, st.name or "", (st.xp and st.xp > 0) and (DIM .. "  " .. fmtXP(st.xp) .. "|r") or ""),
+      right = fmtDist(d or st.dist), pt = st.target and st.target.pt, item = e and questItem(e) }
+    if e and not shownIds[e.id] and (isCur or not db().trackerFolded) then
+      shownIds[e.id] = true
+      if e.complete then
+        local who = e.best and e.best.label
+        items[#items + 1] = { kind = "turnin", e = e, cur = isCur,
+          text = ("    %sHand in to|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
+      elseif st.kind == "do" or st.kind == "turnin" then
+        for _, o in ipairs(e.objs) do
+          local count
+          if (o.need or 0) > 1 then count = (o.have > 0) and ("%s%d left|r"):format(GOLD, o.need - o.have) or ("%s%d/%d|r"):format(GOLD, o.have, o.need) end
+          items[#items + 1] = { kind = "obj", e = e, o = o, cur = isCur,
+            text = ("    %s%s|r%s"):format(isCur and "|cffffffff" or "|cffe8e8e8", o.name, count and ("  " .. count) or "") }
+        end
+      end
+    elseif st.kind == "pickup" and st.target and st.target.label and isCur then
+      items[#items + 1] = { kind = "steptarget", st = st, cur = true,
+        text = ("    %sFrom|r %s"):format(DIM, st.target.label) }
+    end
+  end
+  if db().trackerFolded then return end
+  -- quests the guide plans get its order; the rest follow by distance
+  local rank = {}
+  for i, st in ipairs(C.steps or {}) do if st.id and not rank[st.id] then rank[st.id] = i end end
+  local function byGuide(a, b)
+    local ra, rb = rank[a.id], rank[b.id]
+    if (ra ~= nil) ~= (rb ~= nil) then return ra ~= nil end
+    if ra and rb and ra ~= rb then return ra < rb end
+    if (a.dist ~= nil) ~= (b.dist ~= nil) then return a.dist ~= nil end
+    if a.dist and b.dist and a.dist ~= b.dist then return a.dist < b.dist end
+    return a.name < b.name
+  end
+  for k, qs in pairs(by) do
+    local keep = {}
+    for _, e in ipairs(qs) do if not shownIds[e.id] then keep[#keep + 1] = e end end
+    table.sort(keep, byGuide)
+    by[k] = keep
+  end
+  for z, qs in pairs(zones) do
+    local keep = {}
+    for _, e in ipairs(qs) do if not shownIds[e.id] then keep[#keep + 1] = e end end
+    table.sort(keep, byGuide)
+    zones[z] = keep
   end
   for _, key in ipairs(SECTION_ORDER) do
     local qs = by[key]
@@ -638,9 +730,9 @@ local function buildItems(list, pos)
       end
     end
   end
-  table.sort(zoneOrder, function(a, b) return (zones[a][1].dist or 1e9) < (zones[b][1].dist or 1e9) end)
+  table.sort(zoneOrder, function(a, b) return ((zones[a][1] or {}).dist or 1e9) < ((zones[b][1] or {}).dist or 1e9) end)
   for _, z in ipairs(zoneOrder) do
-    if section(z, #zones[z], true, z:sub(3)) then
+    if #zones[z] > 0 and section(z, #zones[z], true, z:sub(3)) then
       for _, e in ipairs(zones[z]) do addQuest(e, true) end
     end
   end
@@ -680,7 +772,7 @@ function T.Refresh(force)
   -- In combat the rows keep their places (quest item buttons can't move then): only the words
   -- change, and the layout catches up when combat ends.
   local parts = {}
-  for _, it in ipairs(items) do parts[#parts + 1] = it.kind .. (it.e and it.e.id or it.key or "") .. (it.item or "") end
+  for _, it in ipairs(items) do parts[#parts + 1] = it.kind .. (it.e and it.e.id or it.key or (it.st and (it.st.name or "")) or "") .. (it.item or "") end
   local sig = table.concat(parts, "|")
   local combat = InCombatLockdown()
   if combat and sig ~= layoutSig then pendingLayout = true end
@@ -693,8 +785,8 @@ function T.Refresh(force)
     if not combat or i <= #rows then
       r.item = it
       local sz = size()
-      local h = sz.h[it.kind] or 16
-      local fs = (it.kind == "quest" and sz.quest) or (it.kind == "section" and sz.section) or sz.obj
+      local h = sz.h[it.kind] or (it.kind == "step" and sz.h.quest) or sz.h.obj
+      local fs = ((it.kind == "quest" or it.kind == "step") and sz.quest) or (it.kind == "section" and sz.section) or sz.obj
       -- bold and easy to read: a clear font with a thin outline over the dark window
       r.text:SetFont(FONT, fs, "OUTLINE")
       r.right:SetFont(FONT, math.max(10, sz.obj - 1), "OUTLINE")
