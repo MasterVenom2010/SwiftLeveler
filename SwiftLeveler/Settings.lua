@@ -154,7 +154,8 @@ local CHOICES = {
     SwiftLevelerDB.showArrow = v ~= "line"
     NS.UI.ApplyVisibility()
   end },
-  { "route", "Line", "lineStyle", { { "arrows", "Arrows" }, { "dots", "Dots" } } },
+  { "route", "Line", "lineStyle", { { "arrows", "Arrows" }, { "dots", "Dots" }, { "crumbs", "Breadcrumbs" },
+    { "trail", "Trail" }, { "wave", "Light wave" }, { "beacons", "Beacons" } } },
   { "route", "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } } },
   { "route", "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
     if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end
@@ -218,11 +219,13 @@ local function makeChoiceRow(c, parent)
   local l = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   l:SetPoint("LEFT", 0, 0)
   l:SetText("|cff8899aa" .. label:upper() .. "|r")
-  local x = 96
+  local x, line = 96, 0
   row.key, row.buttons = key, {}
   for _, ch in ipairs(choices) do
+    -- more choices than fit on one line wrap onto the next
+    if x + 100 > CONTENT_W then x, line = 96, line + 1 end
     local b = NS.UI.FlatButton(row, ch[2], 100)
-    b:SetPoint("LEFT", x, 0)
+    b:SetPoint("TOPLEFT", x, -line * 26)
     b.value = ch[1]
     b:SetScript("OnClick", function()
       SwiftLevelerDB[key] = ch[1]
@@ -232,6 +235,10 @@ local function makeChoiceRow(c, parent)
     row.buttons[#row.buttons + 1] = b
     x = x + 106
   end
+  row.h = 28 + line * 26
+  row:SetHeight(24 + line * 26)
+  l:ClearAllPoints()
+  l:SetPoint("TOPLEFT", 0, -5)
   panel.choiceRows[#panel.choiceRows + 1] = row
   return row
 end
@@ -249,7 +256,7 @@ local function relayout()
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
       row:Show()
-      y = y + 28
+      y = y + (row.h or 28)
     end
     if y > 0 then y = y + 8 end
   end
@@ -375,8 +382,9 @@ local function create()
   -- tall enough for the fullest page
   local most = 0
   for _, pg in ipairs(PAGES) do
-    local rows = #(panel.rowsByPage[pg[1]] or {})
-    local h = rows * 28 + (rows > 0 and 8 or 0) + math.ceil(#(panel.checksByPage[pg[1]] or {}) / 2) * ROWH
+    local rows, rh = #(panel.rowsByPage[pg[1]] or {}), 0
+    for _, r in ipairs(panel.rowsByPage[pg[1]] or {}) do rh = rh + (r.h or 28) end
+    local h = rh + (rows > 0 and 8 or 0) + math.ceil(#(panel.checksByPage[pg[1]] or {}) / 2) * ROWH
     most = math.max(most, h)
   end
   panel:SetHeight(math.max(44 + #PAGES * 28 + 20, 96 + most + 20))

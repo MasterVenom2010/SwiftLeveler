@@ -1,3 +1,10 @@
+# Next version (not released yet)
+
+## Ground line: static styles
+- Settings → Route & line → **Line** now has four more looks that stay fixed on the ground from you to the stop, instead of arrows that move with you:
+  **Breadcrumbs** (glowing dots every 3 yd), **Trail** (one solid painted line), **Light wave** (fixed arrows with a light running toward the stop) and **Beacons** (a thin dotted line with a beam of light at the next turn).
+- They follow the walking route (floors and heights included), go out behind you as you pass them and fade at the far end. **Arrows** and **Dots** work as before.
+
 # Swift Leveler 2.7.5
 
 **After updating, quit and restart the game once** (this version adds new files).
