@@ -85,6 +85,9 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 - **Freedoom Arcade included.** [Freedoom Arcade](https://github.com/petllama/FreedoomArcade) by petllama comes in the download as its own five addon folders, unchanged, under its own licenses (GPL v2 for the code, BSD for the Freedoom data). `/sl freedoom` opens it on long flights. Freedoom is a free game; it is not Doom and is not made or endorsed by id Software, and neither petllama nor the Freedoom project made or endorse Swift Leveler.
 - **Zone pictures.** The zone banner shows a strip of the game's own map picture for the zone.
 - **Works on any screen and UI.** The ground line is drawn on the game's 3D view, so it fits any resolution, ultrawide and 4K screens, any UI scale, and UI addons (ElvUI, EllesmereUI and others). It follows your field of view and over-the-shoulder camera. If it sits too high or low for your camera, use Settings > Line height or `/sl tilt`. Windows that end up off screen come back on their own.
+- **Only the quests worth taking.** Auto accept takes only quests on the guide, the fastest ones for your level. Anything else you can still accept yourself.
+- **Drop what isn't worth it.** Quests that went gray or give little XP and lead nowhere are listed at login and on level up to drop in one click (`/sl cleanup`), or dropped by themselves if you turn that on. Finished quests, class quests and quests you choose to keep are never dropped.
+- **Plain objectives.** The guide window says Kill, Loot or Use, how many are left, and ticks off what's done. Reaching the quest area shows what to do there in the middle of the screen.
 - **Quiet at the objectives.** Once you reach the area of a quest's mobs or items, the ground line goes away and only the marked targets show. It comes back when you leave the area.
 - **Setup check.** At login Swift Leveler switches on what it needs (QuestieDB, the walking-route folders, enemy name plates for the quest-mob markers) and warns about addons that get in the way: another leveling guide such as Polestar, a second quest auto-accepter such as Leatrix Plus, Questie on this client, or the old Wayfinder Forever. Each comes with a one-click fix. `/sl check` shows it again.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
@@ -126,6 +129,7 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 | `/sl share guide` | Share your recorded guide as text |
 | `/sl import` | Paste a shared guide or times |
 | `/sl freedoom` | Play Freedoom Arcade |
+| `/sl cleanup` | Quests not worth it any more, to drop in one click |
 | `/sl check` | Switch on what Swift Leveler needs and list addons that get in the way |
 | `/sl why` | Why the ground line isn't showing |
 | `/sl tilt 8` | Move the ground line up (or down with a minus number) to fit your camera |

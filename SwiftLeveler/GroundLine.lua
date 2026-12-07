@@ -158,7 +158,13 @@ function G.Update(elapsedTotal)
     if G.areaQuest ~= cur.id then G.areaQuest, G.inArea = cur.id, false end
     -- the area's own size (how far its spawns spread), at least 40 yards
     local r = math.max(40, math.min(120, tonumber(cur.target.areaR) or 0))
+    local was = G.inArea
     if realDist < r then G.inArea = true elseif realDist > r + 30 then G.inArea = false end
+    -- Arriving: say plainly what to do here.
+    if G.inArea and not was and NS.UI and NS.UI.ObjectiveLines and NS.UI.Flash then
+      local _, summary = NS.UI.ObjectiveLines(cur.id)
+      if summary and summary ~= "" then NS.UI.Flash("You're there: " .. (cur.name or "") .. "\n" .. summary) end
+    end
     if G.inArea then
       G.reason = "you're in the quest area: the marked targets show what to kill or loot (it comes back when you leave)"
       hideAll() return

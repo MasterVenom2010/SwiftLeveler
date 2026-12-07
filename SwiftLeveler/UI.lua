@@ -109,6 +109,66 @@ local function whereText(s)
   return table.concat(parts, "  ·  ")
 end
 
+-- What to do for a quest, one line per objective: an action, what, and how many are left.
+-- Finished objectives get a tick. Returns lines and a short summary for the screen banner.
+local VERB = { monster = "Kill", item = "Loot", object = "Use", event = "", reputation = "Raise", log = "", spell = "Cast" }
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
+function UI.ObjectiveLines(id)
+  local objs = id and C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+  local lines, todo = {}, {}
+  for _, o in ipairs(objs or {}) do
+    local text = o.text or ""
+    local have, need = o.numFulfilled or 0, o.numRequired or 0
+    local name = text:gsub("%s*:%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%d+%s*/%s*%d+%s*", ""):gsub("%s+slain$", ""):gsub("%s+[Kk]illed$", "")
+    if name == "" then name = text end
+    local verb = VERB[o.type or ""] or ""
+    if o.type == "monster" and text:lower():find("slain") == nil and text:lower():find("kill") == nil then verb = "Kill" end
+    local what = (verb ~= "" and not name:find("^" .. verb)) and (verb .. " " .. name) or name
+    if o.finished then
+      lines[#lines + 1] = ("%s |cff66dd66%s|r"):format(TICK, name)
+    elseif need > 1 then
+      local left = need - have
+      lines[#lines + 1] = ("|cffffd100•|r |cffffffff%s|r  |cffffd100%d/%d|r  |cff8899aa(%d more)|r"):format(what, have, need, left)
+      todo[#todo + 1] = ("%s: %d more"):format(what, left)
+    else
+      lines[#lines + 1] = ("|cffffd100•|r |cffffffff%s|r"):format(what)
+      todo[#todo + 1] = what
+    end
+  end
+  return lines, table.concat(todo, "  ·  ")
+end
+
+-- A big line in the middle of the screen for a few seconds.
+local flash
+function UI.Flash(text)
+  if not text or text == "" or SwiftLevelerDB.objectiveFlash == false then return end
+  if not flash then
+    flash = CreateFrame("Frame", nil, UIParent)
+    flash:SetSize(900, 60)
+    flash:SetPoint("TOP", UIParent, "TOP", 0, -170)
+    flash:SetFrameStrata("HIGH")
+    flash.text = flash:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    flash.text:SetPoint("CENTER")
+    flash.text:SetShadowOffset(2, -2)
+    flash.text:SetTextColor(1, 0.85, 0.3)
+    flash.sub = flash:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    flash.sub:SetPoint("TOP", flash.text, "BOTTOM", 0, -4)
+    flash.sub:SetShadowOffset(1, -1)
+    flash:SetScript("OnUpdate", function(self, e)
+      self.t = (self.t or 0) + e
+      local a = self.t < 4 and 1 or math.max(0, 1 - (self.t - 4) / 1.5)
+      self:SetAlpha(a)
+      if a <= 0 then self:Hide() end
+    end)
+  end
+  local head, sub = text:match("^(.-)\n(.*)$")
+  flash.text:SetText(head or text)
+  flash.sub:SetText(sub or "")
+  flash.t = 0
+  flash:SetAlpha(1)
+  flash:Show()
+end
+
 -- Skins. Every window drawn with setBackdrop is remembered so a new skin applies everywhere.
 local skinned = setmetatable({}, { __mode = "k" })
 local SKINS = {
@@ -127,7 +187,7 @@ UI.SKINS, UI.SCHEMES = SKINS, SCHEMES
 
 -- Opacity and the Glass skin are for the guide window; menus stay solid so they're readable.
 local SOLID = { SwiftLevelerSettings = true, SwiftLevelerHub = true, SwiftLevelerReport = true,
-  SwiftLevelerTextDialog = true, SwiftLevelerWelcome = true, SwiftLevelerCheck = true }
+  SwiftLevelerTextDialog = true, SwiftLevelerWelcome = true, SwiftLevelerCheck = true, SwiftLevelerDrop = true }
 local function inSolid(f)
   local p, n = f, 0
   while p and n < 12 do
@@ -391,8 +451,9 @@ function UI.Create()
   where:SetTextColor(DIM[1], DIM[2], DIM[3])
   card.where = where
 
-  local objectives = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  objectives:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -4)
+  local objectives = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  objectives:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -5)
+  objectives:SetSpacing(2)
   objectives:SetPoint("RIGHT", -8, 0)
   objectives:SetJustifyH("LEFT")
   objectives:SetTextColor(1, 0.85, 0.5)
@@ -776,15 +837,19 @@ function UI.Update()
     end
     if givers > 1 then table.insert(notes, ("|cff8899aaQuest giver %d of %d here|r"):format(order, givers)) end
   end
-  if #notes > 0 then
-    c.objectives:SetText(table.concat(notes, "\n"))
-  elseif cur.kind == "do" and cur.open and #cur.open > 0 then
-    c.objectives:SetText("•  " .. table.concat(cur.open, "\n•  "))
-  elseif st.logFull and cur.kind == "pickup" then
-    c.objectives:SetText("Quest log full: no new quests until you turn some in.")
-  else
-    c.objectives:SetText("")
+  -- What to do, first and plain; notes after it.
+  local todo = {}
+  if cur.kind == "do" and cur.id and st.log[cur.id] then
+    todo = UI.ObjectiveLines(cur.id)
+    if #todo == 0 and cur.open then for _, t in ipairs(cur.open) do todo[#todo + 1] = "|cffffd100•|r " .. t end end
+  elseif cur.kind == "pickup" and cur.target and cur.target.label then
+    todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to take the quest"):format(cur.target.label)
+  elseif cur.kind == "turnin" and cur.target and cur.target.label then
+    todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to hand it in"):format(cur.target.label)
   end
+  if st.logFull and cur.kind == "pickup" then notes[#notes + 1] = "Quest log full: no new quests until you turn some in (/sl cleanup)." end
+  for _, n in ipairs(notes) do todo[#todo + 1] = n end
+  c.objectives:SetText(table.concat(todo, "\n"))
 
   -- progress bar
   local have, need = 0, 0

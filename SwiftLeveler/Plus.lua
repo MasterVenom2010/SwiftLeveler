@@ -864,6 +864,12 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.7.0"] = {
+    "Auto accept takes only quests on the guide (the fastest ones for your level). Others you can still accept yourself.",
+    "Quests that aren't worth it any more (gray, little XP, leading nowhere) are listed at login and level up to drop in one click (/sl cleanup); or let it drop them by itself in settings.",
+    "The guide window spells out what to do: Kill, Loot or Use, how many are left, and a tick for what's done.",
+    "Reaching a quest area shows what to do there in big letters in the middle of the screen.",
+  },
   ["2.6.8"] = {
     "On a flight path the ground line and the arrow go away; they come back when you land.",
   },

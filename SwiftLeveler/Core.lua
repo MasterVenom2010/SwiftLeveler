@@ -105,6 +105,10 @@ local defaults = {
   zoneArt = true,
   lineTilt = 0,
   hideLineInArea = true,
+  acceptOnGuide = true,
+  objectiveFlash = true,
+  suggestDrop = true,
+  autoDrop = false,
   followEUI = true,
   revealMap = false,
 }
@@ -670,25 +674,34 @@ end
 
 local function isIgnored(id) return id and SwiftLevelerCharDB.ignored[id] end
 
--- With "worthy only" on, auto accept only quests the guide would send you to.
+-- Auto accept only takes quests that are on the guide: the ones the planner picked for the
+-- fastest leveling (state.worthy). Others are left for you to accept yourself.
+-- "acceptOnGuide" off goes back to taking every quest that isn't gray.
 local function worthAccepting(id)
-  if isIgnored(id) then return false end
-  if not SwiftLevelerDB.worthyOnly then return true end
-  return id and state.worthy and state.worthy[id] or false
+  if not id or isIgnored(id) then return false end
+  if SwiftLevelerDB.acceptOnGuide == false and not SwiftLevelerDB.worthyOnly then return true end
+  return state.worthy and state.worthy[id] or false
 end
+Core.WorthAccepting = worthAccepting
 
 local questEvents = {}
 
 function questEvents.QUEST_DETAIL()
   Core.lastQuestWindow = GetTime()
   if not autoOK("autoAccept") then return end
-  local id = GetQuestID and GetQuestID()
-  if not worthAccepting(id) then return end
+  -- Quests the game accepts by itself (escorts shared with you) only need a nod.
   if QuestGetAutoAccept and QuestGetAutoAccept() then
     if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
-  else
-    AcceptQuest()
+    return
   end
+  local id = GetQuestID and GetQuestID()
+  if not worthAccepting(id) then
+    if id and SwiftLevelerDB.acceptOnGuide ~= false and not (state.log and state.log[id]) then
+      msg(("Not on the guide, so not taken: |cffffd100%s|r. Accept it yourself if you want it."):format((GetTitleText and GetTitleText()) or "this quest"))
+    end
+    return
+  end
+  AcceptQuest()
 end
 
 function questEvents.QUEST_PROGRESS()
@@ -753,7 +766,7 @@ function questEvents.QUEST_GREETING()
     for i = 1, GetNumAvailableQuests() do
       local trivial = IsAvailableQuestTrivial and IsAvailableQuestTrivial(i)
       local id = GetAvailableQuestInfo and select(5, GetAvailableQuestInfo(i))
-      if not trivial and (not SwiftLevelerDB.worthyOnly or worthAccepting(id)) then
+      if not trivial and worthAccepting(id) then
         SelectAvailableQuest(i) return
       end
     end
@@ -1024,6 +1037,7 @@ local function help()
   print("  /sl lock | unlock  - lock or move the windows")
   print("  /sl scale 0.8  - resize the windows")
   print("  /sl why  - why the ground line isn't showing")
+  print("  /sl cleanup  - list quests that aren't worth it any more and drop them in one click")
   print("  /sl check  - switch on what Swift Leveler needs and list addons that get in the way")
   print("  /sl tilt 8  - ground line sits too low or too high? move it (-15 to 25, 0 is normal)")
   print("  /sl reset  - put the windows back in the middle")
@@ -1222,6 +1236,8 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "lock" or cmd == "unlock" then
     db.locked = cmd == "lock"
     msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "cleanup" or cmd == "drop" then
+    if NS.Plus and NS.Plus.CheckDrops then NS.Plus.CheckDrops(true) end
   elseif cmd == "check" or cmd == "setup" then
     if NS.Compat then NS.Compat.Run(true) end
   elseif cmd == "why" then

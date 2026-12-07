@@ -287,6 +287,178 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
   end
 end)
 
+---------------------------------------------------------------------------------------------
+-- Dropping quests that aren't worth it any more: gray or low XP for your level now, not
+-- finished, leading nowhere worth going, and not a class quest. Asked at login and on level up
+-- (or done by itself with "Drop low-value quests by myself"). /sl cleanup lists them.
+---------------------------------------------------------------------------------------------
+
+local function lowValue()
+  local st, P = NS.Core and NS.Core.state, NS.Planner
+  if not st or not st.log or not P or not P.get then return {} end
+  local QDB = LibQuestieDB and LibQuestieDB.Quest
+  local cdb = SwiftLevelerCharDB
+  cdb.keepQuests = cdb.keepQuests or {}
+  local level = UnitLevel("player")
+  local range = st.trivialRange or 8
+  local xpMax = UnitXPMax("player") or 1
+  local out = {}
+  for id, e in pairs(st.log) do
+    local keep = e.complete or cdb.keepQuests[id] or cdb.focus == id
+    if not keep and QDB then
+      local classes = P.get(QDB, id, "requiredClasses")
+      if classes and classes ~= 0 then keep = true end
+    end
+    if not keep then
+      local qLevel = (P.QuestLevel and P.QuestLevel(id)) or level
+      local xp = P.QuestXP(id, level) or 0
+      local gray = qLevel < level - range
+      local why
+      if e.failed then why = "failed"
+      elseif gray then why = "gray for you"
+      elseif xp < xpMax * 0.02 then why = ("only %d XP"):format(xp) end
+      -- Leads to a quest that's still worth doing: keep it.
+      if why and not e.failed and QDB then
+        local nxt = P.get(QDB, id, "nextQuestInChain")
+        if nxt and nxt ~= 0 then
+          local nl = (P.QuestLevel and P.QuestLevel(nxt)) or qLevel
+          if nl >= level - range and (P.QuestXP(nxt, level) or 0) >= xpMax * 0.02 then why = nil end
+        end
+      end
+      if why then out[#out + 1] = { id = id, name = e.title or ("Quest " .. id), level = qLevel, xp = xp, why = why } end
+    end
+  end
+  table.sort(out, function(a, b) return a.level < b.level end)
+  return out
+end
+X.LowValueQuests = lowValue
+
+-- Abandons quests in one go (inside the click that asked for it).
+local function drop(list)
+  local n = 0
+  for _, q in ipairs(list) do
+    local ok = pcall(function()
+      if C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.SetAbandonQuest and C_QuestLog.AbandonQuest then
+        C_QuestLog.SetSelectedQuest(q.id)
+        C_QuestLog.SetAbandonQuest()
+        C_QuestLog.AbandonQuest()
+      else
+        local idx = GetQuestLogIndexByID and GetQuestLogIndexByID(q.id)
+        if not idx or idx == 0 then error("not in log") end
+        SelectQuestLogEntry(idx)
+        SetAbandonQuest()
+        AbandonQuest()
+      end
+    end)
+    if ok then n = n + 1 end
+  end
+  if n > 0 then msg(("Dropped %d quest%s that weren't worth it any more."):format(n, n == 1 and "" or "s")) end
+  return n
+end
+
+local dropWin
+local function showDrop(list)
+  if not dropWin then
+    local f = CreateFrame("Frame", "SwiftLevelerDrop", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetPoint("CENTER", 0, 60)
+    f:SetWidth(420)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    NS.UI.setBackdrop(f, { 0.035, 0.045, 0.065, 0.97 }, { 0.2, 0.6, 0.9, 1 })
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.title:SetPoint("TOPLEFT", 14, -12)
+    f.title:SetText("|cffffffffSwift|r |cff33ccffLeveler|r  quests to drop")
+    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.hint:SetPoint("TOPLEFT", 14, -36)
+    f.hint:SetWidth(392)
+    f.hint:SetJustifyH("LEFT")
+    f.hint:SetText("These aren't worth your time now: little or no XP and nothing worth it after them. Dropping frees room in your quest log.")
+    f.rows = {}
+    f.dropBtn = NS.UI.FlatButton(f, "Drop marked", 120, { 1, 0.5, 0.4 })
+    f.keepBtn = NS.UI.FlatButton(f, "Not now", 90)
+    f.keepBtn:SetScript("OnClick", function() f:Hide() end)
+    dropWin = f
+  end
+  local f = dropWin
+  for _, r in ipairs(f.rows) do r:Hide() end
+  local y = -62
+  for i, q in ipairs(list) do
+    local r = f.rows[i]
+    if not r then
+      r = CreateFrame("Frame", nil, f)
+      r:SetSize(392, 22)
+      r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      r.text:SetPoint("LEFT", 0, 0)
+      r.text:SetWidth(300)
+      r.text:SetJustifyH("LEFT")
+      r.btn = NS.UI.FlatButton(r, "Drop", 80, { 1, 0.5, 0.4 })
+      r.btn:SetPoint("RIGHT", 0, 0)
+      f.rows[i] = r
+    end
+    r.q, r.marked = q, true
+    r.text:SetText(("|cffaaaaaa[%d]|r %s  |cff8899aa(%s)|r"):format(q.level, q.name, q.why))
+    r.btn.text:SetText("Drop")
+    r.btn:SetScript("OnClick", function(b)
+      r.marked = not r.marked
+      b.text:SetText(r.marked and "Drop" or "Keep")
+      b:SetAlpha(r.marked and 1 or 0.6)
+    end)
+    r.btn:SetAlpha(1)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 14, y)
+    r:Show()
+    y = y - 24
+  end
+  f.dropBtn:ClearAllPoints()
+  f.dropBtn:SetPoint("BOTTOMLEFT", 14, 12)
+  f.keepBtn:ClearAllPoints()
+  f.keepBtn:SetPoint("BOTTOMRIGHT", -14, 12)
+  f.dropBtn:SetScript("OnClick", function()
+    local go = {}
+    for _, r in ipairs(f.rows) do
+      if r:IsShown() and r.q then
+        if r.marked then go[#go + 1] = r.q else SwiftLevelerCharDB.keepQuests[r.q.id] = true end
+      end
+    end
+    drop(go)
+    f:Hide()
+  end)
+  f:SetHeight(-y + 44)
+  if NS.FitToScreen then f.swiftCentered = false NS.FitToScreen(f) end
+  f:Show()
+end
+
+function X.CheckDrops(fromCommand)
+  local db = SwiftLevelerDB
+  if not fromCommand and db.suggestDrop == false and not db.autoDrop then return end
+  if InCombatLockdown and InCombatLockdown() then return end
+  local list = lowValue()
+  if #list == 0 then
+    if fromCommand then msg("Nothing to drop: every quest in your log is still worth it.") end
+    return
+  end
+  if db.autoDrop and not fromCommand then
+    drop(list)
+    if NS.Core and NS.Core.Replan then C_Timer.After(1, function() NS.Core.Replan(true) end) end
+    return
+  end
+  showDrop(list)
+end
+
+do
+  local ev = CreateFrame("Frame")
+  ev:RegisterEvent("PLAYER_LOGIN")
+  ev:RegisterEvent("PLAYER_LEVEL_UP")
+  ev:SetScript("OnEvent", function(_, e)
+    C_Timer.After(e == "PLAYER_LOGIN" and 20 or 4, function() pcall(X.CheckDrops, false) end)
+  end)
+end
+
 -- For tests.
 X._record = record
 X._cleaned = cleaned
