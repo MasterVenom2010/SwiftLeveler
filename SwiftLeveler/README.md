@@ -45,7 +45,7 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 - **Guide tabs.** Up to six guides stay open as tabs above the guide window. Right-click a tab to close it.
 - **Bug reports and recorder.** The ! button (or `/sl report`) makes a report to copy. The recorder times your steps on your computer; the planner uses those times, and `/sl stats` shows them.
 - **Gamepad.** The hub and settings work with the D-pad, A, B, LB/RB and Y.
-- **Real walking routes, built in.** Swift Leveler ships its own walking router and maps (SwiftLeveler_Nav: a copy of Polestar's router and Leffe's walking maps, GPL-3.0). Routes go over the real ground: town gates, caves, bridges and lifts, and around the other faction's towns (unless your stop is inside one). A rough line shows at once while the exact walk is worked out; the route is kept while you follow it and worked out again only when you leave it. The line shows yards along the walk and about how long it takes at your speed. Pick Fastest, Balanced or Roads in Settings. If Polestar is installed, its copy is used so the maps aren't loaded twice.
+- **Real walking routes.** With Polestar installed, Swift Leveler asks Polestar's walking router (Polestar_Nav, GPL-3.0) for routes over the real ground: town gates, caves, bridges and lifts. The ground line and minimap trail follow them. Nothing of Polestar's is copied; it has to be installed.
 - **Swift routes.** The planner plays through leveling on the real map in the background and saves every step as a fixed route you follow in order: 1-60 for your race, or the next 10 levels from where you are (`/sl route`, `/sl route here`).
 - **EllesmereUI.** With EllesmereUI installed, Swift Leveler's windows use its theme, accent colour and font (through EllesmereUI's skinning API).
 - **Unexplored map areas.** Switches on Leatrix Maps' reveal when you have it; otherwise shows areas your other characters have explored.
@@ -60,6 +60,16 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 - **Re-plans by itself.** Wander off, die, or grind a bit, and the next step updates.
 - **New WoW Forever quests.** It reads the quest data from QuestieDB, so it covers WoW Forever's new quests as QuestieDB adds them.
 - Skips holiday quests, profession quests, repeatable quests, and quests with elite enemies (`/sl elite off` to include elite quests).
+
+- **Alts.** Every character you log in: level, rested XP worked out to now, gold, where it is, professions and its next step (`/sl alts`).
+- **Boat and zeppelin times.** Learned from your trips and shared with guild and party members using Swift Leveler; the guide says when the next one leaves, and warns you 30 seconds before (`/sl travel`).
+- **Gear near you.** Quest rewards around your level that are upgrades for your spec, best first; click one to go get it. When a reward or loot is an upgrade, a button offers to put it on. Auctionator prices are used when you have it (`/sl gear`).
+- **Zone route.** Follow the usual zone order for your faction while the guide still picks the best quests in those zones (`/sl zones`).
+- **Names in your language.** Quest and NPC names the game shows you are kept and used by the guide.
+- **Share and import.** `/sl share` gives your quest times to paste on GitHub or send a friend; `/sl import` takes shared times or a community guide.
+- **Warnings.** Before selling or deleting an item a quest still needs, the time left on timed quests, and the 5 instances an hour limit. The guide shows the XP waiting in finished quests.
+- **Wyvern Run.** A small game for long flights (`/sl play`).
+- **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
 ## Requires
 
@@ -95,21 +105,12 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 | `/sl lock` or `unlock` | Lock the windows or let them be dragged |
 | `/sl scale 0.8` | Resize |
 | `/sl reset` | Move the windows back to the default spot |
-| `/sl exportmaps` | Save map corners for the route simulations (then `/reload`) |
 
 ## Limits
 
-- The planner still compares quests by straight-line distance; the walking router is used for the line you follow. Flight paths count once you've opened each flight master's map.
+- Walking is measured in straight lines, so it doesn't know about mountains, walls or rivers. Flight paths count once you've opened each flight master's map.
 - Quest data comes from QuestieDB. If QuestieDB is missing a new quest or has a wrong spot, Swift Leveler will too.
 - Your position is hidden in dungeons, so the guide pauses there.
 - Addons can't draw inside the 3D world, so the ground line is drawn on the screen as if your camera is behind your character. It lines up best with the camera behind you; if you swing the camera around with the left mouse button, the line points the way your character faces, not the camera.
-
-## Bugs and ideas
-
-Open an issue at https://github.com/MasterVenom2010/SwiftLeveler/issues (the ! button in the guide window makes a report you can paste there).
-
-## License and credits
-
-Swift Leveler is free software under the GPL-3.0-or-later (see LICENSE). The walking router and maps come from Polestar, whose router started from Shortest Path Forever by Cillian Berragan, and Leffe's navigation maps. See CREDITS.md.
 
 Swift Leveler is a free, unofficial fan addon. It is not made or endorsed by Blizzard.

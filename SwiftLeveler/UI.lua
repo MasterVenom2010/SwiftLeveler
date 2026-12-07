@@ -712,11 +712,20 @@ function UI.Update()
   end
 
   local perHour, minutes = NS.Core.XPRate()
+  local rateText
   if perHour then
-    frame.rate:SetText(("Level %d in ~%d min  ·  %.1fk XP/hr"):format(UnitLevel("player") + 1, math.ceil(minutes), perHour / 1000))
+    rateText = ("Level %d in ~%d min  ·  %.1fk XP/hr"):format(UnitLevel("player") + 1, math.ceil(minutes), perHour / 1000)
   else
-    frame.rate:SetText(("Level %d  ·  Quests %d/%d"):format(UnitLevel("player"), st.logCount or 0, st.logMax or 20))
+    rateText = ("Level %d  ·  Quests %d/%d"):format(UnitLevel("player"), st.logCount or 0, st.logMax or 20)
   end
+  -- XP waiting in finished quests, and the clock on a timed quest.
+  if NS.Plus then
+    local ready, nReady = NS.Plus.ReadyXP()
+    if nReady > 0 and ready > 0 then rateText = rateText .. ("  ·  |cff33ff66+%s ready|r"):format(fmtXP(ready)) end
+    local timed = NS.Plus.TimedNote()
+    if timed then rateText = "|cffff6655" .. timed .. "|r  ·  " .. rateText end
+  end
+  frame.rate:SetText(rateText)
   layout(SwiftLevelerDB.compact and 0 or n)
   UI.ApplyVisibility()
 end

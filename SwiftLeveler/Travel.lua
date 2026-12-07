@@ -134,6 +134,12 @@ local function buildStatic()
   end
 end
 
+-- The boats, zeppelins and tram for your faction, as { a, b, kind, time } (docks have names).
+function T.Transports()
+  if not transportNodes then buildStatic() end
+  return transportNodes
+end
+
 local function spellReady(id)
   if not NS.API.IsSpellKnown(id) then return false end
   local start, duration

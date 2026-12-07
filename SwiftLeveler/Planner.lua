@@ -44,7 +44,10 @@ end
 local function get(entity, id, key)
   if not entity or not id then return nil end
   local ok, v = pcall(entity.Get, id, key)
-  if ok and not isBlank(v) then return v end
+  if ok and not isBlank(v) then
+    if key == "name" and NS.Plus and NS.Plus.LocName then return NS.Plus.LocName(entity, id, v) end
+    return v
+  end
   return nil
 end
 P.get = get
@@ -657,6 +660,18 @@ function P.Plan(st)
         if not bestScore or sc > bestScore then bestZ, bestScore = z, sc end
       end
     end
+    -- Following the zone route: the next zone is the route's, not the best-scoring one.
+    if st.routeZone and not (st.zoneFocus and st.zoneFocus[pos.m]) then
+      local z = zones[st.routeZone]
+      if z then bestZ = z
+      else
+        local ok, cont, w = pcall(C_Map.GetWorldPosFromMapPos, st.routeZone, CreateVector2D(0.5, 0.5))
+        if ok and cont and w and cont == pos.c then
+          local pt = { c = cont, x = w.x, y = w.y, m = st.routeZone, mx = 0.5, my = 0.5 }
+          bestZ = { xp = 0, n = 0, target = { pt = pt, label = (C_Map.GetMapInfo(st.routeZone) or {}).name }, dist = dist(pos, pt) or 0 }
+        end
+      end
+    end
     if bestZ then
       local info = C_Map.GetMapInfo(bestZ.target.pt.m)
       steps[#steps + 1] = {
@@ -679,6 +694,10 @@ function P.Plan(st)
       s.score = (s.xp + chain * 0.5) / max(5, s.cost)
       if s.kind == "turnin" then s.score = s.score * 1.3 end
       if s.danger then s.score = s.score * 0.4 end
+      -- Zone route: keep to the route's zones for your level.
+      if st.zoneFocus and s.target and s.target.pt and s.target.pt.m then
+        s.score = s.score * (st.zoneFocus[s.target.pt.m] and 1.6 or 0.6)
+      end
     end
     s.tier = ((s.kind == "pickup" or s.kind == "turnin") and s.dist <= hub) and 1 or 2
   end

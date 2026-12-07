@@ -522,6 +522,14 @@ local SECTIONS = {
   { "professions", "Professions" }, { "talents", "Talents" }, { "collect", "Mounts & pets" }, { "explore", "Explore" }, { "stats", "Stats" },
 }
 
+-- Other files add pages: H.AddSection("alts", "Alts", function(items) ... end)
+function H.AddSection(key, label, fn)
+  builders[key] = function() fn(items) end
+  for _, x in ipairs(SECTIONS) do if x[1] == key then return end end
+  SECTIONS[#SECTIONS + 1] = { key, label }
+end
+function H.Show(which) H.Toggle(which or section) end
+
 local sel = nil -- gamepad selection (index into items)
 
 local function padOn()

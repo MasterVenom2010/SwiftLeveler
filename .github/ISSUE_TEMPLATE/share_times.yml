@@ -1,0 +1,17 @@
+name: Share quest times
+description: Paste what /sl share gave you, so the planner learns real quest times for everyone
+labels: [quest-times]
+body:
+  - type: textarea
+    id: times
+    attributes:
+      label: Your quest times
+      description: In game type `/sl share`, press Ctrl+C and paste here. It holds only quest numbers and seconds.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: who
+    attributes:
+      label: Class and faction (optional)
+      placeholder: "Troll Priest, Horde"

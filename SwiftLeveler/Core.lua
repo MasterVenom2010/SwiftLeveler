@@ -86,6 +86,10 @@ local defaults = {
   lineEta = true,
   avoidEnemyTowns = true,
   routeStyle = "fastest",
+  transitAlerts = true,
+  equipOffer = true,
+  localNames = true,
+  gameOnFlights = true,
   followEUI = true,
   revealMap = false,
 }
@@ -178,6 +182,7 @@ local function readPlayer()
   if IsMounted and IsMounted() then state.speed = 10.5 end
   state.avoidDanger = SwiftLevelerDB.avoidDanger
   state.suggestZones = SwiftLevelerDB.suggestZones and not state.suggestZonesOff
+  if NS.Plus then state.zoneFocus, state.routeZone = NS.Plus.ZoneFocus(state.level) end
   if NS.Travel and not state.travelTime then
     state.travelTime = function(pt) return (NS.Travel.Best(state.pos, pt, state.speed)) end
   end
@@ -200,7 +205,8 @@ local function travelStep(step)
     return {
       kind = "boat", name = ("Take the %s to %s"):format((info.kind or "boat"):lower(), (info.toName or "the other side"):gsub(" docks", ""):gsub(" zeppelin tower", "")),
       target = { pt = info.from, label = info.fromName },
-      note = ("Fastest way to %s. About %d min in all, with the wait."):format(step.name or "your next stop", mins),
+      note = ("Fastest way to %s. About %d min in all, with the wait."):format(step.name or "your next stop", mins)
+        .. (NS.Plus and NS.Plus.TransportNote(info.fromName, info.toName) or ""),
       after = step,
     }
   elseif mode == "teleport" then
@@ -429,6 +435,7 @@ function Core.Replan(force)
   local tr = (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
   if tr then table.insert(steps, 1, tr) end
   Core.steps = steps
+  if NS.Plus then NS.Plus.Want(steps) end
   local first = steps[1]
   if not cur or not first or cur.kind ~= first.kind or cur.id ~= first.id or (cur.target and cur.target.pt) ~= (first.target and first.target.pt) then
     Core.current = first
@@ -934,6 +941,9 @@ local function help()
   print("  /sl report  - a bug report to copy and send")
   print("  /sl route  - work out a fixed 1-60 route for your race (/sl route here: the next 10 levels)")
   print("  /sl stats  - your recorded step times and XP per hour")
+  print("  /sl alts | gear | travel | zones  - your characters, upgrades near you, boat times, the zone route")
+  print("  /sl share | import  - share your quest times, or import times or a community guide")
+  print("  /sl play  - Wyvern Run, a small game for flights")
   print("  /sl paths  - how much of the world the addon has learned to walk")
   print("  /sl welcome  - show the welcome again")
   print("  /sl skip  - skip the current quest")
@@ -992,6 +1002,20 @@ SlashCmdList.SWIFTLEVELER = function(input)
       NS.Paths.SPFInstalled() and (NS.Paths.SPFActive() and "doing the walking route" or "installed, not used") or "not installed"))
   elseif cmd == "report" or cmd == "bug" then
     NS.Tools.ShowReport()
+  elseif cmd == "alts" then
+    NS.Hub.Toggle("alts")
+  elseif cmd == "gear" then
+    NS.Hub.Toggle("gear")
+  elseif cmd == "travel" or cmd == "boats" then
+    NS.Hub.Toggle("travel")
+  elseif cmd == "zones" or cmd == "zoneroute" then
+    NS.Hub.Toggle("zones")
+  elseif cmd == "share" then
+    NS.Plus.ShareTimes()
+  elseif cmd == "import" then
+    NS.Plus.Import()
+  elseif cmd == "play" or cmd == "game" then
+    NS.Plus.Game()
   elseif cmd == "stats" then
     NS.Hub.Toggle("stats")
   elseif cmd == "route" or cmd == "routes" then

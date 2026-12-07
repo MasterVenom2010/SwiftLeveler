@@ -157,6 +157,7 @@ end
 -- Measured time to finish a quest (from this account), or nil.
 function T.QuestTime(id)
   local t = SwiftLevelerDB and SwiftLevelerDB.questTimes and SwiftLevelerDB.questTimes[id]
+  if not t and SwiftLevelerDB and SwiftLevelerDB.sharedTimes then t = SwiftLevelerDB.sharedTimes[id] end
   return t
 end
 
