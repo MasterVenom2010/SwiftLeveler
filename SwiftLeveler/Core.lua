@@ -107,6 +107,7 @@ local defaults = {
   hideLineInArea = true,
   acceptOnGuide = true,
   objectiveFlash = true,
+  showRewards = true,
   suggestDrop = true,
   autoDrop = false,
   followEUI = true,
@@ -380,8 +381,11 @@ function Core.Replan(force)
   if cdb.guideList and not cdb.dungeon and not steps then
     local list, later = P.PlanList(state, cdb.guideList.ids, cdb.guideList.name)
     if #list == 0 then
+      local allDone = true
+      for _, id in ipairs(cdb.guideList.ids) do if not state.done[id] then allDone = false break end end
       msg(later > 0 and ("|cffffd100%s|r: nothing more until you level up (%d quests wait for a higher level). Back to the route."):format(cdb.guideList.name, later)
-        or ("|cffffd100%s|r is done. Back to the route."):format(cdb.guideList.name))
+        or allDone and ("|cffffd100%s|r is done. Back to the route."):format(cdb.guideList.name)
+        or ("|cffffd100%s|r: nothing in it can be done right now (another quest first, or not for your race or class)."):format(cdb.guideList.name))
       cdb.guideList = nil
     else
       state.worthy = {}

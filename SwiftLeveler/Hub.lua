@@ -119,18 +119,46 @@ end
 local KINDLABEL = { quest = "Quest", npc = "NPC", object = "Object", item = "Item" }
 local KINDCOLOR = { quest = GOLD, npc = BLUE, object = GRAY, item = GREEN }
 
+-- Clicking a Lookup result always does something: a quest in your log becomes your pick; any
+-- other quest is followed as a chain when it can be, otherwise you're sent to its quest giver
+-- and told what's missing; NPCs, objects and items send you to the nearest spot.
 local function goToResult(r)
-  local st = state()
-  if r.kind == "quest" and st.log[r.id] then NS.Core.Focus(r.id) return end
-  if r.kind == "quest" and not st.done[r.id] then
-    NS.Core.SetGuide(r.name, P().ChainTo(r.id))
+  local st, Pl = state(), P()
+  local function goTo(label, why)
+    local pts = Pl.PointsFor(r.kind, r.id, st.faction)
+    local best = st.pos and Pl.nearest(pts, st.pos)
+    best = best or pts[1]
+    if best then
+      NS.Core.GoToPoint(best.pt, label)
+      if why then NS.Core.msg(why) end
+      return true
+    end
+    NS.Core.msg(("No location known for %s%s"):format(r.name, why and (". " .. why) or "."))
+    return false
+  end
+  if r.kind == "quest" then
+    if st.log[r.id] then NS.Core.Focus(r.id) return end
+    local qname = r.name
+    if st.done[r.id] then
+      goTo(qname .. " (quest giver)", ("You've already done |cffffd100%s|r. Showing where it's given."):format(qname))
+      return
+    end
+    NS.Core.SetGuide(qname, Pl.ChainTo(r.id))
+    -- The chain guide gives up right away when nothing in it can be done yet: then go to
+    -- the quest giver anyway and say what's in the way.
+    if NS.Core.guideName ~= qname or not NS.Core.current then
+      local why
+      local lvl = Pl.QuestLevel and Pl.get and Pl.get(LibQuestieDB.Quest, r.id, "requiredLevel")
+      if lvl and lvl > (st.level or 0) then
+        why = ("|cffffd100%s|r needs level %d. Showing its quest giver."):format(qname, lvl)
+      else
+        why = ("|cffffd100%s|r can't be taken yet (another quest comes first, or it's not for your race or class). Showing its quest giver."):format(qname)
+      end
+      goTo(qname .. " (quest giver)", why)
+    end
     return
   end
-  local pts = P().PointsFor(r.kind, r.id, st.faction)
-  local best = st.pos and P().nearest(pts, st.pos)
-  best = best or pts[1]
-  if best then NS.Core.GoToPoint(best.pt, r.name)
-  else NS.Core.msg(("No location known for %s."):format(r.name)) end
+  goTo(r.name)
 end
 
 function builders.lookup()
@@ -197,7 +225,25 @@ function builders.lookup()
       local lv = Pl.QuestLevel(r.id)
       right = (st.done[r.id] and (GREEN .. "done|r  ") or st.log[r.id] and (BLUE .. "in log|r  ") or "") .. levelText(lv) .. "  " .. right
     end
-    items[#items + 1] = { text = r.name, right = right, onClick = function() goToResult(r) end,
+    local tipFn
+    if r.kind == "quest" then
+      tipFn = function(tt)
+        tt:AddLine(r.name, 1, 0.82, 0)
+        local lv = Pl.QuestLevel(r.id)
+        local rw, xp = NS.UI.QuestRewards(r.id)
+        if lv then tt:AddLine(("Level %d%s"):format(lv, xp and ("  ·  %d XP for you"):format(xp) or ""), 1, 1, 1) end
+        if #rw > 0 then
+          tt:AddLine(" ")
+          tt:AddLine("Rewards", 0.55, 0.6, 0.67)
+          for _, x in ipairs(rw) do tt:AddLine(x.text) end
+        else
+          tt:AddLine("No item rewards.", 0.55, 0.6, 0.67)
+        end
+        tt:AddLine(" ")
+        tt:AddLine(st.log[r.id] and "Click: work on this quest now." or st.done[r.id] and "Click: show where it's given." or "Click: guide me to it (and anything it needs first).", 0.4, 0.8, 1, true)
+      end
+    end
+    items[#items + 1] = { text = r.name, right = right, onClick = function() goToResult(r) end, tipFn = tipFn,
       tip = r.kind == "item" and "Click: go to where it drops or is sold." or "Click: take me there." , link = r }
   end
 end
@@ -652,12 +698,19 @@ local function create()
     row.right:SetJustifyH("RIGHT")
     row:SetScript("OnClick", function(self)
       local it = self.item
-      if it and it.onClick then it.onClick() end
+      if it and it.onClick then
+        local ok, err = pcall(it.onClick)
+        if not ok then NS.Core.msg("That didn't work: " .. tostring(err) .. " (please /sl report it)") end
+      end
     end)
     row:SetScript("OnEnter", function(self)
       local it = self.item
       if not it then return end
-      if it.link and it.link.kind == "item" then
+      if it.tipFn then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local ok = pcall(it.tipFn, GameTooltip)
+        if ok then GameTooltip:Show() else GameTooltip:Hide() end
+      elseif it.link and it.link.kind == "item" then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(it.link.id)
         GameTooltip:Show()

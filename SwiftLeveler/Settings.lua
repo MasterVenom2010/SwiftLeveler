@@ -39,6 +39,7 @@ local OPTIONS = {
   { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
+  { key = "showRewards", text = "Show the quest's rewards", tip = "The guide window lists the current quest's reward items (upgrades marked). In Lookup, hover a quest to see its rewards." },
   { key = "objectiveFlash", text = "Say what to do when I reach a quest area", tip = "A big line in the middle of the screen: what to kill, loot or use there and how many are left." },
   { key = "acceptOnGuide", text = "Auto accept only quests on the guide", tip = "Auto accept takes only the quests the guide picked for the fastest leveling. Others you can still accept yourself. Off: every quest that isn't gray." },
   { key = "suggestDrop", text = "Suggest dropping low-value quests", tip = "At login and when you level up, lists quests in your log that are gray or worth little XP now and lead nowhere, so you can drop them in one click." },

@@ -213,6 +213,50 @@ local function fromEngine(q, c)
   return { c = c, x = q.x, y = q.y }
 end
 
+-- Caves: a stop inside a cave (the game gives the cave its own small map) is reached through
+-- its entrance, not by walking to the spot on the map, which can be the hill on top of it.
+-- The walking maps list cave entrances (SwiftLevelerNavChokepoints, kind "cave"/"tunnel").
+local caveCache = setmetatable({}, { __mode = "k" })
+function W.CaveEntrance(to)
+  if not to or not to.m or not to.mx or not to.c then return nil end
+  local cached = caveCache[to]
+  if cached ~= nil then return cached or nil end
+  local result = false
+  local list = type(SwiftLevelerNavChokepoints) == "table" and SwiftLevelerNavChokepoints[to.c]
+  local ok, info = pcall(function() return C_Map.GetMapInfoAtPosition and C_Map.GetMapInfoAtPosition(to.m, to.mx, to.my) end)
+  if list and ok and info and info.mapID and info.mapID ~= to.m then
+    local T = Enum and Enum.UIMapType or {}
+    local inside = info.mapType == (T.Micro or 5) or info.mapType == (T.Dungeon or 4)
+    if inside then
+      toEngine({ x = 0, y = 0 })           -- settles which way the engine's axes run
+      local best, bestScore
+      for _, k in ipairs(list) do
+        if (k.kind == "cave" or k.kind == "tunnel") and k.wx and k.wy then
+          local p = fromEngine({ x = k.wx, y = k.wy }, to.c)
+          local d = dist(p, to)
+          local named = info.name and k.name == info.name
+          if d and d < 450 and (named or d < 250) then
+            local score = d - (named and 1000 or 0)
+            if not bestScore or score < bestScore then
+              best, bestScore = { c = to.c, x = p.x, y = p.y, z = k.z, name = k.name, caveMap = info.mapID, caveName = info.name }, score
+            end
+          end
+        end
+      end
+      result = best or false
+    end
+  end
+  caveCache[to] = result
+  return result or nil
+end
+
+local function insideCave(cave)
+  if not cave then return false end
+  local m = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  return m == cave.caveMap
+end
+W.InsideCave = insideCave
+
 function W.NavAvailable(c)
   local e = navEngine()
   if not e then return false end
@@ -269,8 +313,12 @@ local function askNav(from, to)
   nav.target, nav.asked, nav.from, nav.offAt = to, now, { c = from.c, x = from.x, y = from.y }, nil
   local uy, ux, uz = UnitPosition("player")
   local f = toEngine({ x = from.x, y = from.y, z = uz })
-  local t = toEngine({ x = to.x, y = to.y })
-  t.reach = 40
+  -- A stop in a cave: walk to its entrance (at the entrance's height), then straight in.
+  local cave = W.CaveEntrance(to)
+  local viaCave = cave and not insideCave(cave)
+  local goal = viaCave and cave or to
+  local t = toEngine({ x = goal.x, y = goal.y, z = goal.z })
+  t.reach = viaCave and 6 or 40
   local faction = UnitFactionGroup("player")
   local opts = { profile = faction, style = SwiftLevelerDB.routeStyle or "fastest", walkLevel = UnitLevel("player") }
   if e == SwiftLeveler_NavEngine and SwiftLeveler_NavPolicy then
@@ -281,6 +329,7 @@ local function askNav(from, to)
   local function convert(points)
     local list = {}
     for i, q in ipairs(points) do list[i] = fromEngine(q, from.c) end
+    if viaCave then list[#list + 1] = { c = from.c, x = to.x, y = to.y } end
     return list
   end
   if e.FindCoarse and nav.path == nil then
@@ -332,21 +381,27 @@ function W.Steer(to)
   local from = NS.Core.state.pos
   if not from or from.c ~= to.c then return to end
   local straight = dist(from, to)
-  if not straight or straight < 30 then return to end
+  local cave = W.CaveEntrance(to)
+  local viaCave = cave and not insideCave(cave) and (dist(from, cave) or 0) > 12
+  if not straight or (straight < 30 and not viaCave) then return to end
   askNav(from, to)
   local route = W.Route(to)
   if route then
+    -- Outside a cave the walk ends at its entrance (the spot inside comes last): don't let
+    -- the arrow skip ahead to the spot when you're standing on the hill above it.
+    local lastI = (viaCave and #route > 2) and (#route - 1) or #route
     local nearestI, nearestD = 1, math.huge
-    for i, p in ipairs(route) do
-      local d = dist(from, p)
+    for i = 1, lastI do
+      local d = dist(from, route[i])
       if d < nearestD then nearestI, nearestD = i, d end
     end
-    for i = nearestI, #route do
+    for i = nearestI, lastI do
       local p = route[i]
       if dist(from, p) >= 18 then return p end
     end
-    return to
+    return viaCave and cave or to
   end
+  if viaCave then return cave end
   if straight < 80 then return to end
   local now = GetTime()
   if cache.target ~= to or now - cache.time > 4 then

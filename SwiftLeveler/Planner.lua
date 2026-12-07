@@ -923,7 +923,9 @@ function P.PlanDungeon(st, d)
     local bestI, bestP, bestD
     for i, t in ipairs(todo) do
       local p, dd = nearest(t.pts, here)
-      if dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
+      -- On another continent: still a step (the travel step gets you there), just last.
+      if not p then p, dd = t.pts[1], 1e7 + i end
+      if p and dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
     end
     if not bestI then break end
     local t = table.remove(todo, bestI)
@@ -1059,7 +1061,9 @@ function P.PlanList(st, ids, tag)
     local bestI, bestP, bestD
     for i, t in ipairs(todo) do
       local p, dd = nearest(t.pts, here)
-      if dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
+      -- On another continent: still a step (the travel step gets you there), just last.
+      if not p then p, dd = t.pts[1], 1e7 + i end
+      if p and dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
     end
     if not bestI then break end
     local t = table.remove(todo, bestI)
