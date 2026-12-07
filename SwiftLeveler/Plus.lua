@@ -864,6 +864,12 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.2"] = {
+    "Swift Leveler's own ground line is on by default, also when another addon uses /path (Shortest Path Forever only if you turn it on).",
+    "/sl why tells you why the ground line isn't showing.",
+    "Skin, colours and opacity work with EllesmereUI installed; menus stay solid.",
+    "Swift Leveler loads without QuestieDB and says how to get it; it warns when walking-route folders are missing.",
+  },
   ["2.6.1"] = {
     "The ground line now fits every screen: any resolution, ultrawide, 4K, UI scale, and UIs that move or rescale the game's interface.",
     "It follows your field of view and over-the-shoulder camera; in first person the arrow takes over.",

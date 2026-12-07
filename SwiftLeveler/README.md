@@ -124,6 +124,7 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 | `/sl share guide` | Share your recorded guide as text |
 | `/sl import` | Paste a shared guide or times |
 | `/sl freedoom` | Play Freedoom Arcade |
+| `/sl why` | Why the ground line isn't showing |
 | `/sl tilt 8` | Move the ground line up (or down with a minus number) to fit your camera |
 | `/sl scale auto` | Window size follows your screen again |
 | `/sl reset` | Move the windows back to the default spot |

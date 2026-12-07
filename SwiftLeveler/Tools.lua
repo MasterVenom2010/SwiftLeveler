@@ -46,6 +46,12 @@ function T.ReportText()
   add(("Mode: %s"):format(c.dungeon and "dungeon" or c.guideList and ("guide " .. c.guideList.name) or c.point and "going to a place" or c.focus and "your pick" or "best route"))
   add(("Quest log: %d/%d, data: %s"):format(st.logCount or 0, st.logMax or 0, NS.Planner.DebugInfo()))
   add(("Walking routes: %s"):format(NS.Paths and NS.Paths.NavSource and (NS.Paths.NavSource() or "off") or "?"))
+  add(("Ground line: %s (guide %s, SPF %s, screen %dx%d, UI scale %.2f)"):format(
+    (NS.GroundLine and NS.GroundLine.reason) and ("off: " .. NS.GroundLine.reason) or "on",
+    tostring(SwiftLevelerDB.guide), tostring(NS.Paths and NS.Paths.SPFActive and NS.Paths.SPFActive()),
+    math.floor((GetPhysicalScreenSize and select(1, GetPhysicalScreenSize())) or 0),
+    math.floor((GetPhysicalScreenSize and select(2, GetPhysicalScreenSize())) or 0),
+    UIParent:GetEffectiveScale() or 0))
   add("Last errors:")
   if #NS.errors == 0 then add("  none") end
   for _, e in ipairs(NS.errors) do add("  " .. e:gsub("\n", " | ")) end

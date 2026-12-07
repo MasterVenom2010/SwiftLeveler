@@ -61,7 +61,7 @@ local defaults = {
   opacity = 1,
   learnPaths = true,
   usePaths = true,
-  useSPF = true,
+  useSPF = false,
   miniTrail = true,
   questMarkers = true,
   miniMarkers = false,
@@ -822,6 +822,11 @@ onEvent = (function(_, event, arg1, arg2)
       if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
       if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
     end
+    -- 2.6.2: Swift Leveler's own ground line comes first; Shortest Path Forever only when asked.
+    if not SwiftLevelerDB.spfOff262 then
+      SwiftLevelerDB.useSPF = false
+      SwiftLevelerDB.spfOff262 = true
+    end
     SwiftLevelerCharDB = SwiftLevelerCharDB or {}
     SwiftLevelerCharDB.ignored = SwiftLevelerCharDB.ignored or {}
     if SwiftLevelerCharDB.hidden == nil then SwiftLevelerCharDB.hidden = false end
@@ -999,6 +1004,7 @@ local function help()
   print("  /sl pin on|off  - also place the game's own map pin")
   print("  /sl lock | unlock  - lock or move the windows")
   print("  /sl scale 0.8  - resize the windows")
+  print("  /sl why  - why the ground line isn't showing")
   print("  /sl tilt 8  - ground line sits too low or too high? move it (-15 to 25, 0 is normal)")
   print("  /sl reset  - put the windows back in the middle")
 end
@@ -1196,6 +1202,14 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "lock" or cmd == "unlock" then
     db.locked = cmd == "lock"
     msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "why" then
+    local G = NS.GroundLine
+    if G and G.reason then
+      msg("Ground line is off because " .. G.reason .. ".")
+    elseif G then
+      msg("The ground line is on. It starts at your feet and runs toward the next stop. Can't see it? Zoom the camera out a little; if it sits too high or low, use /sl tilt.")
+    end
+    if db.guide == "line" then msg("Tip: /sl guide both shows the arrow at the top of the screen too.") end
   elseif cmd == "tilt" then
     local t = tonumber(arg)
     if t and t >= -15 and t <= 25 then

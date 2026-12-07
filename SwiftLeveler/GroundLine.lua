@@ -111,13 +111,19 @@ local function mix(a, b, t) return a + (b - a) * t end
 function G.Update(elapsedTotal)
   local db = SwiftLevelerDB
   local cur = NS.Core.current
-  if not db or db.guide == "arrow" or SwiftLevelerCharDB.hidden or not cur or not cur.target
-    or (NS.Paths and NS.Paths.SPFActive()) then
-    hideAll() return
+  -- G.reason says why nothing is drawn (for /sl why); nil while the line shows.
+  local why
+  if not db then why = "settings not loaded yet"
+  elseif db.guide == "arrow" then why = "the guide is set to Arrow only. Type /sl guide line (or pick Ground line in /sl settings)"
+  elseif SwiftLevelerCharDB.hidden then why = "Swift Leveler is hidden. Type /sl to show it"
+  elseif not cur then why = "there is no current step yet (still reading quest data, or nothing to do at your level)"
+  elseif not cur.target then why = "the current step has no place to go to"
+  elseif NS.Paths and NS.Paths.SPFActive() then why = "Shortest Path Forever is drawing the way. Turn off \"Walking route by Shortest Path Forever\" in /sl settings to use Swift Leveler's line"
   end
+  if why then G.reason = why hideAll() return end
   if not frame then create() end
   -- Alt+Z (UI hidden) hides the line too.
-  if not UIParent:IsShown() then hideAll() return end
+  if not UIParent:IsShown() then G.reason = "the interface is hidden (Alt+Z)" hideAll() return end
   readCamera(elapsedTotal)
   local zoomNow = (GetCameraZoom and GetCameraZoom()) or 8
   -- First person: the camera's angle isn't known, so the arrow takes over (UI.lua shows it).
@@ -126,12 +132,15 @@ function G.Update(elapsedTotal)
     G.firstPerson = fp
     if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end
   end
-  if fp then hideAll() return end
+  if fp then G.reason = "the camera is in first person: zoom out a little (the arrow shows meanwhile)" hideAll() return end
   local dots = db.lineStyle == "dots"
   local aim = NS.Paths and NS.Paths.Steer(cur.target.pt) or cur.target.pt
   local dx, dy = NS.UI.Offset(aim)
   local facing = GetPlayerFacing and GetPlayerFacing()
-  if not dx or not facing then hideAll() return end
+  if not dx or not facing then
+    G.reason = (not facing) and "the game hides your facing here (dungeons and some areas)" or "your position isn't known here (dungeons, or another continent than the step)"
+    hideAll() return
+  end
   local dist = math.sqrt(dx * dx + dy * dy)
   local tdx, tdy = NS.UI.Offset(cur.target.pt)
   local realDist = tdx and math.sqrt(tdx * tdx + tdy * tdy) or dist
@@ -143,7 +152,8 @@ function G.Update(elapsedTotal)
   local pitch = PITCH + math.rad(tonumber(db.lineTilt) or 0)
   local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
   local w, h = frame:GetWidth(), frame:GetHeight()
-  if not w or w < 10 or not h or h < 10 then hideAll() return end
+  if not w or w < 10 or not h or h < 10 then G.reason = "the game view has no size yet" hideAll() return end
+  G.reason = nil
   local k = h / 768                                  -- sizes follow the screen, not the UI scale
   local near = realDist < 15
 
