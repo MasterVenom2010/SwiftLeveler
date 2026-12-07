@@ -415,7 +415,8 @@ local function starterPoints(id, faction)
   if type(sb[1]) == "table" then
     for _, npc in pairs(sb[1]) do
       local f = get(NDB, npc, "friendlyToFaction")
-      if f and f:find(faction, 1, true) then
+      -- faction nil: any giver (Lookup's fallback when none of yours is known).
+      if not faction or (f and f:find(faction, 1, true)) then
         for _, p in ipairs(npcPoints(npc)) do out[#out + 1] = p end
       end
     end
@@ -1405,8 +1406,9 @@ function P.Search(text, limit)
   return cut, #out
 end
 
--- Where to go for a Lookup result: its nearest point, and a short label.
-function P.PointsFor(kind, id, faction)
+-- Where to go for a Lookup result: its points, and (when it has none of its own) a note
+-- saying where the points come from instead.
+local function ownPoints(kind, id, faction)
   if kind == "npc" then return npcPoints(id)
   elseif kind == "object" then return objectPoints(id)
   elseif kind == "quest" then return starterPoints(id, faction or "H")
@@ -1420,6 +1422,68 @@ function P.PointsFor(kind, id, faction)
     return out
   end
   return {}
+end
+
+local function copyAll(src, dst) for _, p in ipairs(src or {}) do dst[#dst + 1] = p end return dst end
+
+function P.PointsFor(kind, id, faction)
+  local pts = ownPoints(kind, id, faction)
+  if #pts > 0 then return pts end
+  local out = {}
+  if kind == "quest" then
+    -- Givers of the other faction or with no faction, an item that starts it, where it's handed in.
+    copyAll(starterPoints(id, nil), out)
+    if #out > 0 then return out end
+    local sb = get(QDB, id, "startedBy")
+    if type(sb) == "table" and type(sb[3]) == "table" then
+      for _, it in pairs(sb[3]) do copyAll(ownPoints("item", it), out) end
+      if #out > 0 then return out, "It starts from an item: showing where that item comes from." end
+    end
+    copyAll(finisherPoints(id), out)
+    if #out > 0 then return out, "Its quest giver isn't in the data: showing where it's handed in." end
+  elseif kind == "item" then
+    -- Inside another item (a crate, a bag), or a quest reward.
+    local inside = get(IDB, id, "itemDrops")
+    if type(inside) == "table" then
+      for _, it in pairs(inside) do copyAll(ownPoints("item", it), out) end
+      if #out > 0 then return out, "It comes out of another item: showing where that one comes from." end
+    end
+    local qr = get(IDB, id, "questRewards")
+    if type(qr) == "table" then
+      for _, q in pairs(qr) do
+        copyAll(finisherPoints(q), out)
+        if #out == 0 then copyAll(starterPoints(q, nil), out) end
+      end
+      if #out > 0 then return out, ("It's a reward from the quest %s: showing where it's handed in."):format(get(QDB, qr[1], "name") or "") end
+    end
+  end
+  -- Something else with the same name that the data does know a spot for (the same creature
+  -- under another id, the object an item comes from, the item a toy summons).
+  local lname = (kind == "npc" and get(NDB, id, "name")) or (kind == "object" and get(ODB, id, "name"))
+    or (kind == "item" and get(IDB, id, "name")) or (kind == "quest" and get(QDB, id, "name"))
+  if lname and P.names then
+    if not P.byName or P.byNameFor ~= P.names then
+      P.byName, P.byNameFor = {}, P.names
+      for _, row in ipairs(P.names) do
+        if row[1] ~= "quest" then
+          local l = P.byName[row[3]]
+          if not l then l = {} P.byName[row[3]] = l end
+          l[#l + 1] = row
+        end
+      end
+    end
+    local via
+    for _, row in ipairs(P.byName[lname:lower()] or {}) do
+      if not (row[1] == kind and row[2] == id) then
+        local more = ownPoints(row[1], row[2], faction)
+        if #more > 0 then copyAll(more, out) via = via or row[1] end
+      end
+    end
+    if #out > 0 then
+      return out, via == "item" and "Showing where the item of the same name comes from." or "Showing the spot of the one with the same name."
+    end
+  end
+  return out
 end
 
 -- Every zone map the quest data knows, with its name.

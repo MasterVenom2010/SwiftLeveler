@@ -87,12 +87,12 @@ local KINDCOLOR = { quest = GOLD, npc = BLUE, object = GRAY, item = GREEN }
 local function goToResult(r)
   local st, Pl = state(), P()
   local function goTo(label, why)
-    local pts = Pl.PointsFor(r.kind, r.id, st.faction)
+    local pts, how = Pl.PointsFor(r.kind, r.id, st.faction)
     local best = st.pos and Pl.nearest(pts, st.pos)
     best = best or pts[1]
     if best then
       NS.Core.GoToPoint(best.pt, label)
-      if why then NS.Core.msg(why) end
+      if why or how then NS.Core.msg(why or how) end
       return true
     end
     NS.Core.msg(("No location known for %s%s"):format(r.name, why and (". " .. why) or "."))
@@ -186,6 +186,9 @@ function builders.lookup()
     if r.kind == "quest" then
       local lv = Pl.QuestLevel(r.id)
       right = (st.done[r.id] and (GREEN .. "done|r  ") or st.log[r.id] and (BLUE .. "in log|r  ") or "") .. levelText(lv) .. "  " .. right
+    end
+    if r.kind ~= "quest" and #(Pl.PointsFor(r.kind, r.id, st.faction)) == 0 then
+      right = GRAY .. L("no spot known") .. "|r  " .. right
     end
     local tipFn
     if r.kind == "quest" then
