@@ -154,7 +154,7 @@ local function updateWorld()
   local mapID = WorldMapFrame:GetMapID()
   local list = mapID and listFor(mapID) or {}
   local w, h = canvas:GetWidth(), canvas:GetHeight()
-  local scale = 1 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+  local scale = 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
   local n = 0
   for _, item in ipairs(list) do
     if n >= 250 then break end
@@ -162,9 +162,9 @@ local function updateWorld()
     local f = worldPins[n]
     if not f then f = makePin(canvas) worldPins[n] = f end
     f:SetParent(canvas)
-    f:SetFrameLevel(canvas:GetFrameLevel() + 2000)
+    f:SetFrameLevel((NS.MapPins and NS.MapPins.TopLevel) and (NS.MapPins.TopLevel(canvas) - 2) or (canvas:GetFrameLevel() + 2000))
     style(f, item)
-    f:SetScale(math.min(2.2, scale))
+    f:SetScale(math.min(50, scale))
     f:SetSize(ICONS[item.kind][3], ICONS[item.kind][3])
     f:ClearAllPoints()
     f:SetPoint("CENTER", canvas, "TOPLEFT", item.pt.mx * w / f:GetScale(), -item.pt.my * h / f:GetScale())

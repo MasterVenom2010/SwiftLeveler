@@ -66,6 +66,8 @@ local function topLevel(canvas)
   return math.min(lvl, 9000)
 end
 
+MP.TopLevel = topLevel
+
 -- Dots and the area shading live on their own frame so they can sit above the art too.
 local overlay
 local function overlayOn(canvas)
@@ -147,8 +149,8 @@ function MP.UpdateWorldMap()
   overlayOn(canvas)
   mapPin:ClearAllPoints()
   mapPin:SetPoint("CENTER", canvas, "TOPLEFT", tx * w, -ty * h)
-  local scale = 1 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
-  mapPin:SetScale(math.min(2.5, scale))
+  local scale = 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+  mapPin:SetScale(math.min(50, scale))
   mapPin.label:SetText(cur.name)
   mapPin:Show()
 
@@ -188,7 +190,7 @@ function MP.UpdateWorldMap()
   if px and math.abs(px - tx) < 3 and math.abs(py - ty) < 3 then
     local dx, dy = (tx - px) * w, (ty - py) * h
     local len = math.sqrt(dx * dx + dy * dy)
-    local spacing = 18 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local spacing = 18 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
     local count = math.min(120, math.floor(len / spacing))
     local phase = (GetTime() * 1.5) % 1
     for i = 1, count - 1 do
