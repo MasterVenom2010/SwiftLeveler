@@ -147,10 +147,12 @@ function MP.UpdateWorldMap()
   mapPin:SetParent(canvas)
   mapPin:SetFrameLevel(topLevel(canvas))
   overlayOn(canvas)
+  -- Same size on screen at any map zoom. A scaled frame's offsets are in its own units,
+  -- so the position is divided by the scale; otherwise the pin drifts as the map zooms.
+  local scale = math.min(50, 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()))
+  mapPin:SetScale(scale)
   mapPin:ClearAllPoints()
-  mapPin:SetPoint("CENTER", canvas, "TOPLEFT", tx * w, -ty * h)
-  local scale = 1 / math.max(0.02, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
-  mapPin:SetScale(math.min(50, scale))
+  mapPin:SetPoint("CENTER", canvas, "TOPLEFT", tx * w / scale, -ty * h / scale)
   mapPin.label:SetText(cur.name)
   mapPin:Show()
 
