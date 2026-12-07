@@ -454,9 +454,10 @@ function G.Update(elapsedTotal)
       t:ClearAllPoints()
       t:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
       if dots then
-        t:SetTexture(MEDIA .. "glow")
+        -- round dots, a little flattened as if lying on the ground
+        t:SetTexture(MEDIA .. "dot")
         t:SetRotation(0)
-        t:SetSize(size * 1.2, size * 0.7)
+        t:SetSize(size * 0.75, size * 0.5)
       else
         t:SetTexture(MEDIA .. "chevron")
         -- point the chevron along the line as it appears on screen

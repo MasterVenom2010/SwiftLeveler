@@ -613,7 +613,15 @@ end
 
 -- Drop corners a straight walkable line skips (at most 64 line checks a route). Points where the
 -- floor changes stay.
+-- Balanced and Roads routes are shaped by the ground they keep to (roads cost less there), so
+-- only Fastest is straightened and cut by sight: a straight line would leave the road.
+local function keepsShape()
+  local style = SwiftLevelerDB and SwiftLevelerDB.routeStyle or "fastest"
+  return style ~= "fastest"
+end
+
 local function straighten(list, c)
+  if keepsShape() then return list end
   local see = sightCheck(c)
   if not see or #list < 3 then return list end
   local out, i, reads, n = { list[1] }, 1, 0, #list
@@ -814,7 +822,7 @@ local function corridorAim(from, s, i, limit, out)
       if cum[k] >= t then break end
       local p = route[k]
       local across = math.abs((p.x - P.x) * dy - (p.y - P.y) * dx) / L
-      if across > PAD then return false end
+      if across > (keepsShape() and 6 or PAD) then return false end
     end
     return true
   end
@@ -898,6 +906,7 @@ end
 -- found, or you move SIGHT_HOLD yards without seeing it again.
 local function sightAim(from, uz, s, i, off, limit, corrS)
   fo.sighted = false
+  if keepsShape() then fo.held = nil return nil end
   local see = sightCheck(from.c)
   if not see or not uz then fo.held = nil return nil end
   local total = fo.cum[#fo.route]
