@@ -864,6 +864,10 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.7"] = {
+    "Fixed: the world map pin drifted away from your stop when the map was zoomed; it now sits exactly on it at every zoom.",
+    "Map pins keep their size on OpenMap's stitched map and show above its art.",
+  },
   ["2.6.6"] = {
     "Quest objectives point to the middle of the area where the mobs or items are, and the map pin stays put instead of hopping between single spawns.",
     "The world map shades the whole objective area.",
