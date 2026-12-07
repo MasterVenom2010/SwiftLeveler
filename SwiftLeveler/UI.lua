@@ -546,6 +546,7 @@ function UI.Create()
 
   placeFrames()
   UI.ApplyScale()
+  if UI.AddResizeGrip then pcall(UI.AddResizeGrip) end
   pcall(UI.ApplyStyle)
   NS.KeepOnScreen(frame, function() SwiftLevelerDB.framePos = nil placeFrames() end)
   NS.KeepOnScreen(arrow, function() SwiftLevelerDB.arrowPos = nil placeFrames() end)
@@ -622,6 +623,63 @@ function UI.ApplyScale()
   arrow:SetScale(s)
   if NS.Dungeons and NS.Dungeons.ApplyScale then NS.Dungeons.ApplyScale(s) end
 end
+
+-- Resizing the window: drag the grip at its bottom-right corner. The whole window grows or shrinks together, its top-left corner staying put, and the
+-- size is kept (/sl scale auto goes back to following the screen).
+local function setWindowScale(newScale)
+  newScale = math.max(0.5, math.min(2, newScale))
+  local old = frame:GetScale()
+  local L, T = frame:GetLeft(), frame:GetTop()
+  if not L or not T then return end
+  L, T = L * old, T * old                     -- in UIParent's units
+  frame:SetScale(newScale)
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", L / newScale, T / newScale)
+  local db = SwiftLevelerDB
+  db.scale, db.scaleSet = newScale, true
+  db.framePos = { "TOPLEFT", "BOTTOMLEFT", L / newScale, T / newScale }
+end
+UI.SetWindowScale = setWindowScale
+
+local function addResizeGrip()
+  if frame.grip then return end
+  local g = CreateFrame("Button", nil, frame)
+  g:SetSize(16, 16)
+  g:SetPoint("BOTTOMRIGHT", -2, 2)
+  g:SetFrameLevel(frame:GetFrameLevel() + 10)
+  g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  g:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Resize")
+    GameTooltip:AddLine("Drag to make the window bigger or smaller.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  g:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  g:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" or SwiftLevelerDB.locked or (InCombatLockdown and InCombatLockdown()) then return end
+    self.sizing = true
+    self:SetScript("OnUpdate", function()
+      local sc = frame:GetScale()
+      local L, T = frame:GetLeft(), frame:GetTop()
+      if not L then return end
+      L, T = L * sc, T * sc
+      local cx, cy = GetCursorPosition()
+      local ui = UIParent:GetEffectiveScale()
+      cx, cy = cx / ui, cy / ui
+      local w, h = frame:GetWidth(), frame:GetHeight()
+      local want = math.max((cx - L) / w, (T - cy) / h)
+      if want and want > 0 and math.abs(want - sc) > 0.005 then setWindowScale(want) end
+    end)
+  end)
+  g:SetScript("OnMouseUp", function(self)
+    self.sizing = false
+    self:SetScript("OnUpdate", nil)
+  end)
+  frame.grip = g
+end
+UI.AddResizeGrip = addResizeGrip
 
 function UI.ResetPositions()
   placeFrames()
