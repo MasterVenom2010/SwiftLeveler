@@ -579,9 +579,22 @@ function H.Refresh()
     b.text:SetTextColor(on and 0.35 or 0.75, on and 0.85 or 0.78, on and 1 or 0.82)
     if b.SetBackdropColor then b:SetBackdropColor(on and 0.14 or 0.08, on and 0.2 or 0.1, on and 0.3 or 0.14, 1) end
   end
-  hub.search:SetShown(section == "lookup")
+  -- The search box: Lookup, and the Guides page once there are more than 5 imported guides.
+  local searching = section == "lookup"
+    or (section == "guides" and NS.GuideImport and #NS.GuideImport.List() > 5)
+  hub.search:SetShown(searching)
+  if searching and hub.searchFor ~= section then
+    hub.searchFor = section
+    hub.settingSearch = true
+    hub.search:SetText(section == "lookup" and searchText or (H.guideFilter or ""))
+    hub.settingSearch = false
+  end
+  if hub.searchHint then
+    hub.searchHint:SetText(section == "guides" and L("Search imported guides: name, zone or level") or L("Search quests, NPCs, items, objects"))
+    hub.searchHint:SetShown(searching and (hub.search:GetText() or "") == "" and not hub.search:HasFocus())
+  end
   hub.listTop:ClearAllPoints()
-  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", 118, section == "lookup" and -64 or -36)
+  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", 118, searching and -64 or -36)
   updateRows()
 end
 
@@ -663,10 +676,21 @@ local function create()
   search:SetPoint("TOPLEFT", 124, -36)
   search:SetAutoFocus(false)
   search:SetScript("OnTextChanged", function(self)
-    searchText = self:GetText() or ""
+    if hub.settingSearch then return end
     offset = 0
-    if section == "lookup" then H.Refresh() end
+    if section == "guides" then
+      H.guideFilter = self:GetText() or ""
+      H.Refresh()
+    else
+      searchText = self:GetText() or ""
+      if section == "lookup" then H.Refresh() end
+    end
   end)
+  search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  search.hint:SetPoint("LEFT", 6, 0)
+  hub.searchHint = search.hint
+  search:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+  search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
   search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   hub.search = search
@@ -692,8 +716,16 @@ local function create()
     row.right = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.right:SetPoint("RIGHT", -6, 0)
     row.right:SetJustifyH("RIGHT")
-    row:SetScript("OnClick", function(self)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
       local it = self.item
+      if button == "RightButton" then
+        if it and it.onRightClick then
+          local ok, err = pcall(it.onRightClick, self)
+          if not ok then NS.Core.msg("That didn't work: " .. tostring(err) .. " (please /sl report it)") end
+        end
+        return
+      end
       if it and it.onClick then
         local ok, err = pcall(it.onClick)
         if not ok then NS.Core.msg("That didn't work: " .. tostring(err) .. " (please /sl report it)") end

@@ -443,26 +443,199 @@ function G.LoadFiles()
   if added > 0 then msg(("Added %d guide(s) from your Swift Leveler Guides folder. Find them under Guides, Imported guides."):format(added)) end
 end
 
+-- Zone names a guide goes through (from its "go here" steps), for searching.
+local function zonesOf(r)
+  if r.zones then return r.zones end
+  local seen, out = {}, {}
+  for _, st in ipairs(r.steps or {}) do
+    local m = st[4] and st[4][1]
+    if m and not seen[m] then
+      seen[m] = true
+      local info = C_Map and C_Map.GetMapInfo(m)
+      if info and info.name then out[#out + 1] = info.name end
+    end
+  end
+  r.zones = table.concat(out, ", ")
+  return r.zones
+end
+
+-- Does a guide match what was typed? Words in its name or zones, or a level inside its range.
+local function matches(r, query)
+  query = norm(query)
+  if query == "" then return true end
+  local hay = " " .. norm(r.name .. " " .. zonesOf(r) .. " " .. (r.format or "")) .. " "
+  for word in query:gmatch("%S+") do
+    local lvl = tonumber(word)
+    if lvl then
+      if not (lvl >= (r.from or 0) and lvl <= (r.to or 99)) and not hay:find(" " .. word, 1, true) then return false end
+    elseif not hay:find(word, 1, true) then
+      return false
+    end
+  end
+  return true
+end
+
+local function following(key)
+  return SwiftLevelerCharDB and SwiftLevelerCharDB.route and SwiftLevelerCharDB.route.key == key
+end
+
+local function follow(key)
+  NS.Core.SetRoute(key)
+  NS.Hub.Refresh()
+end
+
+local function delete(key)
+  local r = routes()[key]
+  if not r then return end
+  routes()[key] = nil
+  if following(key) then SwiftLevelerCharDB.route = nil NS.Core.Replan(true) end
+  msg(("Deleted the guide %s%s|r."):format(GOLD, r.name))
+  NS.Hub.Refresh()
+end
+
+local function editBoxOf(popup) return popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox()) end
+
+local function confirmDelete(key)
+  local r = routes()[key]
+  if not r then return end
+  if not (StaticPopupDialogs and StaticPopup_Show) then delete(key) return end
+  StaticPopupDialogs.SWIFTLEVELER_DELETE_GUIDE = StaticPopupDialogs.SWIFTLEVELER_DELETE_GUIDE or {
+    text = "Delete the imported guide %s?\nYou'd have to import it again to get it back.",
+    button1 = YES or "Yes", button2 = NO or "No",
+    OnAccept = function(_, data) delete(data) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopup_Show("SWIFTLEVELER_DELETE_GUIDE", r.name, nil, key)
+end
+
+local function rename(key)
+  local r = routes()[key]
+  if not r then return end
+  if not (StaticPopupDialogs and StaticPopup_Show) then return end
+  local function apply(popup, data)
+    local box = editBoxOf(popup)
+    local name = box and cleanNote(box:GetText() or "")
+    local g = routes()[data]
+    if name and g then
+      g.name = name
+      msg(("Renamed the guide to %s%s|r."):format(GOLD, name))
+      NS.Hub.Refresh()
+    end
+  end
+  StaticPopupDialogs.SWIFTLEVELER_RENAME_GUIDE = StaticPopupDialogs.SWIFTLEVELER_RENAME_GUIDE or {
+    text = "New name for the guide:", button1 = ACCEPT or "Rename", button2 = CANCEL or "Cancel",
+    hasEditBox = true, maxLetters = 70,
+    OnShow = function(self, data)
+      local box = editBoxOf(self)
+      local g = routes()[data]
+      if box and g then box:SetText(g.name) box:HighlightText() box:SetFocus() end
+    end,
+    OnAccept = apply,
+    EditBoxOnEnterPressed = function(self, data)
+      local popup = self:GetParent()
+      apply(popup, popup.data or data)
+      popup:Hide()
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopup_Show("SWIFTLEVELER_RENAME_GUIDE", nil, nil, key)
+end
+
+-- Right-click menu: Follow, Rename, Delete. The game's own context menu where the client has
+-- one, otherwise a small menu of our own by the mouse.
+local menu
+local function openMenu(anchor, key)
+  local r = routes()[key]
+  if not r then return end
+  local entries = {
+    { following(key) and "Following" or "Follow", function() follow(key) end, following(key) },
+    { "Rename", function() rename(key) end },
+    { "Delete", function() confirmDelete(key) end },
+  }
+  if MenuUtil and MenuUtil.CreateContextMenu then
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+      root:CreateTitle(r.name)
+      for _, e in ipairs(entries) do
+        local b = root:CreateButton(e[1], e[2])
+        if e[3] and b.SetEnabled then b:SetEnabled(false) end
+      end
+    end)
+    return
+  end
+  if not menu then
+    menu = CreateFrame("Frame", "SwiftLevelerGuideMenu", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetSize(150, 4 * 20 + 12)
+    if menu.SetBackdrop then
+      menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+      menu:SetBackdropColor(0.06, 0.07, 0.1, 0.97)
+      menu:SetBackdropBorderColor(0.3, 0.35, 0.45, 1)
+    end
+    menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    menu.title:SetPoint("TOPLEFT", 8, -7)
+    menu.title:SetPoint("RIGHT", -8, 0)
+    menu.title:SetJustifyH("LEFT")
+    menu.title:SetWordWrap(false)
+    menu.buttons = {}
+    for i = 1, 3 do
+      local b = CreateFrame("Button", nil, menu)
+      b:SetSize(138, 20)
+      b:SetPoint("TOPLEFT", 6, -6 - i * 20)
+      local hl = b:CreateTexture(nil, "HIGHLIGHT")
+      hl:SetAllPoints()
+      hl:SetColorTexture(0.3, 0.6, 1, 0.2)
+      b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      b.text:SetPoint("LEFT", 6, 0)
+      b:SetScript("OnClick", function(self) menu:Hide() if self.fn then self.fn() end end)
+      menu.buttons[i] = b
+    end
+    menu:SetScript("OnShow", function(self) self.shownAt = GetTime() end)
+    menu:SetScript("OnUpdate", function(self)
+      -- closes when you click anywhere else, or move well away from it
+      if GetTime() - (self.shownAt or 0) > 0.2 and not self:IsMouseOver(20, -20, -20, 20)
+        and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton") or GetTime() - (self.shownAt or 0) > 6) then
+        self:Hide()
+      end
+    end)
+  end
+  menu.title:SetText(r.name)
+  for i, e in ipairs(entries) do
+    local b = menu.buttons[i]
+    b.text:SetText(e[3] and (GRAY .. e[1] .. "|r") or e[1])
+    b.fn = (not e[3]) and e[2] or nil
+  end
+  local x, y = GetCursorPosition()
+  local sc = UIParent:GetEffectiveScale()
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc - 4, y / sc + 4)
+  menu:Show()
+end
+
 -- The Guides page section.
 function G.Into(items)
   local list = G.List()
-  items[#items + 1] = { header = "Imported guides", right = GRAY .. "a second option next to ours|r" }
-  local following = SwiftLevelerCharDB and SwiftLevelerCharDB.route and SwiftLevelerCharDB.route.key
-  for _, e in ipairs(list) do
+  local query = (NS.Hub and NS.Hub.guideFilter) or ""
+  if #list <= 5 then query = "" end
+  local shown = {}
+  for _, e in ipairs(list) do if matches(e.r, query) then shown[#shown + 1] = e end end
+  local count = (query ~= "" and ("%d of %d  ·  "):format(#shown, #list)) or ""
+  items[#items + 1] = { header = "Imported guides", right = GRAY .. count .. "right-click for more|r" }
+  for _, e in ipairs(shown) do
     local r = e.r
+    local on = following(e.key)
     items[#items + 1] = { text = r.name,
-      right = (following == e.key) and (GREEN .. "following|r") or (GRAY .. ("%d steps  ·  %d-%d"):format(#r.steps, r.from or 0, r.to or 0) .. "|r"),
-      tip = ("Imported from %s. Click to follow it step by step; quests your character can't take are passed over.\nShift-click to delete it."):format(r.format or "text"),
+      right = on and (GREEN .. "following|r") or (GRAY .. ("%d steps  ·  %d-%d"):format(#r.steps, r.from or 0, r.to or 0) .. "|r"),
+      tip = ("Imported from %s%s.\nClick to follow it step by step; quests your character can't take are passed over.\nRight-click to rename or delete it."):format(
+        r.format or "text", zonesOf(r) ~= "" and (" · " .. zonesOf(r)) or ""),
       onClick = function()
-        if IsShiftKeyDown() then
-          routes()[e.key] = nil
-          if following == e.key then SwiftLevelerCharDB.route = nil NS.Core.Replan(true) end
-          NS.Hub.Refresh()
-          return
-        end
-        NS.Core.SetRoute(e.key)
-        NS.Hub.Refresh()
-      end }
+        if IsShiftKeyDown() then confirmDelete(e.key) return end
+        follow(e.key)
+      end,
+      onRightClick = function(row) openMenu(row, e.key) end }
+  end
+  if query ~= "" and #shown == 0 then
+    items[#items + 1] = { text = GRAY .. "No imported guide matches \"" .. query .. "\".|r", small = true }
   end
   items[#items + 1] = { text = GOLD .. "Import a guide|r", right = GRAY .. "paste text|r",
     tip = "Paste a guide from a website: Guidelime, RestedXP-style text or plain steps.",
