@@ -1,0 +1,13 @@
+## Interface: 16001, 120100
+## Title: Freedoom Arcade map data (E1)
+## Dependencies: FreedoomArcade
+## LoadOnDemand: 1
+E1M1.lua
+E1M2.lua
+E1M3.lua
+E1M4.lua
+E1M5.lua
+E1M6.lua
+E1M7.lua
+E1M8.lua
+E1M9.lua

@@ -865,7 +865,7 @@ X.NEWS = {
   ["2.6.0"] = {
     "Guides from real play: your leveling is recorded as you go and can be saved as a guide for your race (Guides page).",
     "Share a recorded guide with /sl share guide; friends paste it in /sl import.",
-    "Doom in the game: /sl doom opens Freedoom Arcade when you have it installed.",
+    "Freedoom Arcade by petllama now comes with Swift Leveler: /sl freedoom on long flights.",
     "Zone pictures from the game's own maps behind the zone banner.",
     "/sl record shows what has been recorded so far.",
   },
@@ -983,7 +983,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
   elseif event == "PLAYER_CONTROL_LOST" then
     C_Timer.After(1.5, function()
       if UnitOnTaxi and UnitOnTaxi("player") and SwiftLevelerDB.gameOnFlights ~= false then
-        msg("Long flight? Type |cffffd100/sl play|r for Wyvern Run" .. ((X.HasDoom and X.HasDoom()) and " or |cffffd100/sl doom|r for Freedoom." or "."))
+        msg("Long flight? Type |cffffd100/sl play|r for Wyvern Run" .. ((X.HasDoom and X.HasDoom()) and " or |cffffd100/sl freedoom|r for Freedoom Arcade." or "."))
       end
     end)
   end

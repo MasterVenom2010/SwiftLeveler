@@ -4,10 +4,11 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 
 ## Install
 
-Copy these four folders into `World of Warcraft/_forever_/Interface/AddOns`:
+Copy these nine folders into `World of Warcraft/_forever_/Interface/AddOns`:
 
 - `SwiftLeveler` (the addon)
 - `SwiftLeveler_Nav`, `SwiftLeveler_Nav_EK`, `SwiftLeveler_Nav_Kalimdor` (walking routes; they load only when needed)
+- `FreedoomArcade`, `FreedoomArcade_E1` to `FreedoomArcade_E4` (Freedoom Arcade by petllama, included unchanged under its own licenses; optional)
 
 You also need **QuestieDB**. Restart the game after adding new folders.
 
@@ -98,7 +99,7 @@ You also need **QuestieDB**. Restart the game after adding new folders.
 - **Settings profiles.** Save and load sets of settings on the Alts page, or `/sl profile save NAME` and `/sl profile load NAME`.
 - **More.** Finished quests' XP shown on the XP bar, a disenchant button for enchanters, the names of new spells at your trainer when you level, banks, auction houses and mailboxes on the map, a skull on quest mobs you target (off by default), and `/sl keys` for quick key binding.
 - **Guides from real play.** Your leveling is recorded as you go (quests taken, turned in, zones walked into; abandoned quests left out). Save it as a guide for your race in the Guides page, share it with `/sl share guide`, and friends paste it in `/sl import`. Guides that ship with Swift Leveler show there too.
-- **Doom.** `/sl doom` opens [Freedoom Arcade](https://github.com/petllama/FreedoomArcade) (petllama's addon, installed on its own) for long flights.
+- **Freedoom Arcade included.** [Freedoom Arcade](https://github.com/petllama/FreedoomArcade) by petllama comes in the download as its own five addon folders, unchanged, under its own licenses (GPL v2 for the code, BSD for the Freedoom data). `/sl freedoom` opens it on long flights. Freedoom is a free game; it is not Doom and is not made or endorsed by id Software, and neither petllama nor the Freedoom project made or endorse Swift Leveler.
 - **Zone pictures.** The zone banner shows a strip of the game's own map picture for the zone.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
@@ -138,7 +139,7 @@ You also need **QuestieDB**. Restart the game after adding new folders.
 | `/sl record` | What has been recorded of your leveling so far |
 | `/sl share guide` | Share your recorded guide as text |
 | `/sl import` | Paste a shared guide or times |
-| `/sl doom` | Open Freedoom Arcade (if installed) |
+| `/sl freedoom` | Play Freedoom Arcade |
 | `/sl reset` | Move the windows back to the default spot |
 
 ## Limits

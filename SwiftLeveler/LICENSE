@@ -16,6 +16,13 @@ SwiftLeveler_Nav_Kalimdor come from Polestar (GPL-3.0-or-later), whose router
 started from Shortest Path Forever by Cillian Berragan; see their own LICENSE
 files and CREDITS.md.
 
+The download also carries Freedoom Arcade by petllama (the folders
+FreedoomArcade and FreedoomArcade_E1 to FreedoomArcade_E4), unchanged, as
+separate addons. They are not part of Swift Leveler and are not covered by
+this license: their code is under the GNU GPL version 2 (FreedoomArcade/
+LICENSE.txt) and the Freedoom game data under Freedoom's BSD license
+(FreedoomArcade/FREEDOOM-COPYING.txt). Source: github.com/petllama/FreedoomArcade
+
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 

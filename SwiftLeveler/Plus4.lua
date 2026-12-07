@@ -211,7 +211,7 @@ function X.OpenDoom()
   elseif SlashCmdList and SlashCmdList.FREEDOOMARCADE then
     SlashCmdList.FREEDOOMARCADE("")
   else
-    msg("Freedoom Arcade by petllama isn't installed. Get it from " .. X.ARCADE_URL .. " (or the CurseForge app), then restart the game.")
+    msg("Freedoom Arcade isn't turned on. It comes with Swift Leveler: tick Freedoom Arcade in the AddOns list at character select (copy its 5 FreedoomArcade folders into AddOns if they are missing), then restart the game. " .. X.ARCADE_URL)
   end
 end
 
