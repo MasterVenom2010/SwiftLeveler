@@ -405,6 +405,16 @@ function UI.Create()
   bug:SetPoint("RIGHT", dungeonsBtn, "LEFT", -4, 0)
   bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
   bug.tip = { "Report a bug", "Opens a report with where you are and the last errors, ready to copy." }
+  local reload = UI.FlatButton(frame, "Reload", 50, { 0.45, 0.9, 0.55 })
+  reload:SetPoint("RIGHT", bug, "LEFT", -4, 0)
+  reload:SetScript("OnClick", function()
+    if InCombatLockdown and InCombatLockdown() then
+      print("|cff33ccffSwift Leveler:|r Can't reload in combat. Try again once the fight is over.")
+      return
+    end
+    ReloadUI()
+  end)
+  reload.tip = { "Reload the UI", "Same as typing /reload." }
   dungeonsBtn:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() else NS.Dungeons.Toggle() end end)
   dungeonsBtn.tip = { UI.L("Guides"), "Guides, Lookup, Dungeons, Rares, Professions and Talents." }
 
