@@ -635,8 +635,12 @@ function P.Plan(st)
           -- Measured on this account: how long the quest really takes.
           local measured = NS.Tools and NS.Tools.QuestTime(id)
           if measured then work = min(900, max(30, (work + measured * 0.7) / 2)) end
+          -- Kill XP on top of the quest XP. Rested XP doubles kill XP (not quest XP)
+          -- until it runs out, so kill quests are worth more while you're rested.
+          local killXP = (entry.kills or 0) * (st.level * 5 + 45)
+          if killXP > 0 and (st.rested or 0) > 0 then killXP = killXP + min(killXP, st.rested) end
           local s = {
-            kind = "do", id = id, name = name, xp = xp, target = best, dist = d,
+            kind = "do", id = id, name = name, xp = xp, target = best, dist = d, work = work, killXP = killXP,
             cost = travel(best.pt, d) + work, open = entry.open,
           }
           markDanger(s)
@@ -767,11 +771,37 @@ function P.Plan(st)
     end
     s.tier = ((s.kind == "pickup" or s.kind == "turnin") and s.dist <= hub) and 1 or 2
   end
+  -- Quests done together: objective areas that overlap are one stop. The stop is worth all
+  -- of their XP and takes all of their work, but only one trip.
+  local TOGETHER = 130
+  for _, s in ipairs(steps) do
+    if s.kind == "do" and s.target and s.target.pt then
+      local xp, work, with = s.xp + (s.killXP or 0), s.work or 0, {}
+      for _, o in ipairs(steps) do
+        if o ~= s and o.kind == "do" and o.target and o.target.pt then
+          local dd = dist(o.target.pt, s.target.pt)
+          if dd and dd <= TOGETHER then
+            -- counted at 0.3: tested on simulated maps, that's what saves the most time
+            xp, work = xp + (o.xp + (o.killXP or 0)) * 0.3, work + (o.work or 0) * 0.3
+            with[#with + 1] = o.name
+          end
+        end
+      end
+      local trip = max(0, (s.cost or 0) - (s.work or 0))
+      local sc = xp / max(5, trip + work)
+      if s.danger then sc = sc * 0.4 end
+      if st.zoneFocus and s.target.pt.m then sc = sc * (st.zoneFocus[s.target.pt.m] and 1.6 or 0.6) end
+      s.score = max(s.score or 0, sc)
+      if #with > 0 then s.together = with end
+    end
+  end
+
   table.sort(steps, function(a, b)
     if a.tier ~= b.tier then return a.tier < b.tier end
     if a.tier == 1 then return a.dist < b.dist end
     return a.score > b.score
   end)
+
   return steps
 end
 

@@ -158,20 +158,23 @@ local function readLog()
       if C_QuestLog.IsComplete then isComplete = C_QuestLog.IsComplete(id) end
       if C_QuestLog.IsFailed then failed = C_QuestLog.IsFailed(id) end
       if isComplete == -1 then failed, isComplete = true, false end
-      local open, remaining = {}, 0
+      local open, remaining, kills = {}, 0, 0
       local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
       if objectives then
         for _, o in ipairs(objectives) do
           if not o.finished and o.text then
             open[#open + 1] = o.text
-            remaining = remaining + math.max(1, (o.numRequired or 1) - (o.numFulfilled or 0))
+            local left = math.max(1, (o.numRequired or 1) - (o.numFulfilled or 0))
+            remaining = remaining + left
+            -- mobs still to kill: their XP counts too (and rested XP doubles it)
+            if o.type == "monster" then kills = kills + left end
           end
         end
         if #objectives > 0 and #open == 0 and isComplete == nil then isComplete = true end
       end
       state.log[id] = {
         title = title, complete = isComplete and isComplete ~= 0 or false, failed = failed,
-        open = open, remaining = remaining,
+        open = open, remaining = remaining, kills = kills,
       }
     end
   end
@@ -182,6 +185,7 @@ end
 
 local function readPlayer()
   state.level = UnitLevel("player")
+  state.rested = (GetXPExhaustion and GetXPExhaustion()) or 0
   state.faction = UnitFactionGroup("player") == "Alliance" and "A" or "H"
   local range = 8
   if UnitQuestTrivialLevelRange then

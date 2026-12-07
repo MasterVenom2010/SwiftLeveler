@@ -797,6 +797,9 @@ function UI.Update()
   local notes = {}
   if cur.note then notes[#notes + 1] = cur.note end
   if cur.danger then notes[#notes + 1] = ("|cffff5544Careful: level %d enemies there.|r"):format(cur.danger) end
+  if cur.together and #cur.together > 0 then
+    notes[#notes + 1] = ("|cff66ccffAlso here, do them together:|r %s"):format(table.concat(cur.together, ", "))
+  end
   -- Turn-in with a choice of rewards: name the one to take.
   if cur.kind == "turnin" and cur.id and NS.Planner.rewards and NS.Planner.rewards[cur.id] and NS.Extras.UpgradeGain then
     local bestName, bestGain

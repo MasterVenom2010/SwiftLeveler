@@ -864,6 +864,10 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.7.1"] = {
+    "Faster route: quests now count the XP of the mobs you kill for them, and rested XP (which doubles kill XP, not quest XP) makes kill quests rank higher while you're rested.",
+    "Quests whose areas overlap are done in one trip; the guide window says what else to do there.",
+  },
   ["2.7.0"] = {
     "Auto accept takes only quests on the guide (the fastest ones for your level). Others you can still accept yourself.",
     "Quests that aren't worth it any more (gray, little XP, leading nowhere) are listed at login and level up to drop in one click (/sl cleanup); or let it drop them by itself in settings.",
