@@ -227,6 +227,38 @@ local function calibrate(now, facing, zoom, w, h)
   cal.seen = now
 end
 
+local orbit = { on = false, x = nil, y = nil }
+local function overWorld()
+  if GetMouseFoci then
+    local ok, foci = pcall(GetMouseFoci)
+    local f = ok and type(foci) == "table" and foci[1] or nil
+    return f == nil or f == WorldFrame
+  elseif GetMouseFocus then
+    local ok, f = pcall(GetMouseFocus)
+    return not ok or f == nil or f == WorldFrame
+  end
+  return true
+end
+function G.CameraTurned(now)
+  if not IsMouseButtonDown then return false end
+  local left = IsMouseButtonDown("LeftButton")
+  local right = IsMouseButtonDown("RightButton")
+  -- the exact camera knows the real angle: nothing to hide
+  if (now or 0) - (G.cal and G.cal.seen or -1e9) < 0.5 then orbit.on = false return false end
+  if right then orbit.on = false return false end          -- turning with the right button turns you too
+  local pos = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
+  if left and overWorld() then
+    orbit.on = true
+    orbit.x, orbit.y = pos and pos.x, pos and pos.y
+    return true
+  end
+  if orbit.on then
+    -- after letting go, the camera stays turned until you walk on (it swings back behind you)
+    if pos and orbit.x and ((pos.x - orbit.x) ^ 2 + (pos.y - orbit.y) ^ 2) > 9 then orbit.on = false end
+  end
+  return orbit.on
+end
+
 function G.Update(elapsedTotal)
   local db = SwiftLevelerDB
   local cur = NS.Core.current
@@ -250,6 +282,14 @@ function G.Update(elapsedTotal)
   if not frame then create() end
   -- Alt+Z (UI hidden) hides the line too.
   if not UIParent:IsShown() then G.reason = "the interface is hidden (Alt+Z)" hideAll() return end
+  -- Looking around with the left mouse button turns only the camera, and the game doesn't tell
+  -- addons which way it points: the line would turn with it. It steps aside from the moment you
+  -- drag until the camera is behind you again (you turn with the right button, or walk on a few
+  -- yards), unless the exact camera (the game's waypoint marker) is reading the real angle.
+  if G.CameraTurned(elapsedTotal) then
+    G.reason = "you turned the camera with the left mouse button (it comes back when you walk on or turn with the right button)"
+    hideAll() return
+  end
   readCamera(elapsedTotal)
   local zoomNow = (GetCameraZoom and GetCameraZoom()) or 8
   -- First person: the camera's angle isn't known, so the arrow takes over (UI.lua shows it).
