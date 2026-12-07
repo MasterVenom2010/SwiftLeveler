@@ -1186,6 +1186,43 @@ function P.ChainTo(id)
   return out
 end
 
+-- Where a quest sits in its chain: part, total, and the quest after it (nil when it's alone).
+function P.ChainPos(id)
+  local before = P.ChainTo(id)
+  local after, seen, q = {}, {}, id
+  for _ = 1, 25 do
+    local nq = get(QDB, q, "nextQuestInChain")
+    if not nq or nq == 0 or seen[nq] or not get(QDB, nq, "name") then break end
+    seen[nq] = true
+    after[#after + 1] = nq
+    q = nq
+  end
+  local total = #before + #after
+  if total <= 1 then return nil end
+  return #before, total, after[1]
+end
+
+-- What a quest asks, in the quest's own words ("Bring 12 Raptor Heads to Gazrog...").
+function P.ObjectivesText(id)
+  local t = get(QDB, id, "objectivesText")
+  if type(t) == "table" then
+    local parts = {}
+    for _, line in ipairs(t) do if type(line) == "string" and line ~= "" then parts[#parts + 1] = line end end
+    t = table.concat(parts, " ")
+  end
+  if type(t) ~= "string" or t == "" then return nil end
+  t = t:gsub("%$[Bb]", " "):gsub("%$[Nn]", UnitName("player") or "you"):gsub("%$[Cc]", UnitClass("player") or "adventurer")
+    :gsub("%$[Rr]", UnitRace("player") or "adventurer"):gsub("%$[Gg]([^:;]*):([^;]*);", "%1"):gsub("%s+", " ")
+  return (t:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Does the quest have anything to do between picking it up and handing it in?
+function P.HasObjectives(id)
+  local o = get(QDB, id, "objectives")
+  if type(o) == "table" then for _ in pairs(o) do return true end end
+  return false
+end
+
 ---------------------------------------------------------------------------------------------
 -- Quest lists as guides: class quests, reputation, attunements, anything.
 ---------------------------------------------------------------------------------------------

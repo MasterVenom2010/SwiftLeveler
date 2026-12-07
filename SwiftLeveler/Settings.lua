@@ -42,6 +42,7 @@ local OPTIONS = {
   { key = "hubLoops", text = "Quest in hub loops", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
   { key = "exactLine", text = "Exact ground line", tip = "Places a hidden waypoint on the route ahead and reads where the game draws it, so the line follows the camera even when you swing it around. Uses the map waypoint slot while on.", after = function() if NS.GroundLine and NS.GroundLine.StopExact and SwiftLevelerDB.exactLine == false then NS.GroundLine.StopExact() end end },
   { key = "markTracker", text = "Mark my quest in Questie's tracker", tip = "A gold band and bar behind the current quest in Questie's quest tracker." },
+  { key = "questStage", text = "Show quest steps and what's next", tip = "On the quest card: which step you're on (pick up, do it, hand in), the part of the chain, the objective you're heading for, and where to hand it in." },
   { key = "objectiveFlash", text = "Say what to do at a quest area", tip = "A big line in the middle of the screen: what to kill, loot or use there and how many are left." },
   { key = "acceptOnGuide", text = "Auto accept only guide quests", tip = "Auto accept takes only the quests the guide picked for the fastest leveling. Others you can still accept yourself. Off: every quest that isn't gray." },
   { key = "suggestDrop", text = "Suggest dropping low-value quests", tip = "At login and when you level up, lists quests in your log that are gray or worth little XP now and lead nowhere, so you can drop them in one click." },
@@ -124,7 +125,7 @@ local PAGES = {
 }
 local HEAD_PAGE = { Quests = "quests", Route = "route", ["Vendors and items"] = "items", Screen = "screen", Maps = "screen", ["Group and friends"] = "group", Recorder = "group" }
 local MOVE = {
-  hubLoops = "quests", acceptOnGuide = "quests", suggestDrop = "quests", autoDrop = "quests", objectiveFlash = "quests", markTracker = "quests",
+  hubLoops = "quests", acceptOnGuide = "quests", suggestDrop = "quests", autoDrop = "quests", objectiveFlash = "quests", markTracker = "quests", questStage = "quests",
   exactLine = "route", hideLineInArea = "route", lineEta = "route",
   showBorder = "look", showHeader = "look", followEUI = "look", reduceMotion = "look", compact = "look", guideTabs = "look", locked = "look",
   recordJourney = "group", zoneArt = "screen", zoneBanner = "screen", gameOnFlights = "screen", localNames = "group", autoRoute = "group",

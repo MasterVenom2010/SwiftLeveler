@@ -934,6 +934,11 @@ function UI.Update()
     todo[1] = ("|cffffd100•|r Talk to |cffffffff%s|r to hand it in"):format(cur.target.label)
   end
   if st.logFull and cur.kind == "pickup" then notes[#notes + 1] = "Quest log full: no new quests until you turn some in (/sl cleanup)." end
+  -- Where you are in the quest (and its chain), and exactly what comes next.
+  if SwiftLevelerDB.questStage ~= false and cur.id and (cur.kind == "pickup" or cur.kind == "do" or cur.kind == "turnin") then
+    local ok, stage = pcall(UI.QuestStage, cur, st)
+    if ok and stage then for i = #stage, 1, -1 do table.insert(todo, 1, stage[i]) end end
+  end
   for _, n in ipairs(notes) do todo[#todo + 1] = n end
   c.objectives:SetText(table.concat(todo, "\n"))
 
@@ -992,6 +997,82 @@ function UI.Update()
   frame.rate:SetText(rateText)
   layout(SwiftLevelerDB.compact and 0 or n)
   UI.ApplyVisibility()
+end
+
+-- The stage lines on the quest card:
+--   Step 2 of 3:  Pick up  ›  Kill and collect  ›  Hand in      (current stage in gold)
+--   Part 2 of 5 of the chain
+--   Now: Raptor Head 4 more            (doing it: the objective the arrow is taking you to)
+--   Next: Bring 12 Raptor Heads...     (picking it up: what the quest will ask)
+--   Then: hand in to Gazrog, The Barrens 51, 30   (once everything's done)
+local GOLDC, DIMC, GREENC = "|cffffd100", "|cff8899aa", "|cff66dd66"
+local function clip(t, n) if #t > n then return t:sub(1, n - 3) .. "..." end return t end
+
+local function finisherWhere(id)
+  local Pl = NS.Planner
+  local pts = Pl.finisherPoints and Pl.finisherPoints(id) or {}
+  local st = NS.Core.state
+  local best = st.pos and Pl.nearest and Pl.nearest(pts, st.pos) or pts[1]
+  if not best then return nil end
+  local label = best.label or (best.pt and best.pt.label)
+  local map = best.pt and best.pt.m and C_Map.GetMapInfo(best.pt.m)
+  local where = map and map.name and ("%s %.0f, %.0f"):format(map.name, best.pt.mx * 100, best.pt.my * 100)
+  if label and where then return label .. ", " .. where end
+  return label or where
+end
+
+function UI.QuestStage(cur, st)
+  local Pl = NS.Planner
+  local id = cur.id
+  local out = {}
+  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+  local hasObj = (objs and #objs > 0) or Pl.HasObjectives(id)
+  local done = st.log[id] and st.log[id].complete
+  local stages = hasObj and { "Pick up", "Do it", "Hand in" } or { "Pick up", "Hand in" }
+  local at = cur.kind == "pickup" and 1 or (cur.kind == "do" and not done) and 2 or #stages
+  for i, name in ipairs(stages) do
+    stages[i] = (i == at and GOLDC .. name .. "|r") or (i < at and (GREENC .. name .. "|r")) or (DIMC .. name .. "|r")
+  end
+  out[#out + 1] = ("%sStep %d of %d:|r  %s"):format(DIMC, at, #stages, table.concat(stages, DIMC .. "  ›  |r"))
+  local part, total, nextQ = Pl.ChainPos(id)
+  if part then out[#out + 1] = ("%sPart %d of %d of the chain|r"):format(DIMC, part, total) end
+
+  if cur.kind == "pickup" then
+    local text = Pl.ObjectivesText(id)
+    if text then out[#out + 1] = ("%sNext:|r %s"):format(GOLDC, clip(text, 140)) end
+  elseif cur.kind == "do" and not done then
+    -- the objective the arrow is heading for, else the first one not finished
+    local pick
+    local label = cur.target and cur.target.label and cur.target.label:lower()
+    for _, o in ipairs(objs or {}) do
+      if not o.finished then
+        local text = o.text or ""
+        if label and text:lower():find(label, 1, true) then pick = o break end
+        pick = pick or o
+      end
+    end
+    if pick then
+      local have, need = pick.numFulfilled or 0, pick.numRequired or 0
+      local name = (pick.text or ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%d+%s*/%s*%d+%s*", "")
+      local more = need > 1 and ("  %s%d more|r"):format(GOLDC, need - have) or ""
+      local left = 0
+      for _, o in ipairs(objs) do if not o.finished then left = left + 1 end end
+      out[#out + 1] = ("%sNow:|r |cffffffff%s|r%s%s"):format(GOLDC, name, more,
+        left > 1 and ("  %s(then %d more objective%s)|r"):format(DIMC, left - 1, left > 2 and "s" or "") or "")
+    end
+    local where = finisherWhere(id)
+    if where then out[#out + 1] = ("%sThen:|r hand in to %s"):format(DIMC, where) end
+  else
+    if cur.kind == "do" and done then
+      local where = finisherWhere(id)
+      if where then out[#out + 1] = ("%sAll done: hand in to|r %s"):format(GREENC, where) end
+    end
+    if nextQ then
+      local name = Pl.QuestName(nextQ)
+      if name then out[#out + 1] = ("%sThen:|r the next part, %s%s|r"):format(DIMC, GOLDC, name) end
+    end
+  end
+  return out
 end
 
 -- Yards east and yards south from the player to a target point, measured on the player's map.

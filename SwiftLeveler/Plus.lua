@@ -866,6 +866,7 @@ end
 
 X.NEWS = {
   ["2.7.5"] = {
+    "Quest card shows where you are in the quest: Step 2 of 3 (pick up, do it, hand in), the part of its chain, the objective the arrow is taking you to with how many are left, and who to hand it in to and where. Picking up shows what the quest will ask; handing in shows the next part of the chain. Settings, Quests to turn it off.",
     "Ground arrow in cities, caves and buildings: it follows ramps and stairs that pass over another floor (it used to think you were still on the floor below), stays on your loop of a spiral stair, and never points at your feet.",
     "Getting out of a city is smooth: drops on the way (off a ledge, down a shaft) point you over the edge with \"Jump down here\", lifts say \"Take the lift up/down\", and floor changes say \"Go up in 20 yd\" or \"It's upstairs\".",
     "When you end up on another floor than the walk (a roof, a ledge, a fall), a new walk is worked out from where you are, even if you stand still.",
