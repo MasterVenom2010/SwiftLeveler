@@ -656,6 +656,7 @@ function X.Import()
     if n > 0 then msg(("Imported %d quest times. The planner uses them for quests you haven't timed yourself."):format(n)) return end
     local name, count = importGuide(text)
     if name then msg(("Added the guide |cffffd100%s|r (%d stops). Find it under Guides, Community guides."):format(name, count)) return end
+    if NS.GuideImport and NS.GuideImport.Preview(text) then return end
     msg("That text isn't quest times or a guide I can read.")
   end)
 end
@@ -864,6 +865,11 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.7.5"] = {
+    "Import a guide (Guides page): paste a leveling guide from a website (Guidelime, RestedXP-style text or plain steps like \"Accept Raptor Thieves\") and follow it step by step. A second option next to our own guides; quests your race or class can't take are passed over.",
+    "Guide files: put .txt or .lua guides in the \"Swift Leveler Guides\" folder next to your Interface folder, run \"Add my guides\" in the Swift Leveler folder, then /reload. Installed Guidelime guide packs are picked up too.",
+    "Simpler Settings in pages, a Settings button on the Guides page, the Guides page cut down to the speed-leveling and class guides, a resizable guide window and a Reload button.",
+  },
   ["2.7.4"] = {
     "Hub loops, like speed-levelling guides: take every good quest at a hub, do them in one planned loop (the shortest order through their spots), hand them in together, then go to the best next hub (Settings: Quest in hub loops).",
     "The quest you're on is marked in the Questie Tracker with a gold band (Settings: Mark the quest I'm on in the Questie Tracker).",

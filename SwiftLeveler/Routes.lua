@@ -190,8 +190,15 @@ function R.Plan(st, route, cursor)
     local step = route.steps[i]
     if step[1] == "go" then
       local pt = P.makePoint(step[4][1], step[4][2] / 10, step[4][3] / 10)
-      if not pt or (P.dist(st.pos, pt) or 1e9) < 120 then i = i + 1 else break end
-    elseif satisfied(step, st) or (step[1] == "pickup" and not P.IsAvailable({ id = step[2], req = 1, lvl = 1 }, st, true)) and not st.log[step[2]] then
+      -- Passed once you're there, or once you've already done the quest step after it.
+      local j = i + 1
+      while route.steps[j] and route.steps[j][1] == "go" do j = j + 1 end
+      local after = route.steps[j]
+      if not pt or (P.dist(st.pos, pt) or 1e9) < 120 or (after and satisfied(after, st)) then i = i + 1 else break end
+    elseif satisfied(step, st) or (step[1] == "pickup" and not P.IsAvailable({ id = step[2], req = 1, lvl = 1 }, st, true)) and not st.log[step[2]]
+      -- Can't do or hand in a quest you never picked up (skipped, or not for your race or class).
+      or (step[1] ~= "pickup" and not st.log[step[2]] and not st.done[step[2]])
+      or (route.imported and step[1] == "pickup" and NS.GuideImport and not NS.GuideImport.Usable(step[2])) then
       i = i + 1
     else
       break
@@ -213,7 +220,7 @@ function R.Plan(st, route, cursor)
     local best, d = P.nearest(pts or {}, st.pos)
     if best then
       out[#out + 1] = {
-        kind = kind == "go" and "zone" or kind, id = id ~= 0 and id or nil, name = kind == "go" and ((C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
+        kind = kind == "go" and "zone" or kind, id = id ~= 0 and id or nil, name = kind == "go" and (step[5] or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
           or (P.QuestName(id) or "Quest"), xp = id ~= 0 and P.QuestXP(id, st.level) or nil, target = best, dist = d,
         open = st.log[id] and st.log[id].open, count = 0, routeStep = j,
       }

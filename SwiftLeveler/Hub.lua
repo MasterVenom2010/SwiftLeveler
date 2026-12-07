@@ -75,6 +75,7 @@ function builders.guides()
       NS.Core.SetGuide(classGuide, classIds)
       H.Refresh()
     end }
+  if NS.GuideImport then NS.GuideImport.Into(items) end
 end
 
 local KINDLABEL = { quest = "Quest", npc = "NPC", object = "Object", item = "Item" }
