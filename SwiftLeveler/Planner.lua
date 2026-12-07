@@ -1649,13 +1649,29 @@ function P.GrindSpots(st, maxN)
   end
   -- densest spots: mobs within 70 yd of each point, worth their XP, minus the walk there
   local R = 70
+  -- spawns in 70-yard cells, so each spot only looks at its neighbours (not every spawn)
+  local cells = {}
+  local function cellKey(cx, cy) return cx * 100000 + cy end
+  for _, b in ipairs(pts) do
+    local k = cellKey(floor(b.pt.x / R), floor(b.pt.y / R))
+    cells[k] = cells[k] or {}
+    table.insert(cells[k], b)
+  end
+  local function near(pt, fn)
+    local cx, cy = floor(pt.x / R), floor(pt.y / R)
+    for dx = -1, 1 do
+      for dy = -1, 1 do
+        for _, b in ipairs(cells[cellKey(cx + dx, cy + dy)] or {}) do
+          local dd = dist(pt, b.pt)
+          if dd and dd <= R then fn(b) end
+        end
+      end
+    end
+  end
   local scored = {}
   for i, a in ipairs(pts) do
     local n, xp, names = 0, 0, {}
-    for _, b in ipairs(pts) do
-      local dd = dist(a.pt, b.pt)
-      if dd and dd <= R then n = n + 1 xp = xp + b.xp names[b.name] = (names[b.name] or 0) + 1 end
-    end
+    near(a.pt, function(b) n = n + 1 xp = xp + b.xp names[b.name] = (names[b.name] or 0) + 1 end)
     -- about 60 kills an hour at most, fewer when spawns are thin (they need time to respawn)
     local perHour = math.min(60, n * 8) * (xp / n)
     local walk = a.d / 7 / 60
@@ -1671,9 +1687,7 @@ function P.GrindSpots(st, maxN)
       local top, topN = nil, 0
       local lo, hi = 99, 0
       for nm, k in pairs(c.names) do if k > topN then top, topN = nm, k end end
-      for _, b in ipairs(pts) do
-        if (dist(b.pt, c.pt) or 1e9) <= R then lo, hi = math.min(lo, b.lo), math.max(hi, b.hi) end
-      end
+      near(c.pt, function(b) lo, hi = math.min(lo, b.lo), math.max(hi, b.hi) end)
       out[#out + 1] = { pt = c.pt, label = top, count = c.n, xpHour = c.xpHour, lo = lo, hi = hi, dist = c.d }
       if #out >= (maxN or 3) then break end
     end

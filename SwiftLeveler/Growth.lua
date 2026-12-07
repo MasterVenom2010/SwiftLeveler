@@ -116,11 +116,10 @@ local function onXP()
   lastXP, lastMax, lastLevel = xp, max, level
 end
 
--- Time counts while you play (not resting in a city, not away, not on a flight).
+-- Time counts while you play (not while away; flights count toward your pace, not a zone's).
 local function tick(secs)
   if UnitIsAFK and UnitIsAFK("player") then return end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then stats().secs = stats().secs + secs return end
-  if IsResting and IsResting() then return end
   if UnitOnTaxi and UnitOnTaxi("player") then
     stats().secs = stats().secs + secs   -- flights count toward your pace, not a zone's
     return

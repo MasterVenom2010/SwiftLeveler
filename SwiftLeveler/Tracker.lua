@@ -196,7 +196,7 @@ local function collect()
     if pos then e.best, e.dist = Pl.nearest(e.pts, pos) end
     e.best = e.best or e.pts[1]
     e.map = e.best and e.best.pt and zoneOf(e.best.pt.m)
-    e.zone = e.map and zoneName(e.map) or "Unknown place"
+    e.zone = e.map and zoneName(e.map) or "No known spot"
     -- time to do it: walking there plus about a minute per thing left
     local left = 0
     for _, o in ipairs(objs) do left = left + math.max(1, (o.need or 1) - (o.have or 0)) end
