@@ -864,6 +864,9 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.4"] = {
+    "At a quest's objectives the ground line steps aside so only the marked targets show; it comes back when you leave the area (setting: Hide the line at quest objectives).",
+  },
   ["2.6.3"] = {
     "Setup check at login: switches on what Swift Leveler needs (QuestieDB, walking routes, enemy name plates) and warns about addons that get in the way, with one-click fixes (/sl check).",
   },

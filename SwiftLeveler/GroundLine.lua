@@ -144,6 +144,19 @@ function G.Update(elapsedTotal)
   local dist = math.sqrt(dx * dx + dy * dy)
   local tdx, tdy = NS.UI.Offset(cur.target.pt)
   local realDist = tdx and math.sqrt(tdx * tdx + tdy * tdy) or dist
+  -- At the quest's objectives (kill or loot spots) the line steps aside: the marked targets
+  -- show what to do. It comes back once you walk out of the area. 40 in / 70 out so it
+  -- doesn't blink at the edge; the stop moves to the nearest spot as you clear it.
+  if cur.kind == "do" and db.hideLineInArea ~= false then
+    if G.areaQuest ~= cur.id then G.areaQuest, G.inArea = cur.id, false end
+    if realDist < 40 then G.inArea = true elseif realDist > 70 then G.inArea = false end
+    if G.inArea then
+      G.reason = "you're in the quest area: the marked targets show what to kill or loot (it comes back when you leave)"
+      hideAll() return
+    end
+  else
+    G.inArea = false
+  end
   local bearing = math.atan2(-dx, -dy)
   local rel = bearing - facing
   rel = (rel + math.pi) % (2 * math.pi) - math.pi   -- -pi..pi, positive = to your left

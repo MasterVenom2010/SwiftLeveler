@@ -104,6 +104,7 @@ local defaults = {
   recordJourney = true,
   zoneArt = true,
   lineTilt = 0,
+  hideLineInArea = true,
   followEUI = true,
   revealMap = false,
 }
