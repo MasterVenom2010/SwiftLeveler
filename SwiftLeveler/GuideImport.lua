@@ -713,7 +713,7 @@ function G.Into(items)
       tip = "Removes every imported guide at once (asks first). Our own guides aren't touched.",
       onClick = G.ConfirmPurge }
   end
-  items[#items + 1] = { text = GRAY .. "Guide files: put .txt or .lua guides in the \"Swift Leveler Guides\" folder next to your Interface folder, run \"Add my guides\" in the Swift Leveler folder, then /reload.|r", small = true }
+  items[#items + 1] = { text = GRAY .. "Guide files: put .txt or .lua guides in a \"Swift Leveler Guides\" folder next to your Interface folder and run the \"Add my guides\" helper (from the Swift Leveler GitHub page), then /reload.|r", small = true }
 end
 
 local f = CreateFrame("Frame")
