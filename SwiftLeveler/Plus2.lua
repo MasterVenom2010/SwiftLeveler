@@ -266,6 +266,11 @@ local function createTracker()
     local a, _, b, x, y = self:GetPoint()
     SwiftLevelerDB.trackerPos = { a, b, x, y }
   end)
+  NS.KeepOnScreen(tracker, function()
+    SwiftLevelerDB.trackerPos = nil
+    tracker:ClearAllPoints()
+    tracker:SetPoint("RIGHT", UIParent, "RIGHT", -40, 60)
+  end)
   NS.UI.setBackdrop(tracker, { 0.03, 0.04, 0.06, 0.6 }, { 0.16, 0.2, 0.28, 0.8 })
   local title = tracker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 8, -6)

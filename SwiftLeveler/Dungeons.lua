@@ -89,7 +89,12 @@ local function create()
   else
     panel:SetPoint("TOPRIGHT", SwiftLevelerFrame, "TOPLEFT", -8, 0)
   end
-  panel:SetScale(SwiftLevelerDB.scale or 1)
+  NS.KeepOnScreen(panel, function()
+    SwiftLevelerDB.dungeonPos = nil
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPRIGHT", SwiftLevelerFrame, "TOPLEFT", -8, 0)
+  end)
+  panel:SetScale(NS.UI.WindowScale and NS.UI.WindowScale() or SwiftLevelerDB.scale or 1)
 
   local accent = panel:CreateTexture(nil, "ARTWORK")
   accent:SetPoint("TOPLEFT", 1, -1)

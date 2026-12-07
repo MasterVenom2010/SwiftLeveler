@@ -16,11 +16,27 @@ local PITCH = math.rad(22)
 
 local frame, marks, glows, endRing, beam, label, pill
 
+-- The line lives on the 3D view (WorldFrame), not on UIParent: ultrawide and "keep the UI
+-- 16:9" addons shrink or move UIParent, and some UIs change its scale. Sizes are matched to
+-- UIParent so the line looks the same on every resolution and UI scale.
+local function fitToView()
+  if not frame then return end
+  local ui = UIParent:GetEffectiveScale() or 1
+  local wf = WorldFrame:GetEffectiveScale() or 1
+  if wf > 0 then frame:SetScale(ui / wf) end
+  frame:ClearAllPoints()
+  frame:SetAllPoints(WorldFrame)
+end
+G.FitToView = fitToView
+
 local function create()
-  frame = CreateFrame("Frame", "SwiftLevelerGroundLine", UIParent)
-  frame:SetAllPoints(UIParent)
+  frame = CreateFrame("Frame", "SwiftLevelerGroundLine", WorldFrame)
   frame:SetFrameStrata("BACKGROUND")
   frame:EnableMouse(false)
+  fitToView()
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "CVAR_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
+  ev:SetScript("OnEvent", fitToView)
   marks, glows = {}, {}
   for i = 1, N do
     local g = frame:CreateTexture(nil, "BORDER")
@@ -54,17 +70,39 @@ local function hideAll()
 end
 
 -- Project a ground point (x yards to the right, z yards ahead of the player) to the screen.
+-- Focal length from the game's field of view (cameraFov is the horizontal angle at 16:9;
+-- the game keeps the vertical angle when the window is wider or narrower).
+local function cvarNum(name)
+  local ok, v = pcall(function()
+    return (C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(name)) or (GetCVar and GetCVar(name))
+  end)
+  return ok and tonumber(v) or nil
+end
+local fovFactor, shoulder, nextCvarCheck = 1, 0, 0
+local function readCamera(now)
+  if now < nextCvarCheck then return end
+  nextCvarCheck = now + 2
+  local fov = cvarNum("cameraFov")
+  if fov and fov >= 30 and fov <= 120 then
+    -- 0.85 was tuned at the default 90; a wider view makes everything smaller.
+    fovFactor = math.tan(math.rad(45)) / math.tan(math.rad(fov / 2))
+  else
+    fovFactor = 1
+  end
+  shoulder = cvarNum("test_cameraOverShoulder") or 0
+end
+
 local function project(x, z, camBack, camUp, w, h)
   -- camera sits behind and above the player, looking at the player's chest
   local lookY, lookZ = 1.2 - camUp, camBack
   local len = math.sqrt(lookY * lookY + lookZ * lookZ)
   local fy, fz = lookY / len, lookZ / len           -- forward
   local uy, uz = fz, -fy                             -- up (perpendicular, in the y/z plane)
-  local px, py, pz = x, -camUp, z + camBack          -- point relative to the camera
+  local px, py, pz = x - shoulder, -camUp, z + camBack          -- point relative to the camera
   local depth = py * fy + pz * fz
   if depth < 0.5 then return nil end
   local up = py * uy + pz * uz
-  local f = h * 0.85
+  local f = h * 0.85 * fovFactor
   return w / 2 + px / depth * f, h / 2 + up / depth * f, f / depth
 end
 
@@ -78,6 +116,17 @@ function G.Update(elapsedTotal)
     hideAll() return
   end
   if not frame then create() end
+  -- Alt+Z (UI hidden) hides the line too.
+  if not UIParent:IsShown() then hideAll() return end
+  readCamera(elapsedTotal)
+  local zoomNow = (GetCameraZoom and GetCameraZoom()) or 8
+  -- First person: the camera's angle isn't known, so the arrow takes over (UI.lua shows it).
+  local fp = zoomNow < 0.8
+  if fp ~= G.firstPerson then
+    G.firstPerson = fp
+    if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end
+  end
+  if fp then hideAll() return end
   local dots = db.lineStyle == "dots"
   local aim = NS.Paths and NS.Paths.Steer(cur.target.pt) or cur.target.pt
   local dx, dy = NS.UI.Offset(aim)
@@ -90,9 +139,12 @@ function G.Update(elapsedTotal)
   local rel = bearing - facing
   rel = (rel + math.pi) % (2 * math.pi) - math.pi   -- -pi..pi, positive = to your left
 
-  local zoom = math.max(2, (GetCameraZoom and GetCameraZoom()) or 8)
-  local camBack, camUp = zoom * math.cos(PITCH), zoom * math.sin(PITCH) + 1.6
-  local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+  local zoom = math.max(2, zoomNow)
+  local pitch = PITCH + math.rad(tonumber(db.lineTilt) or 0)
+  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local w, h = frame:GetWidth(), frame:GetHeight()
+  if not w or w < 10 or not h or h < 10 then hideAll() return end
+  local k = h / 768                                  -- sizes follow the screen, not the UI scale
   local near = realDist < 15
 
   -- Walk forward from your feet and bend smoothly toward the stop. Chevrons flow along it.
@@ -177,9 +229,9 @@ function G.Update(elapsedTotal)
       local pulse = 0.75 + 0.25 * math.sin((along * 6 - elapsedTotal * 5))
       local c = near and GREEN or GOLD
       local r, gg, b = mix(c[1], 1, 0.15 * pulse), mix(c[2], 1, 0.15 * pulse), mix(c[3], 1, 0.1 * pulse)
-      local size = math.max(10, math.min(56, scale * 0.6))
+      local size = math.max(10 * k, math.min(56 * k, scale * 0.6))
       t:ClearAllPoints()
-      t:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
+      t:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
       if dots then
         t:SetTexture(MEDIA .. "glow")
         t:SetRotation(0)
@@ -199,7 +251,7 @@ function G.Update(elapsedTotal)
       t:SetVertexColor(r, gg, b, alpha * pulse)
       t:Show()
       g:ClearAllPoints()
-      g:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy - size * 0.05)
+      g:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy - size * 0.05)
       g:SetSize(size * 2.4, size * 1.1)
       g:SetVertexColor(c[1], c[2], c[3], alpha * 0.28)
       g:Show()
@@ -214,15 +266,15 @@ function G.Update(elapsedTotal)
   if realDist <= REACH and aim == cur.target.pt then
     local sx, sy, scale = project(-math.sin(rel) * dist, math.cos(rel) * dist, camBack, camUp, w, h)
     if sx then
-      local size = math.max(18, math.min(110, scale * 1.2))
+      local size = math.max(18 * k, math.min(110 * k, scale * 1.2))
       local pulse = 0.6 + 0.4 * math.sin(elapsedTotal * 4)
       endRing:ClearAllPoints()
-      endRing:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
+      endRing:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
       endRing:SetSize(size * 1.9 * (0.9 + 0.1 * pulse), size * (0.9 + 0.1 * pulse))
       endRing:SetVertexColor(c[1], c[2], c[3], 0.5 + 0.5 * pulse)
       endRing:Show()
       beam:ClearAllPoints()
-      beam:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", sx, sy)
+      beam:SetPoint("BOTTOM", frame, "BOTTOMLEFT", sx, sy)
       beam:SetSize(size * 0.5, size * 2.6)
       beam:SetVertexColor(c[1], c[2], c[3], 0.35 + 0.25 * pulse)
       beam:Show()
@@ -249,7 +301,7 @@ function G.Update(elapsedTotal)
     label:SetText(text)
     label:SetTextColor(c[1], c[2], c[3])
     label:ClearAllPoints()
-    label:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", lastShown[1], lastShown[2] + 14)
+    label:SetPoint("BOTTOM", frame, "BOTTOMLEFT", lastShown[1], lastShown[2] + 14)
     pill:ClearAllPoints()
     pill:SetPoint("TOPLEFT", label, "TOPLEFT", -6, 3)
     pill:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 6, -3)

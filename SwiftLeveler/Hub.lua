@@ -728,6 +728,7 @@ function H.Toggle(which)
   if not hub then create() end
   if which then section = which dungeonView = nil end
   if hub:IsShown() and not which then hub:Hide() return end
+  NS.FitToScreen(hub)
   hub:Show()
   sel = nil
   if hub.hint then

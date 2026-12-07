@@ -348,6 +348,11 @@ local function createItemButton()
   local pos = SwiftLevelerDB.itemPos
   if pos then itemBtn:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   else itemBtn:SetPoint("TOPLEFT", SwiftLevelerFrame, "BOTTOMLEFT", 0, -6) end
+  NS.KeepOnScreen(itemBtn, function()
+    SwiftLevelerDB.itemPos = nil
+    itemBtn:ClearAllPoints()
+    itemBtn:SetPoint("TOPLEFT", SwiftLevelerFrame, "BOTTOMLEFT", 0, -6)
+  end)
   local icon = itemBtn:CreateTexture(nil, "ARTWORK")
   icon:SetAllPoints()
   itemBtn.icon = icon

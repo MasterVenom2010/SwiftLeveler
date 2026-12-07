@@ -435,6 +435,8 @@ function UI.Create()
   placeFrames()
   UI.ApplyScale()
   pcall(UI.ApplyStyle)
+  NS.KeepOnScreen(frame, function() SwiftLevelerDB.framePos = nil placeFrames() end)
+  NS.KeepOnScreen(arrow, function() SwiftLevelerDB.arrowPos = nil placeFrames() end)
   UI.ApplyVisibility()
   UI.SetStatus("Loading...")
 end
@@ -489,8 +491,21 @@ function UI.TogglePadFocus()
   end)
 end
 
+-- Pixel-perfect UIs (ElvUI style) make one UI unit one screen pixel, so on 1440p and 4K
+-- screens everything gets tiny. Until you pick a size with /sl scale, Swift Leveler grows
+-- its windows to match the usual size.
+function UI.WindowScale()
+  local db = SwiftLevelerDB
+  local s = db.scale or 1
+  if not db.scaleSet then
+    local h = UIParent:GetHeight() or 768
+    if h > 1000 then s = s * math.min(1.8, h / 850) end
+  end
+  return s
+end
+
 function UI.ApplyScale()
-  local s = SwiftLevelerDB.scale or 1
+  local s = UI.WindowScale()
   frame:SetScale(s)
   arrow:SetScale(s)
   if NS.Dungeons and NS.Dungeons.ApplyScale then NS.Dungeons.ApplyScale(s) end
@@ -500,11 +515,59 @@ function UI.ResetPositions()
   placeFrames()
 end
 
+-- Windows saved on one screen can end up outside a smaller one (new resolution, window
+-- mode, a UI addon changing the scale). Anything mostly off screen goes back home.
+function NS.OnScreen(f)
+  if not f or not f.GetCenter then return true end
+  local x, y = f:GetCenter()
+  if not x then return true end
+  local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  x, y = x * s, y * s
+  local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+  return x > 0 and x < w and y > 0 and y < h
+end
+
+-- Big windows shrink to fit small or short screens (1280x720, windowed mode, big UI scale).
+function NS.FitToScreen(f)
+  if not f or not f.GetHeight then return end
+  local h, w = f:GetHeight() or 0, f:GetWidth() or 0
+  if h <= 0 or w <= 0 then return end
+  local s = math.min(1, (UIParent:GetHeight() - 40) / h, (UIParent:GetWidth() - 40) / w)
+  f:SetScale(math.max(0.5, s))
+end
+
+local watched = {}
+-- f: the frame; reset: puts it in its default spot (and clears the saved spot).
+function NS.KeepOnScreen(f, reset)
+  if not f then return end
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  watched[f] = reset
+  if not ((InCombatLockdown and InCombatLockdown()) and f.IsProtected and f:IsProtected()) and not NS.OnScreen(f) then reset() end
+end
+
+function UI.CheckScreens()
+  local fight = InCombatLockdown and InCombatLockdown()
+  for f, reset in pairs(watched) do
+    -- secure buttons can't be moved in combat; they get checked again on the next event
+    if not (fight and f.IsProtected and f:IsProtected()) and not NS.OnScreen(f) then reset() end
+  end
+end
+
+do
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "PLAYER_ENTERING_WORLD" }) do pcall(ev.RegisterEvent, ev, e) end
+  ev:SetScript("OnEvent", function(_, e)
+    if e ~= "PLAYER_ENTERING_WORLD" and frame then pcall(UI.ApplyScale) end
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, UI.CheckScreens) else UI.CheckScreens() end
+  end)
+end
+
 function UI.ApplyVisibility()
   local hidden = SwiftLevelerCharDB.hidden
   frame:SetShown(not hidden)
   local cur = NS.Core.current
-  arrow:SetShown(not hidden and SwiftLevelerDB.showArrow and SwiftLevelerDB.guide ~= "line"
+  local fp = NS.GroundLine and NS.GroundLine.firstPerson and SwiftLevelerDB.guide ~= "arrow"
+  arrow:SetShown(not hidden and ((SwiftLevelerDB.showArrow and SwiftLevelerDB.guide ~= "line") or fp)
     and cur ~= nil and cur.target ~= nil and not (NS.Paths and NS.Paths.SPFActive()))
 end
 

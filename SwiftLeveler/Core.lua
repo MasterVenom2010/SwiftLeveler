@@ -103,6 +103,7 @@ local defaults = {
   markQuestMobs = false,
   recordJourney = true,
   zoneArt = true,
+  lineTilt = 0,
   followEUI = true,
   revealMap = false,
 }
@@ -983,6 +984,7 @@ local function help()
   print("  /sl pin on|off  - also place the game's own map pin")
   print("  /sl lock | unlock  - lock or move the windows")
   print("  /sl scale 0.8  - resize the windows")
+  print("  /sl tilt 8  - ground line sits too low or too high? move it (-15 to 25, 0 is normal)")
   print("  /sl reset  - put the windows back in the middle")
 end
 
@@ -1179,9 +1181,18 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "lock" or cmd == "unlock" then
     db.locked = cmd == "lock"
     msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "tilt" then
+    local t = tonumber(arg)
+    if t and t >= -15 and t <= 25 then
+      db.lineTilt = t
+      msg(("Ground line tilt: %d (0 is normal; higher numbers move the line up the screen)."):format(t))
+    else
+      msg("Type /sl tilt and a number from -15 to 25. 0 is normal; higher moves the line up the screen.")
+    end
   elseif cmd == "scale" then
     local s = tonumber(arg)
-    if s and s >= 0.5 and s <= 2 then db.scale = s NS.UI.ApplyScale() end
+    if s and s >= 0.5 and s <= 2 then db.scale = s db.scaleSet = true NS.UI.ApplyScale()
+    elseif arg == "auto" then db.scale = 1 db.scaleSet = nil NS.UI.ApplyScale() msg("Window size follows your screen again.") end
   elseif cmd == "reset" then
     db.framePos, db.arrowPos = nil, nil
     NS.UI.ResetPositions()

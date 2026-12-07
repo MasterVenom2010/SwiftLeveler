@@ -563,6 +563,7 @@ local function textDialog(title, hint, text, onAccept)
     dialog:SetFrameStrata("DIALOG")
     dialog:EnableMouse(true)
     dialog:SetMovable(true)
+    dialog:SetClampedToScreen(true)
     dialog:RegisterForDrag("LeftButton")
     dialog:SetScript("OnDragStart", dialog.StartMoving)
     dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
@@ -822,6 +823,7 @@ function X.Game(show)
     f:SetClipsChildren(true)
     f:EnableMouse(true)
     f:SetMovable(true)
+    f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
@@ -862,6 +864,13 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.1"] = {
+    "The ground line now fits every screen: any resolution, ultrawide, 4K, UI scale, and UIs that move or rescale the game's interface.",
+    "It follows your field of view and over-the-shoulder camera; in first person the arrow takes over.",
+    "Line too high or too low for your camera? Settings > Line height, or /sl tilt.",
+    "Windows that end up off screen after a resolution change come back, and big windows shrink to fit small screens.",
+    "On pixel-perfect UIs (tiny text at 1440p/4K) the windows grow to the usual size; /sl scale sets your own.",
+  },
   ["2.6.0"] = {
     "Guides from real play: your leveling is recorded as you go and can be saved as a guide for your race (Guides page).",
     "Share a recorded guide with /sl share guide; friends paste it in /sl import.",

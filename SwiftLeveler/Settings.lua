@@ -220,7 +220,7 @@ local function create()
   -- Looks and guide style along the bottom.
   local bottom = CreateFrame("Frame", nil, panel)
   bottom:SetPoint("BOTTOMLEFT", 10, 10)
-  bottom:SetSize(620, 212)
+  bottom:SetSize(620, 236)
   panel.choiceRows = {}
   local function choiceRow(y, label, key, choices, after)
     local l = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -256,8 +256,9 @@ local function create()
   choiceRow(-192, "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
     if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end
   end)
+  choiceRow(-216, "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } })
   relayout()
-  panel:SetHeight(40 + colH + 230)
+  panel:SetHeight(40 + colH + 254)
 
   -- Gamepad: D-pad moves between options, A toggles, B closes.
   if panel.EnableGamePadButton then
@@ -296,7 +297,7 @@ function S.Refresh()
   for _, cb in ipairs(panel.checks) do cb:SetChecked(isOn(cb.opt)) end
   for _, row in ipairs(panel.choiceRows) do
     local cur = SwiftLevelerDB[row.key]
-    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", windowStyle = "standard", frameWidth = 340, font = "game" })[row.key] end
+    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0 })[row.key] end
     for _, b in ipairs(row.buttons) do
       local on = cur == b.value
       if b.text then b.text:SetTextColor(on and 0.3 or 0.8, on and 0.85 or 0.8, on and 1 or 0.8) end
@@ -307,7 +308,7 @@ end
 
 function S.Toggle()
   if not panel then create() end
-  if panel:IsShown() then panel:Hide() else S.Refresh() panel:Show() end
+  if panel:IsShown() then panel:Hide() else S.Refresh() NS.FitToScreen(panel) panel:Show() end
 end
 
 ---------------------------------------------------------------------------------------------

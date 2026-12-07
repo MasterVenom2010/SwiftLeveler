@@ -84,6 +84,7 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 - **Guides from real play.** Your leveling is recorded as you go (quests taken, turned in, zones walked into; abandoned quests left out). Save it as a guide for your race in the Guides page, share it with `/sl share guide`, and friends paste it in `/sl import`. Guides that ship with Swift Leveler show there too.
 - **Freedoom Arcade included.** [Freedoom Arcade](https://github.com/petllama/FreedoomArcade) by petllama comes in the download as its own five addon folders, unchanged, under its own licenses (GPL v2 for the code, BSD for the Freedoom data). `/sl freedoom` opens it on long flights. Freedoom is a free game; it is not Doom and is not made or endorsed by id Software, and neither petllama nor the Freedoom project made or endorse Swift Leveler.
 - **Zone pictures.** The zone banner shows a strip of the game's own map picture for the zone.
+- **Works on any screen and UI.** The ground line is drawn on the game's 3D view, so it fits any resolution, ultrawide and 4K screens, any UI scale, and UI addons (ElvUI, EllesmereUI and others). It follows your field of view and over-the-shoulder camera. If it sits too high or low for your camera, use Settings > Line height or `/sl tilt`. Windows that end up off screen come back on their own.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
 ## Requires
@@ -123,6 +124,8 @@ A smart leveling guide for WoW Forever. Instead of following a fixed, hand-writt
 | `/sl share guide` | Share your recorded guide as text |
 | `/sl import` | Paste a shared guide or times |
 | `/sl freedoom` | Play Freedoom Arcade |
+| `/sl tilt 8` | Move the ground line up (or down with a minus number) to fit your camera |
+| `/sl scale auto` | Window size follows your screen again |
 | `/sl reset` | Move the windows back to the default spot |
 
 ## Limits
