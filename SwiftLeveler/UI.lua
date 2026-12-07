@@ -227,8 +227,9 @@ end
 -- following EllesmereUI's theme. Windows it already painted need a reload to let go.
 function UI.UserPickedLook()
   local db = SwiftLevelerDB
-  if NS.EUIS and db.followEUI ~= false then
+  if NS.EUIS and (db.followEUI ~= false or next(euiDone)) then
     db.followEUI = false
+    -- EllesmereUI's paint stays on the windows until a reload, hiding these choices.
     if next(euiDone) then
       if StaticPopupDialogs and StaticPopup_Show then
         StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK = StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK or {
