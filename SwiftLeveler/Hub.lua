@@ -64,6 +64,7 @@ function builders.guides()
       items[#items + 1] = { text = GOLD .. "Work out a route from here (next 10 levels)|r", onClick = function() NS.Routes.Build(true, math.min(60, UnitLevel("player") + 10), function() if hub and hub:IsShown() then H.Refresh() end end) H.Refresh() end }
     end
   end
+  if NS.Plus and NS.Plus.RecordedGuidesInto then pcall(NS.Plus.RecordedGuidesInto, items) end
   local classIds = Pl.ClassQuests()
   if #classIds > 0 then
     local _, className = UnitClass("player")

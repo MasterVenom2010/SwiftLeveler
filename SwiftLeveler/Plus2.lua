@@ -379,6 +379,8 @@ local function showBanner()
   end
   banner.map = m
   banner.title:SetText(info.name)
+  local art = X.ZoneArt and X.ZoneArt(banner, m)
+  banner.bg:SetAlpha(art and 0.55 or 1)
   local lv = NS.Planner.ZoneLevels and NS.Planner.ZoneLevels(m)
   local lo, hi = lv and lv[1], lv and lv[2]
   local lvl = UnitLevel("player")

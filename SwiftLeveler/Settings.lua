@@ -52,6 +52,8 @@ local OPTIONS = {
   { key = "markQuestMobs", text = "Skull on quest mobs I target", tip = "Puts a skull on your target or mouseover when a quest in your log needs it. Only when you lead the group or play solo.", default = false },
   { key = "bagGlow", text = "Glow quest items in my bags", tip = "Items a quest needs, items that start a quest, and the item the current step uses. Works in the game's bags, Baganator and its look-alikes." },
   { key = "tracker", text = "Swift quest tracker", tip = "Your quests in the order the guide will do them, with what's left and how far. Click one to be guided to it. /sl tracker", after = function() if NS.Plus then NS.Plus.UpdateTracker() end end },
+  { key = "recordJourney", text = "Record my leveling for guides", tip = "Keeps the order you pick up, finish and hand in quests, so you can save it as a guide and share it. Stays on your computer until you share it." },
+  { key = "zoneArt", text = "Zone art on the zone banner", tip = "The zone's own map painting behind its name." },
   { key = "zoneBanner", text = "Zone banner when entering a zone", tip = "The zone's name, level range, quests for you there and what the zone route says." },
   { key = "autoRoute", text = "Work out my race's written route", tip = "Once, in the background, when you have none: a fixed 1-60 route for your race and class, ready in Guides." },
   { key = "equipOffer", text = "Offer to wear upgrades you get", tip = "When a quest reward or loot is an upgrade for your spec, a button to put it on." },

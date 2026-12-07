@@ -101,6 +101,8 @@ local defaults = {
   disenchantButton = true,
   partyPanel = true,
   markQuestMobs = false,
+  recordJourney = true,
+  zoneArt = true,
   followEUI = true,
   revealMap = false,
 }
@@ -954,6 +956,8 @@ local function help()
   print("  /sl stats  - your recorded step times and XP per hour")
   print("  /sl alts | gear | travel | zones  - your characters, upgrades near you, boat times, the zone route")
   print("  /sl share | import  - share your quest times, or import times or a community guide")
+  print("  /sl share guide  - share your recorded guides  ·  /sl record  - save your leveling as a guide")
+  print("  /sl doom  - Freedoom Arcade by petllama, when installed")
   print("  /sl play  - Wyvern Run, a small game for flights")
   print("  /sl tracker  - the Swift quest tracker on or off")
   print("  /sl pawn  - import a Pawn scale for gear scores")
@@ -1027,7 +1031,11 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "zones" or cmd == "zoneroute" then
     NS.Hub.Toggle("zones")
   elseif cmd == "share" then
-    NS.Plus.ShareTimes()
+    if (arg or ""):find("guide") then NS.Plus.ShareGuide() else NS.Plus.ShareTimes() end
+  elseif cmd == "doom" or cmd == "freedoom" then
+    NS.Plus.OpenDoom()
+  elseif cmd == "record" then
+    NS.Plus.SaveJourneyAsGuide()
   elseif cmd == "import" then
     NS.Plus.Import()
   elseif cmd == "tracker" then

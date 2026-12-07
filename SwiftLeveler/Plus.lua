@@ -645,7 +645,12 @@ local function importGuide(text)
 end
 
 function X.Import()
-  textDialog("import", "Paste shared quest times (SLT1:...) or a guide (first line \"Guide: name\", then lines like \"quest 1234\" or \"map 1413 52.1 30.4 Talk to Gornek\").", "", function(text)
+  textDialog("import", "Paste a recorded guide (SLG1:...), shared quest times (SLT1:...) or a guide (first line \"Guide: name\", then lines like \"quest 1234\" or \"map 1413 52.1 30.4 Talk to Gornek\").", "", function(text)
+    if text:find("SLG1:", 1, true) and X.ImportGuideText then
+      local count = 0
+      for chunk in text:gmatch("SLG1:[^%s]+") do if X.ImportGuideText(chunk) then count = count + 1 end end
+      if count > 0 then msg(("Added %d recorded guide(s). Find them under Guides, Guides from real play."):format(count)) return end
+    end
     local n = importTimes(text)
     if n > 0 then msg(("Imported %d quest times. The planner uses them for quests you haven't timed yourself."):format(n)) return end
     local name, count = importGuide(text)
@@ -857,6 +862,13 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.6.0"] = {
+    "Guides from real play: your leveling is recorded as you go and can be saved as a guide for your race (Guides page).",
+    "Share a recorded guide with /sl share guide; friends paste it in /sl import.",
+    "Doom in the game: /sl doom opens Freedoom Arcade when you have it installed.",
+    "Zone pictures from the game's own maps behind the zone banner.",
+    "/sl record shows what has been recorded so far.",
+  },
   ["2.5.0"] = {
     "Flight paths you don't have yet: the guide sends you to pick them up when you're close.",
     "Shopping page: quest items to buy at the auction house (Auctionator prices) and your next crafting materials, as an Auctionator list.",
@@ -971,7 +983,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
   elseif event == "PLAYER_CONTROL_LOST" then
     C_Timer.After(1.5, function()
       if UnitOnTaxi and UnitOnTaxi("player") and SwiftLevelerDB.gameOnFlights ~= false then
-        msg("Long flight? Type |cffffd100/sl play|r for Wyvern Run.")
+        msg("Long flight? Type |cffffd100/sl play|r for Wyvern Run" .. ((X.HasDoom and X.HasDoom()) and " or |cffffd100/sl doom|r for Freedoom." or "."))
       end
     end)
   end

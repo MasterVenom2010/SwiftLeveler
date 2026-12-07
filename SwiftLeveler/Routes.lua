@@ -30,7 +30,7 @@ function R.List()
   local _, _, raceID = UnitRace("player")
   local _, _, classID = UnitClass("player")
   for key, r in pairs(routes()) do
-    if r.race == raceID and r.class == classID then out[#out + 1] = r end
+    if r.race == raceID and r.class == classID and not r.recorded then out[#out + 1] = r end
   end
   table.sort(out, function(a, b) return a.from < b.from end)
   return out

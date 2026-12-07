@@ -97,6 +97,9 @@ You also need **QuestieDB**. Restart the game after adding new folders.
 - **Dungeon runs.** Time and XP of every run, on the Stats page.
 - **Settings profiles.** Save and load sets of settings on the Alts page, or `/sl profile save NAME` and `/sl profile load NAME`.
 - **More.** Finished quests' XP shown on the XP bar, a disenchant button for enchanters, the names of new spells at your trainer when you level, banks, auction houses and mailboxes on the map, a skull on quest mobs you target (off by default), and `/sl keys` for quick key binding.
+- **Guides from real play.** Your leveling is recorded as you go (quests taken, turned in, zones walked into; abandoned quests left out). Save it as a guide for your race in the Guides page, share it with `/sl share guide`, and friends paste it in `/sl import`. Guides that ship with Swift Leveler show there too.
+- **Doom.** `/sl doom` opens [Freedoom Arcade](https://github.com/petllama/FreedoomArcade) (petllama's addon, installed on its own) for long flights.
+- **Zone pictures.** The zone banner shows a strip of the game's own map picture for the zone.
 - **Addon drawer.** Swift Leveler is in the game's addon menu by the minimap.
 
 ## Requires
@@ -132,6 +135,10 @@ You also need **QuestieDB**. Restart the game after adding new folders.
 | `/sl pin on` or `off` | Also set the game's map pin |
 | `/sl lock` or `unlock` | Lock the windows or let them be dragged |
 | `/sl scale 0.8` | Resize |
+| `/sl record` | What has been recorded of your leveling so far |
+| `/sl share guide` | Share your recorded guide as text |
+| `/sl import` | Paste a shared guide or times |
+| `/sl doom` | Open Freedoom Arcade (if installed) |
 | `/sl reset` | Move the windows back to the default spot |
 
 ## Limits

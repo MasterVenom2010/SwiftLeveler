@@ -1,0 +1,17 @@
+name: Share a recorded guide
+description: Paste what /sl share guide gave you, so it can ship with Swift Leveler for everyone of your race
+labels: [recorded-guide]
+body:
+  - type: textarea
+    id: guide
+    attributes:
+      label: Your recorded guide
+      description: In game type `/sl share guide`, press Ctrl+C and paste here. It holds only quest numbers, zones and levels.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: who
+    attributes:
+      label: Race, class and faction
+      placeholder: "Troll Priest, Horde"
