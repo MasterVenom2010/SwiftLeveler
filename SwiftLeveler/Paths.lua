@@ -337,7 +337,7 @@ local function askNav(from, to)
       if now - nav.asked < 10 then return end
     else
       local off = (#nav.path > 1) and offRoute(nav.path, from) or 0
-      if off > 30 then
+      if off > 30 and not (W.FollowHeld and W.FollowHeld()) then
         nav.offAt = nav.offAt or now
       else
         nav.offAt = nil
@@ -374,9 +374,10 @@ local function askNav(from, to)
     SwiftLeveler_NavPolicy.enabled = SwiftLevelerDB.avoidEnemyTowns ~= false
     pcall(SwiftLeveler_NavPolicy.SetEnds, from.c, f, t)
   end
-  local function convert(points)
+  local function convert(points, full)
     local list = {}
     for i, q in ipairs(points) do list[i] = fromEngine(q, from.c) end
+    if full and W.Straighten then list = W.Straighten(list, from.c) end
     if viaCave then list[#list + 1] = { c = from.c, x = to.x, y = to.y } end
     return list
   end
@@ -390,13 +391,254 @@ local function askNav(from, to)
   local ok, job = pcall(e.Find, from.c, f, t, function(points, cost)
     if nav.target ~= to then return end
     if type(points) == "table" and #points > 1 then
-      nav.path, nav.coarse = convert(points), nil
+      nav.path, nav.coarse = convert(points, true), nil
     else
       nav.path = false
     end
   end, opts)
   if ok then nav.job = job end
 end
+
+---------------------------------------------------------------------------------------------
+-- Following the walk. The arrow aims at a point that slides along the route instead of hopping
+-- from corner to corner:
+--   * where you are on the route is your projection onto its pieces (not the nearest corner),
+--     it only moves forward, and a later piece takes over only when it's clearly nearer;
+--   * the aim is the furthest point along the route within 35 yd of you and 45 yd along it,
+--     stopping at a real corner (a turn over 60 degrees) or where the floor changes;
+--   * in the open it looks further: the furthest point along the route (40 yd on it, up to 150
+--     yd when you're off to the side) you can walk to in a straight line (the walking maps' line
+--     check: no wall, cliff, water or enemy town), held until you pass it;
+--   * a fresh route is straightened once: corners a straight walkable line skips are dropped,
+--     so the grid's little zigzags don't swing the arrow;
+--   * pieces on another floor (a cave under you, a bridge over you) never count as "here".
+---------------------------------------------------------------------------------------------
+local RADIUS, AHEAD, WINDOW, HYST, LEAD = 35, 45, 60, 4, 10
+local BODY, OPEN, LOOK, SIGHT_AHEAD, SIGHT_MOVE, SIGHT_HOLD = 15, 100, 40, 150, 2, 12
+local FLOOR, CORNER = 6, math.cos(math.rad(60))
+local fo = {}   -- follower state for the current route
+
+local function playerZ()
+  if not UnitPosition then return nil end
+  local _, _, z = UnitPosition("player")
+  return z
+end
+
+-- Another floor between two points: a big height change that is steeper than 45 degrees.
+local function steep(a, b)
+  if not (a.z and b.z) then return false end
+  local dz = math.abs(a.z - b.z)
+  return dz > FLOOR and dz > (dist(a, b) or 0)
+end
+
+-- The walking maps' straight-line check, in our frame; nil when there is none.
+local function sightCheck(c)
+  local e = navEngine()
+  if not e or type(e.Sight) ~= "function" then return nil end
+  local profile = UnitFactionGroup and UnitFactionGroup("player") or nil
+  return function(a, az, b)
+    if not az then return false end
+    local p, q = toEngine({ x = a.x, y = a.y }), toEngine({ x = b.x, y = b.y })
+    local ok, yes = pcall(e.Sight, c, p.x, p.y, az, q.x, q.y, b.z, profile)
+    return ok and yes == true
+  end
+end
+
+-- Drop corners a straight walkable line skips (at most 64 line checks a route).
+local function straighten(list, c)
+  local see = sightCheck(c)
+  if not see or #list < 3 then return list end
+  local out, i, reads, n = { list[1] }, 1, 0, #list
+  while i < n do
+    local far = i + 1
+    for j = i + 2, n do
+      if steep(list[j - 1], list[j]) or (dist(list[i], list[j]) or 0) > 150 then break end
+      far = j
+    end
+    local best, j = i + 1, far
+    while j > i + 1 and reads < 64 do
+      reads = reads + 1
+      if see(list[i], list[i].z, list[j]) then best = j break end
+      local nj = i + 1 + math.floor((j - i - 1) * 0.6)
+      if nj >= j then nj = j - 1 end
+      j = nj
+    end
+    out[#out + 1] = list[best]
+    i = best
+  end
+  return out
+end
+W.Straighten = straighten
+
+local function lerp(a, b, t)
+  local z = (a.z and b.z) and (a.z + (b.z - a.z) * t) or (t < 0.5 and a.z or b.z)
+  return { c = a.c, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = z }
+end
+
+local function setRoute(route)
+  fo.route, fo.idx, fo.fresh, fo.held, fo.lookAt, fo.seenAt, fo.ended = route, 2, true, nil, nil, nil, false
+  fo.passed, fo.noSightUntil, fo.bestS, fo.stallS, fo.stallT, fo.strictUntil = 0, nil, nil, nil, nil, nil
+  local cum = { 0 }
+  for i = 2, #route do cum[i] = cum[i - 1] + (dist(route[i - 1], route[i]) or 0) end
+  fo.cum = cum
+end
+
+-- The point s yards along the route.
+local function pointAt(route, s)
+  local cum = fo.cum
+  if s <= 0 then return route[1] end
+  for i = 2, #route do
+    if cum[i] >= s then
+      local len = cum[i] - cum[i - 1]
+      return lerp(route[i - 1], route[i], len > 0 and (s - cum[i - 1]) / len or 1), i
+    end
+  end
+  return route[#route], #route
+end
+
+-- Your place on the route: { point, piece index, yards along, yards off }.
+local function project(route, from, uz)
+  local cum = fo.cum
+  local startI = fo.idx
+  local window = fo.fresh and math.huge or WINDOW
+  local bestI, bestD, bestT
+  for i = startI, #route do
+    if cum[i - 1] - cum[startI - 1] > window then break end
+    local a, b = route[i - 1], route[i]
+    -- a piece on another floor than you isn't where you are
+    local other = uz and a.z and b.z and (uz < math.min(a.z, b.z) - 10 or uz > math.max(a.z, b.z) + 10)
+    if not other then
+      local dx, dy = b.x - a.x, b.y - a.y
+      local L2 = dx * dx + dy * dy
+      local t = L2 > 0 and (((from.x - a.x) * dx + (from.y - a.y) * dy) / L2) or 0
+      t = t < 0 and 0 or (t > 1 and 1 or t)
+      local ex, ey = a.x + dx * t - from.x, a.y + dy * t - from.y
+      local d = math.sqrt(ex * ex + ey * ey)
+      local cost = d + ((bestI and i > bestI) and HYST or 0)
+      if not bestD or cost < bestD then bestI, bestD, bestT = i, d, t end
+    end
+  end
+  if not bestI then                      -- nothing on your floor: stay where you were
+    bestI, bestT = startI, 0
+    bestD = dist(from, route[startI - 1]) or 0
+  end
+  fo.idx, fo.fresh = bestI, false
+  local a, b = route[bestI - 1], route[bestI]
+  local s = cum[bestI - 1] + (cum[bestI] - cum[bestI - 1]) * bestT
+  return lerp(a, b, bestT), bestI, s, bestD
+end
+
+-- The first floor change (or the route's usable end) past s.
+local function limitAfter(route, i, s, lastI, from)
+  for k = math.max(i, 2), lastI do
+    -- one you've come within 6 yd of is taken: aim on past it
+    if steep(route[k - 1], route[k]) and fo.cum[k - 1] > s + 3 and fo.cum[k - 1] > (fo.passed or 0) then
+      if (dist(from, route[k - 1]) or 99) < 6 then
+        fo.passed = fo.cum[k - 1]
+      else
+        return fo.cum[k - 1]
+      end
+    end
+  end
+  return fo.cum[lastI]
+end
+
+-- The corridor's aim: slide along from s while within RADIUS of you and AHEAD along,
+-- stopping at a real corner and at `limit`.
+local function corridorAim(route, from, P, i, s, limit)
+  if (dist(from, P) or 0) > RADIUS then        -- off the route: back to it, a little ahead
+    return math.min(s + LEAD, limit)
+  end
+  local maxS = math.min(s + AHEAD, limit)
+  local prevS = s
+  for k = i, #route do
+    local ks = fo.cum[k]
+    local q = route[k]
+    if ks >= maxS or (dist(from, q) or 0) > RADIUS then
+      -- the furthest spot on this piece still inside both limits
+      local lo, hi = prevS, math.min(ks, maxS)
+      if (dist(from, pointAt(route, hi)) or 0) <= RADIUS then return hi end
+      for _ = 1, 8 do
+        local mid = (lo + hi) / 2
+        if (dist(from, pointAt(route, mid)) or 0) <= RADIUS then lo = mid else hi = mid end
+      end
+      return lo
+    end
+    -- a real corner at q: the way on turns away from the line you'd walk to q
+    local n = route[k + 1]
+    if n then
+      local vx, vy = q.x - from.x, q.y - from.y
+      local wx, wy = n.x - q.x, n.y - q.y
+      local lv, lw = math.sqrt(vx * vx + vy * vy), math.sqrt(wx * wx + wy * wy)
+      -- (a corner within 6 yd of you is as good as reached: aim round it)
+      if lv > 6 and lw >= 8 and (vx * wx + vy * wy) / (lv * lw) < CORNER then return ks end
+    end
+    prevS = ks
+  end
+  return maxS
+end
+
+-- In the open: the furthest spot along the route you can walk to straight, held until passed.
+local function sightAim(route, from, uz, s, off, limit, c)
+  local see = sightCheck(c)
+  if not see or not uz then fo.held = nil return nil end
+  if fo.held and (s >= fo.held - 2 or (dist(from, pointAt(route, fo.held)) or 99) < 6) then fo.held = nil end
+  -- Not getting anywhere toward the point in sight (a ledge, a fence the maps don't know):
+  -- drop it and follow the route itself for a while.
+  local now = GetTime()
+  -- progress = getting nearer the point in sight (or further along the route)
+  local hd = fo.held and dist(from, pointAt(route, fo.held)) or nil
+  if not fo.movedAt or s > (fo.bestS or -1) + 1 or (hd and hd < (fo.bestD or math.huge) - 1) then
+    fo.bestS, fo.bestD, fo.movedAt = math.max(s, fo.bestS or s), hd, now
+  elseif fo.held and now - fo.movedAt > 2 then
+    fo.held, fo.noSightUntil, fo.movedAt, fo.bestD = nil, now + 8, now, nil
+  end
+  if fo.noSightUntil and now < fo.noSightUntil then return nil end
+  local movedLook = not fo.lookAt or (dist(from, fo.lookAt) or 0) >= SIGHT_MOVE
+  if movedLook and off <= OPEN then
+    fo.lookAt = { c = from.c, x = from.x, y = from.y }
+    local reach = math.min(s + (off > BODY and SIGHT_AHEAD or LOOK), limit)
+    local found
+    local cand, tries = reach, 0
+    while cand > s + 3 and tries < 8 do
+      tries = tries + 1
+      if see(from, uz, pointAt(route, cand)) then found = cand break end
+      cand = s + (cand - s) * 0.6
+    end
+    if found and (dist(from, pointAt(route, found)) or 0) < 6 then found = nil end
+    if found and (not fo.held or found > fo.held) then fo.held, fo.bestD = found, nil end
+    if found then fo.seenAt = { x = from.x, y = from.y, c = from.c } end
+  end
+  if fo.held and fo.seenAt and (dist(from, fo.seenAt) or 0) > SIGHT_HOLD then fo.held = nil end
+  return fo.held
+end
+
+-- Where to aim on `route` (lastI: don't aim past this point). -> point, your place on it
+local function followAim(route, from, lastI)
+  if fo.route ~= route then setRoute(route) end
+  local uz = playerZ()
+  local P, i, s, off = project(route, from, uz)
+  -- At the walk's end (it can stop short of the stop: water, a cliff): from there, straight on.
+  -- Never pull you back to it once you've been there.
+  if fo.cum[lastI] - s < 5 and (dist(from, route[lastI]) or 99) < 8 then fo.ended = true end
+  if fo.ended then return nil, P, i end
+  local limit = limitAfter(route, i, s, lastI, from)
+  local aimS = corridorAim(route, from, P, i, s, limit)
+  local held = sightAim(route, from, uz, s, off, limit, from.c)
+  if held and held > aimS then aimS = held end
+  fo.place, fo.placeI = P, i
+  return pointAt(route, aimS), P, i
+end
+
+-- The route from your place on it onward (for the line on the ground).
+function W.RouteAhead(to)
+  local route = W.Route(to)
+  if not route or fo.route ~= route or not fo.place then return route end
+  local out = { fo.place }
+  for k = fo.placeI, #route do out[#out + 1] = route[k] end
+  return out
+end
+W.FollowHeld = function() return fo.held ~= nil end
 
 -- The walking route, as world points from near you to the stop (the full one, or the rough
 -- one while the full one is being searched).
@@ -440,19 +682,8 @@ function W.Steer(to)
     -- Outside a cave the walk ends at its entrance (the spot inside comes last): don't let
     -- the arrow skip ahead to the spot when you're standing on the hill above it.
     local lastI = (viaCave and #route > 2) and (#route - 1) or #route
-    -- Above the cave, its floor under your feet isn't where you are: only the walk's points on
-    -- your own level count as "here".
-    local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
-    local function level(p) return not above or not p.z or not uz or math.abs(p.z - uz) < 20 end
-    local nearestI, nearestD = 1, math.huge
-    for i = 1, lastI do
-      local d = dist(from, route[i])
-      if d < nearestD and level(route[i]) then nearestI, nearestD = i, d end
-    end
-    for i = nearestI, lastI do
-      local p = route[i]
-      if dist(from, p) >= 18 or (above and not level(p)) then return p end
-    end
+    local aim = followAim(route, from, lastI)
+    if aim then return aim end
     return viaCave and cave or to
   end
   if viaCave then return cave end

@@ -192,14 +192,19 @@ function G.Update(elapsedTotal)
   local flow = calm and 0.5 or (elapsedTotal * 1.6) % 1
   local pts = {}
   -- A walking route (Polestar's router): lay the arrows along it.
-  local route = NS.Paths and NS.Paths.Route(cur.target.pt)
+  -- From your place on the route onward (Paths' follower), so the line never doubles back to a
+  -- corner you've passed or drops to a cave floor under you.
+  local ahead = NS.Paths and NS.Paths.RouteAhead
+  local route = NS.Paths and (ahead and ahead(cur.target.pt) or NS.Paths.Route(cur.target.pt))
   local here = NS.Core.state.pos
   if route and here then
     local poly = { { 0, 1.4 } }
     local nearestI, nearestD = 1, math.huge
-    for i, p in ipairs(route) do
-      local d = NS.Planner.dist(here, p) or math.huge
-      if d < nearestD then nearestI, nearestD = i, d end
+    if not ahead then
+      for i, p in ipairs(route) do
+        local d = NS.Planner.dist(here, p) or math.huge
+        if d < nearestD then nearestI, nearestD = i, d end
+      end
     end
     local function rel(p)
       local ox, oy = NS.UI.Offset(p)

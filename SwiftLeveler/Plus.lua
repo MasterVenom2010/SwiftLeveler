@@ -865,6 +865,7 @@ end
 
 X.NEWS = {
   ["2.7.3"] = {
+    "A steadier arrow: it slides along the walking route instead of hopping from corner to corner, looks ahead to the furthest point you can walk to in a straight line, straightens the route's zigzags, and keeps to your own floor (caves under you, bridges over you).",
     "Caves without their own map (like the Wailing Caverns' outer cave): a spot down in the cave under a hill is reached through the cave's mouth, not on top of the hill.",
     "No more getting stuck at a quest giver that isn't there: after 20 seconds near it without the quest, the guide moves on (and tries again when you level up).",
   },
