@@ -612,19 +612,34 @@ local function openMenu(anchor, key)
   menu:Show()
 end
 
--- The Guides page section.
+-- The Guides page section. With more than 3 imported guides it folds into one row (click to
+-- open or close it); the guide you're following stays in view either way.
+local FOLD_AT = 3
+local PLUS, MINUS = "|TInterface\\Buttons\\UI-PlusButton-Up:14:14:0:0|t ", "|TInterface\\Buttons\\UI-MinusButton-Up:14:14:0:0|t "
+
+local function isOpen(n)
+  if n <= FOLD_AT then return true end
+  return SwiftLevelerDB.importOpen == true
+end
+
+-- The Hub shows its search box on the Guides page only while the list is open and long.
+function G.WantsSearch()
+  local n = #G.List()
+  return n > 5 and isOpen(n)
+end
+
 function G.Into(items)
   local list = G.List()
-  local query = (NS.Hub and NS.Hub.guideFilter) or ""
-  if #list <= 5 then query = "" end
+  local n = #list
+  local open = isOpen(n)
+  local query = (open and n > 5 and NS.Hub and NS.Hub.guideFilter) or ""
   local shown = {}
   for _, e in ipairs(list) do if matches(e.r, query) then shown[#shown + 1] = e end end
-  local count = (query ~= "" and ("%d of %d  ·  "):format(#shown, #list)) or ""
-  items[#items + 1] = { header = "Imported guides", right = GRAY .. count .. "right-click for more|r" }
-  for _, e in ipairs(shown) do
+
+  local function row(e)
     local r = e.r
     local on = following(e.key)
-    items[#items + 1] = { text = r.name,
+    items[#items + 1] = { text = (n > FOLD_AT and "   " or "") .. r.name,
       right = on and (GREEN .. "following|r") or (GRAY .. ("%d steps  ·  %d-%d"):format(#r.steps, r.from or 0, r.to or 0) .. "|r"),
       tip = ("Imported from %s%s.\nClick to follow it step by step; quests your character can't take are passed over.\nRight-click to rename or delete it."):format(
         r.format or "text", zonesOf(r) ~= "" and (" · " .. zonesOf(r)) or ""),
@@ -632,12 +647,35 @@ function G.Into(items)
         if IsShiftKeyDown() then confirmDelete(e.key) return end
         follow(e.key)
       end,
-      onRightClick = function(row) openMenu(row, e.key) end }
+      onRightClick = function(btn) openMenu(btn, e.key) end }
   end
+
+  if n > FOLD_AT then
+    local count = query ~= "" and ("%d of %d"):format(#shown, n) or ("%d guides"):format(n)
+    items[#items + 1] = { header = (open and MINUS or PLUS) .. "Imported guides",
+      right = GRAY .. count .. "  ·  " .. (open and "click to close" or "click to open") .. "|r",
+      tip = open and "Click to fold the list away." or "Click to show all your imported guides.",
+      onClick = function()
+        SwiftLevelerDB.importOpen = not open
+        NS.Hub.Refresh()
+      end }
+    if not open then
+      -- folded: just the one you're following, if it's an imported guide
+      for _, e in ipairs(list) do if following(e.key) then row(e) end end
+      items[#items + 1] = { text = "   " .. GOLD .. "Import a guide|r", right = GRAY .. "paste text|r",
+        tip = "Paste a guide from a website: Guidelime, RestedXP-style text or plain steps.",
+        onClick = G.OpenImport }
+      return
+    end
+  else
+    items[#items + 1] = { header = "Imported guides", right = n > 0 and (GRAY .. "right-click for more|r") or nil }
+  end
+
+  for _, e in ipairs(shown) do row(e) end
   if query ~= "" and #shown == 0 then
     items[#items + 1] = { text = GRAY .. "No imported guide matches \"" .. query .. "\".|r", small = true }
   end
-  items[#items + 1] = { text = GOLD .. "Import a guide|r", right = GRAY .. "paste text|r",
+  items[#items + 1] = { text = (n > FOLD_AT and "   " or "") .. GOLD .. "Import a guide|r", right = GRAY .. "paste text|r",
     tip = "Paste a guide from a website: Guidelime, RestedXP-style text or plain steps.",
     onClick = G.OpenImport }
   items[#items + 1] = { text = GRAY .. "Guide files: put .txt or .lua guides in the \"Swift Leveler Guides\" folder next to your Interface folder, run \"Add my guides\" in the Swift Leveler folder, then /reload.|r", small = true }

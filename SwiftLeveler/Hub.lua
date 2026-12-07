@@ -581,7 +581,7 @@ function H.Refresh()
   end
   -- The search box: Lookup, and the Guides page once there are more than 5 imported guides.
   local searching = section == "lookup"
-    or (section == "guides" and NS.GuideImport and #NS.GuideImport.List() > 5)
+    or (section == "guides" and NS.GuideImport and NS.GuideImport.WantsSearch())
   hub.search:SetShown(searching)
   if searching and hub.searchFor ~= section then
     hub.searchFor = section
