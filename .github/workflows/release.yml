@@ -1,0 +1,31 @@
+name: Release
+
+# Push a tag like v2.4.0 and this builds SwiftLeveler.zip (the four addon folders, ready to
+# unzip into Interface/AddOns) and publishes it as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the zip
+        run: |
+          zip -r -q SwiftLeveler.zip SwiftLeveler SwiftLeveler_Nav SwiftLeveler_Nav_EK SwiftLeveler_Nav_Kalimdor -x "*.md"
+          zip -q SwiftLeveler.zip SwiftLeveler/README.md SwiftLeveler/CREDITS.md SwiftLeveler_Nav/CREDITS.md
+          ls -la SwiftLeveler.zip
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SwiftLeveler.zip
+          name: Swift Leveler ${{ github.ref_name }}
+          body: |
+            Download **SwiftLeveler.zip** below, unzip it, and copy the four folders
+            (SwiftLeveler, SwiftLeveler_Nav, SwiftLeveler_Nav_EK, SwiftLeveler_Nav_Kalimdor) into
+            `World of Warcraft/_forever_/Interface/AddOns`. You also need **QuestieDB**.
+            Quit the game completely and start it again. Type `/sl` in game.
