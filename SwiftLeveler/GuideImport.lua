@@ -542,6 +542,36 @@ local function rename(key)
   StaticPopup_Show("SWIFTLEVELER_RENAME_GUIDE", nil, nil, key)
 end
 
+-- Purge: every imported guide at once, after asking. Guide files you already added stay
+-- forgotten (they come back only if the file changes), so a purge isn't undone by /reload.
+local function purgeAll()
+  local n, wasFollowing = 0, false
+  for key, r in pairs(routes()) do
+    if r.imported then
+      if following(key) then wasFollowing = true end
+      routes()[key] = nil
+      n = n + 1
+    end
+  end
+  if wasFollowing then SwiftLevelerCharDB.route = nil NS.Core.Replan(true) end
+  if NS.Hub then NS.Hub.guideFilter = "" end
+  msg(("Deleted all %d imported guides."):format(n))
+  NS.Hub.Refresh()
+end
+
+function G.ConfirmPurge()
+  local n = #G.List()
+  if n == 0 then return end
+  if not (StaticPopupDialogs and StaticPopup_Show) then purgeAll() return end
+  StaticPopupDialogs.SWIFTLEVELER_PURGE_GUIDES = StaticPopupDialogs.SWIFTLEVELER_PURGE_GUIDES or {
+    text = "Delete all %s imported guides?\nThis can't be undone: you'd have to import them again.",
+    button1 = DELETE or "Delete", button2 = CANCEL or "Cancel",
+    OnAccept = function() purgeAll() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true, preferredIndex = 3,
+  }
+  StaticPopup_Show("SWIFTLEVELER_PURGE_GUIDES", tostring(n))
+end
+
 -- Right-click menu: Follow, Rename, Delete. The game's own context menu where the client has
 -- one, otherwise a small menu of our own by the mouse.
 local menu
@@ -678,6 +708,11 @@ function G.Into(items)
   items[#items + 1] = { text = (n > FOLD_AT and "   " or "") .. GOLD .. "Import a guide|r", right = GRAY .. "paste text|r",
     tip = "Paste a guide from a website: Guidelime, RestedXP-style text or plain steps.",
     onClick = G.OpenImport }
+  if n >= 2 then
+    items[#items + 1] = { text = (n > FOLD_AT and "   " or "") .. RED .. "Delete all imported guides|r", right = GRAY .. ("%d guides"):format(n) .. "|r",
+      tip = "Removes every imported guide at once (asks first). Our own guides aren't touched.",
+      onClick = G.ConfirmPurge }
+  end
   items[#items + 1] = { text = GRAY .. "Guide files: put .txt or .lua guides in the \"Swift Leveler Guides\" folder next to your Interface folder, run \"Add my guides\" in the Swift Leveler folder, then /reload.|r", small = true }
 end
 
