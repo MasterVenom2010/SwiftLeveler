@@ -57,6 +57,43 @@ local function showOther()
   end
 end
 
+-- Switch Questie's own tracker setting off (and back on when ours is turned off). Questie reads
+-- it when it loads, so it takes a reload; we offer one. Its tracked quests are kept.
+local function questieDB()
+  local Q = _G.Questie
+  return Q and Q.db and Q.db.profile
+end
+
+local function askReload(text)
+  if not (StaticPopupDialogs and StaticPopup_Show) then NS.Core.msg(text .. " Type /reload when you're ready.") return end
+  StaticPopupDialogs.SWIFTLEVELER_TRACKER_RELOAD = {
+    text = "%s", button1 = "Reload now", button2 = "Later",
+    OnAccept = function() ReloadUI() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopup_Show("SWIFTLEVELER_TRACKER_RELOAD", text)
+end
+
+function T.SyncQuestie(offer)
+  local prof = questieDB()
+  if not prof then return end
+  -- the setting itself, not whether the window is hidden for now
+  if db().tracker == true then
+    if prof.trackerEnabled ~= false then
+      prof.trackerEnabled = false
+      db().questieTrackerOff = true
+      hideOther()
+      if offer then askReload("Swift Leveler turned off Questie's quest tracker (its map icons and quest data stay). Reload now to finish?") end
+    end
+  elseif db().questieTrackerOff then
+    db().questieTrackerOff = nil
+    if prof.trackerEnabled == false then
+      prof.trackerEnabled = true
+      if offer then askReload("Questie's quest tracker is back on. Reload now to show it?") end
+    end
+  end
+end
+
 ---------------------------------------------------------------------------------------------
 -- The list.
 ---------------------------------------------------------------------------------------------
@@ -440,6 +477,7 @@ function T.Apply()
     if frame then frame:Hide() end
     showOther()
   end
+  T.SyncQuestie(true)
 end
 
 -- Keep it current: after every replan and quest log change, at most once a second (and right
@@ -457,6 +495,7 @@ ev:SetScript("OnEvent", function(_, event, name)
     if not db().trackerV2 then db().trackerV2 = true db().tracker = true end
     if hooksecurefunc and NS.UI and NS.UI.Update then hooksecurefunc(NS.UI, "Update", function() dirty = true end) end
     C_Timer.After(2, function() T.Refresh(true) end)
+    C_Timer.After(4, function() T.SyncQuestie(true) end)
   elseif event == "ADDON_LOADED" then
     if name == "Questie" and enabled() then C_Timer.After(1, hideOther) end
   elseif event == "PLAYER_REGEN_DISABLED" then
