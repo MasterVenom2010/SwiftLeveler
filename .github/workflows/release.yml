@@ -1,10 +1,15 @@
 name: Release
 
-# Push a tag like v2.4.0 and this builds SwiftLeveler.zip (the four addon folders, ready to
+# Push a tag like v2.4.0 (or run it from the Actions tab with a version) and this builds SwiftLeveler.zip (the four addon folders, ready to
 # unzip into Interface/AddOns) and publishes it as a GitHub release.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like v2.4.0"
+        required: true
 
 permissions:
   contents: write
@@ -23,7 +28,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: SwiftLeveler.zip
-          name: Swift Leveler ${{ github.ref_name }}
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          name: Swift Leveler ${{ github.event.inputs.version || github.ref_name }}
           body: |
             Download **SwiftLeveler.zip** below, unzip it, and copy the four folders
             (SwiftLeveler, SwiftLeveler_Nav, SwiftLeveler_Nav_EK, SwiftLeveler_Nav_Kalimdor) into
