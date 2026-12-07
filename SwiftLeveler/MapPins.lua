@@ -1,0 +1,338 @@
+-- Swift Leveler: your next stop on the world map (with a dotted path from you) and on
+-- the minimap (a pin that sticks to the edge and points the way when the stop is far off).
+
+local ADDON, NS = ...
+local MP = {}
+NS.MapPins = MP
+
+local MEDIA = "Interface\\AddOns\\SwiftLeveler\\media\\"
+local GOLD = { 1, 0.82, 0.2 }
+local GREEN = { 0.3, 1, 0.45 }
+
+---------------------------------------------------------------------------------------------
+-- World map
+---------------------------------------------------------------------------------------------
+
+local mapPin, pathDots = nil, {}
+
+local function mapPosFor(pt, mapID)
+  if pt.m == mapID then return pt.mx, pt.my end
+  local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, pt.c, CreateVector2D(pt.x, pt.y), mapID)
+  if not ok or not pos then return nil end
+  local x, y = pos:GetXY()
+  if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
+  return x, y
+end
+
+local function makeMapPin(canvas)
+  local f = CreateFrame("Frame", nil, canvas)
+  f:SetSize(34, 34)
+  local glow = f:CreateTexture(nil, "BACKGROUND")
+  glow:SetTexture(MEDIA .. "glow")
+  glow:SetPoint("CENTER")
+  glow:SetSize(80, 80)
+  glow:SetBlendMode("ADD")
+  glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+  local rays = f:CreateTexture(nil, "BORDER")
+  rays:SetTexture(MEDIA .. "rays")
+  rays:SetPoint("CENTER")
+  rays:SetSize(76, 76)
+  rays:SetBlendMode("ADD")
+  rays:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(MEDIA .. "target")
+  icon:SetAllPoints()
+  icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+  local label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  label:SetPoint("TOP", f, "BOTTOM", 0, -2)
+  label:SetShadowOffset(1, -1)
+  f.label = label
+
+  local spin = rays:CreateAnimationGroup()
+  local rot = spin:CreateAnimation("Rotation")
+  rot:SetDegrees(-360) rot:SetDuration(5)
+  spin:SetLooping("REPEAT") spin:Play()
+  local pulse = glow:CreateAnimationGroup()
+  local a = pulse:CreateAnimation("Alpha")
+  a:SetFromAlpha(0.5) a:SetToAlpha(1) a:SetDuration(0.6)
+  pulse:SetLooping("BOUNCE") pulse:Play()
+  return f
+end
+
+local function pathDot(canvas, i)
+  local d = pathDots[i]
+  if not d then
+    d = canvas:CreateTexture(nil, "OVERLAY")
+    d:SetTexture(MEDIA .. "glow")
+    d:SetBlendMode("ADD")
+    d:SetSize(14, 14)
+    d:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    pathDots[i] = d
+  end
+  return d
+end
+
+local function hideMap()
+  if mapPin then mapPin:Hide() end
+  for _, d in ipairs(pathDots) do d:Hide() end
+end
+
+function MP.UpdateWorldMap()
+  if not WorldMapFrame or not WorldMapFrame:IsShown() or not SwiftLevelerDB.mapPins then hideMap() return end
+  local cur = NS.Core.current
+  local canvas = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
+  local mapID = WorldMapFrame:GetMapID()
+  if not cur or not cur.target or not canvas or not mapID then hideMap() return end
+  local tx, ty = mapPosFor(cur.target.pt, mapID)
+  if not tx then hideMap() return end
+  local w, h = canvas:GetWidth(), canvas:GetHeight()
+  if not mapPin then mapPin = makeMapPin(canvas) end
+  mapPin:SetParent(canvas)
+  mapPin:SetFrameLevel(canvas:GetFrameLevel() + 2100)
+  mapPin:ClearAllPoints()
+  mapPin:SetPoint("CENTER", canvas, "TOPLEFT", tx * w, -ty * h)
+  local scale = 1 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+  mapPin:SetScale(math.min(2.5, scale))
+  mapPin.label:SetText(cur.name)
+  mapPin:Show()
+
+  -- Dotted path from you to the stop
+  local here = NS.Core.PlayerPoint()
+  local px, py
+  if here then px, py = mapPosFor(here, mapID) end
+  local n = 0
+  if px then
+    local dx, dy = (tx - px) * w, (ty - py) * h
+    local len = math.sqrt(dx * dx + dy * dy)
+    local spacing = 18 / math.max(0.4, canvas:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local count = math.min(120, math.floor(len / spacing))
+    local phase = (GetTime() * 1.5) % 1
+    for i = 1, count - 1 do
+      local k = (i + phase) / count
+      n = n + 1
+      local d = pathDot(canvas, n)
+      d:ClearAllPoints()
+      d:SetPoint("CENTER", canvas, "TOPLEFT", (px + (tx - px) * k) * w, -(py + (ty - py) * k) * h)
+      d:SetSize(spacing * 0.8, spacing * 0.8)
+      d:Show()
+    end
+  end
+  for i = n + 1, #pathDots do pathDots[i]:Hide() end
+end
+
+---------------------------------------------------------------------------------------------
+-- Minimap
+---------------------------------------------------------------------------------------------
+
+-- Minimap width in yards at each zoom level (the same for every minimap size).
+local OUTDOOR = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 }
+local INDOOR = { [0] = 300, 240, 180, 120, 80, 50 }
+
+local mini
+
+local function makeMini()
+  local f = CreateFrame("Frame", nil, Minimap)
+  f:SetSize(22, 22)
+  f:SetFrameLevel(Minimap:GetFrameLevel() + 20)
+  local glow = f:CreateTexture(nil, "BACKGROUND")
+  glow:SetTexture(MEDIA .. "glow")
+  glow:SetPoint("CENTER")
+  glow:SetSize(44, 44)
+  glow:SetBlendMode("ADD")
+  glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+  f.glow = glow
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetAllPoints()
+  f.icon = icon
+  local pulse = glow:CreateAnimationGroup()
+  local a = pulse:CreateAnimation("Alpha")
+  a:SetFromAlpha(0.4) a:SetToAlpha(1) a:SetDuration(0.5)
+  pulse:SetLooping("BOUNCE") pulse:Play()
+  return f
+end
+
+function MP.UpdateMinimap()
+  if not Minimap then return end
+  local cur = NS.Core.current
+  if not SwiftLevelerDB.mapPins or not cur or not cur.target or not Minimap:IsVisible() then
+    if mini then mini:Hide() end
+    return
+  end
+  local dx, dy = NS.UI.Offset(cur.target.pt)
+  if not dx then if mini then mini:Hide() end return end
+  if not mini then mini = makeMini() end
+
+  local zoom = Minimap:GetZoom() or 0
+  local yards = ((IsIndoors and IsIndoors()) and INDOOR or OUTDOOR)[zoom] or 466
+  local half = Minimap:GetWidth() / 2
+  local scale = half / (yards / 2) -- pixels per yard
+  local x, y = dx * scale, -dy * scale -- screen: right = east, up = north
+  if GetCVar("rotateMinimap") == "1" then
+    local facing = GetPlayerFacing() or 0
+    local c, s = math.cos(-facing), math.sin(-facing)
+    x, y = x * c - y * s, x * s + y * c
+  end
+
+  local edge = half - 8
+  local square = GetMinimapShape and GetMinimapShape() == "SQUARE"
+  local outside
+  if square then
+    local m = math.max(math.abs(x), math.abs(y))
+    outside = m > edge
+    if outside then x, y = x * edge / m, y * edge / m end
+  else
+    local r = math.sqrt(x * x + y * y)
+    outside = r > edge
+    if outside then x, y = x * edge / r, y * edge / r end
+  end
+
+  mini:ClearAllPoints()
+  mini:SetPoint("CENTER", Minimap, "CENTER", x, y)
+  if outside then
+    mini.icon:SetTexture("Interface\\AddOns\\SwiftLeveler\\arrow")
+    mini.icon:SetRotation(math.atan2(-x, y))
+    mini.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    mini:SetSize(24, 24)
+  else
+    local near = math.sqrt(dx * dx + dy * dy) < 15
+    local c = near and GREEN or GOLD
+    mini.icon:SetTexture(MEDIA .. "target")
+    mini.icon:SetRotation(0)
+    mini.icon:SetVertexColor(c[1], c[2], c[3])
+    mini:SetSize(20, 20)
+  end
+  mini:Show()
+end
+
+---------------------------------------------------------------------------------------------
+-- Minimap trail: the same flowing arrowheads as the ground line, from you to the next stop.
+---------------------------------------------------------------------------------------------
+
+local TRAIL_N, TRAIL_GAP = 40, 11   -- arrowheads, pixels between them
+local trail, trailFrame
+local trailTime = 0
+
+local function makeTrail()
+  trailFrame = CreateFrame("Frame", nil, Minimap)
+  trailFrame:SetAllPoints(Minimap)
+  trailFrame:SetFrameLevel(Minimap:GetFrameLevel() + 4)
+  trail = {}
+  for i = 1, TRAIL_N do
+    local t = trailFrame:CreateTexture(nil, "OVERLAY")
+    t:SetTexture(MEDIA .. "chevron")
+    t:SetBlendMode("ADD")
+    t:SetSize(11, 11)
+    trail[i] = t
+  end
+end
+
+local function hideTrail()
+  if trail then for i = 1, TRAIL_N do trail[i]:Hide() end end
+end
+
+-- World offset (yards east, yards south) to minimap pixels (right, up).
+local function toMini(dx, dy, scale, rotate, facing)
+  local x, y = dx * scale, -dy * scale
+  if rotate then
+    local c, s = math.cos(-facing), math.sin(-facing)
+    x, y = x * c - y * s, x * s + y * c
+  end
+  return x, y
+end
+
+function MP.UpdateTrail(elapsed)
+  if not SwiftLevelerDB.reduceMotion then trailTime = trailTime + (elapsed or 0) end
+  local cur = NS.Core.current
+  if not SwiftLevelerDB.mapPins or SwiftLevelerDB.miniTrail == false or not cur or not cur.target
+    or not Minimap:IsVisible() or SwiftLevelerCharDB.hidden then
+    hideTrail() return
+  end
+  local tdx, tdy = NS.UI.Offset(cur.target.pt)
+  if not tdx then hideTrail() return end
+  if not trail then makeTrail() end
+  local zoom = Minimap:GetZoom() or 0
+  local yards = ((IsIndoors and IsIndoors()) and INDOOR or OUTDOOR)[zoom] or 466
+  local half = Minimap:GetWidth() / 2
+  local scale = half / (yards / 2)
+  local rotate = GetCVar("rotateMinimap") == "1"
+  local facing = GetPlayerFacing and GetPlayerFacing() or 0
+  local square = GetMinimapShape and GetMinimapShape() == "SQUARE"
+  local edge = half - 6
+
+  -- The way to go: through the next bend of a learned path, then to the stop.
+  local pts = { { 0, 0 } }
+  local aim = NS.Paths and NS.Paths.Steer(cur.target.pt)
+  local route = NS.Paths and NS.Paths.Route(cur.target.pt)
+  local here = NS.Core.state.pos
+  if route and here then
+    -- The whole walking route, from the point nearest you.
+    local nearestI, nearestD = 1, math.huge
+    for i, p in ipairs(route) do
+      local d = NS.Planner.dist(here, p) or math.huge
+      if d < nearestD then nearestI, nearestD = i, d end
+    end
+    for i = nearestI + 1, #route do
+      local rdx, rdy = NS.UI.Offset(route[i])
+      if rdx then pts[#pts + 1] = { toMini(rdx, rdy, scale, rotate, facing) } end
+    end
+  elseif aim and aim ~= cur.target.pt then
+    local adx, ady = NS.UI.Offset(aim)
+    if adx then pts[#pts + 1] = { toMini(adx, ady, scale, rotate, facing) } end
+  end
+  pts[#pts + 1] = { toMini(tdx, tdy, scale, rotate, facing) }
+
+  local near = math.sqrt(tdx * tdx + tdy * tdy) < 15
+  local c = near and { 0.3, 1, 0.5 } or GOLD
+  local flow = (trailTime * 22) % TRAIL_GAP     -- pixels the arrows have moved along
+  local n = 0
+  local walked = 0
+  for seg = 1, #pts - 1 do
+    local ax, ay = pts[seg][1], pts[seg][2]
+    local bx, by = pts[seg + 1][1], pts[seg + 1][2]
+    local sx, sy = bx - ax, by - ay
+    local len = math.sqrt(sx * sx + sy * sy)
+    if len > 0.5 then
+      local rot = math.atan2(sy, sx) - math.pi / 2
+      local d = (TRAIL_GAP - (walked % TRAIL_GAP) + flow) % TRAIL_GAP
+      if d < 4 and walked == 0 then d = d + TRAIL_GAP end   -- keep the first arrow off your icon
+      while d < len - 6 and n < TRAIL_N do
+        local x, y = ax + sx * d / len, ay + sy * d / len
+        local inside
+        if square then inside = math.max(math.abs(x), math.abs(y)) <= edge
+        else inside = x * x + y * y <= edge * edge end
+        if not inside then d = len break end
+        n = n + 1
+        local t = trail[n]
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", Minimap, "CENTER", x, y)
+        t:SetRotation(rot)
+        -- fade in near you and out toward the edge
+        local r = square and math.max(math.abs(x), math.abs(y)) or math.sqrt(x * x + y * y)
+        local a = math.min(1, (walked + d) / 18) * math.min(1, (edge - r) / 14 + 0.25)
+        t:SetVertexColor(c[1], c[2], c[3], math.max(0.15, a))
+        t:Show()
+        d = d + TRAIL_GAP
+      end
+      walked = walked + len
+    end
+  end
+  for i = n + 1, TRAIL_N do trail[i]:Hide() end
+end
+
+---------------------------------------------------------------------------------------------
+
+function MP.Init()
+  local t = 0
+  local ticker = CreateFrame("Frame")
+  ticker:SetScript("OnUpdate", function(_, e)
+    t = t + e
+    MP.UpdateTrail(e)
+    if t < 0.05 then return end
+    t = 0
+    MP.UpdateMinimap()
+    if WorldMapFrame and WorldMapFrame:IsShown() then MP.UpdateWorldMap() end
+  end)
+  if WorldMapFrame then
+    WorldMapFrame:HookScript("OnHide", hideMap)
+  end
+end

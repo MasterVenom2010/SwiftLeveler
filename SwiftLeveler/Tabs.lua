@@ -1,0 +1,113 @@
+-- Swift Leveler: guide tabs. Up to six guides stay open as tabs above the guide window
+-- (Best route is always the first), so you can switch between them with one click.
+-- Right-click a tab to close it.
+
+local ADDON, NS = ...
+local TB = {}
+NS.Tabs = TB
+
+local MAX = 6
+local strip, buttons = nil, {}
+
+local function tabs()
+  SwiftLevelerCharDB.tabs = SwiftLevelerCharDB.tabs or {}
+  return SwiftLevelerCharDB.tabs
+end
+
+-- What's being followed right now, as a tab.
+local function currentTab()
+  local c = SwiftLevelerCharDB
+  if c.route then
+    local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[c.route.key]
+    return r and { kind = "route", key = c.route.key, name = r.name:gsub("^Swift route: ", "") }
+  elseif c.dungeon then
+    local d = NS.Planner.GetDungeon(c.dungeon)
+    return d and { kind = "dungeon", id = c.dungeon, name = d.name }
+  elseif c.guideList then
+    return { kind = "list", name = c.guideList.name, ids = c.guideList.ids }
+  elseif c.point and c.point.guide then
+    local pts = { { pt = c.point.pt, label = c.point.label } }
+    for _, q in ipairs(c.point.queue or {}) do pts[#pts + 1] = q end
+    return { kind = "points", name = c.point.guide, points = pts }
+  end
+end
+
+function TB.Remember()
+  local t = currentTab()
+  if not t then return end
+  local list = tabs()
+  for i, x in ipairs(list) do
+    if x.name == t.name then list[i] = t return end
+  end
+  table.insert(list, t)
+  while #list > MAX - 1 do table.remove(list, 1) end
+end
+
+local function activate(t)
+  if not t then NS.Core.ClearFocus() return end
+  if t.kind == "dungeon" then NS.Core.SetDungeon(t.id)
+  elseif t.kind == "list" then NS.Core.SetGuide(t.name, t.ids)
+  elseif t.kind == "points" then NS.Core.GoToPoints(t.name, t.points)
+  elseif t.kind == "route" then NS.Core.SetRoute(t.key) end
+end
+
+local function short(name)
+  if #name > 14 then return name:sub(1, 13) .. "." end
+  return name
+end
+
+local function create()
+  strip = CreateFrame("Frame", nil, SwiftLevelerFrame)
+  strip:SetPoint("BOTTOMLEFT", SwiftLevelerFrame, "TOPLEFT", 0, 1)
+  strip:SetPoint("BOTTOMRIGHT", SwiftLevelerFrame, "TOPRIGHT", 0, 1)
+  strip:SetHeight(18)
+  for i = 1, MAX do
+    local b = NS.UI.FlatButton(strip, "", 60)
+    b:SetHeight(17)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+      if button == "RightButton" and self.tab then
+        local list = tabs()
+        for j, x in ipairs(list) do if x == self.tab then table.remove(list, j) break end end
+        if self.active then NS.Core.ClearFocus() end
+        TB.Refresh()
+      else
+        activate(self.tab)
+      end
+    end)
+    buttons[i] = b
+  end
+end
+
+function TB.Refresh()
+  if not SwiftLevelerFrame then return end
+  local list = tabs()
+  if #list == 0 or SwiftLevelerDB.guideTabs == false or SwiftLevelerCharDB.hidden then
+    if strip then strip:Hide() end
+    return
+  end
+  if not strip then create() end
+  local cur = currentTab()
+  local all = { false }
+  for _, t in ipairs(list) do all[#all + 1] = t end
+  local width = (SwiftLevelerFrame:GetWidth() - 2) / #all
+  for i = 1, MAX do
+    local b, t = buttons[i], all[i]
+    if t ~= nil then
+      b.tab = t or nil
+      local name = t and t.name or "Best route"
+      b.active = (t and cur and cur.name == t.name) or (not t and not cur)
+      b.text:SetText(short(name))
+      b.text:SetTextColor(b.active and 0.35 or 0.7, b.active and 0.9 or 0.75, b.active and 1 or 0.8)
+      if b.SetBackdropColor then b:SetBackdropColor(b.active and 0.12 or 0.06, b.active and 0.18 or 0.08, b.active and 0.27 or 0.11, 0.95) end
+      b.tip = { name, t and "Click: switch to this guide. Right-click: close the tab." or "Click: back to the best route." }
+      b:ClearAllPoints()
+      b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", (i - 1) * (width + 0.5), 0)
+      b:SetWidth(width - 1)
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  strip:Show()
+end

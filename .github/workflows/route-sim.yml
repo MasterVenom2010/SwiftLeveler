@@ -1,0 +1,43 @@
+name: Route simulation
+
+# Big runs of the walking router over both continents, for both factions and every route
+# style. Start it from the Actions tab (Run workflow), and it also runs every Monday.
+on:
+  workflow_dispatch:
+    inputs:
+      walks:
+        description: "Walks per continent for each faction and style"
+        default: "150"
+  schedule:
+    - cron: "17 6 * * 1"
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        faction: [Horde, Alliance]
+        style: [fastest, balanced, roads]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lupa
+      - name: Simulate walks
+        env:
+          WALKS: ${{ github.event.inputs.walks || '150' }}
+          FACTION: ${{ matrix.faction }}
+          STYLE: ${{ matrix.style }}
+          SEED: ${{ github.run_number }}
+          REPORT: nav-report-${{ matrix.faction }}-${{ matrix.style }}.json
+        run: |
+          ulimit -s unlimited
+          python tests/nav_sim.py .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nav-report-${{ matrix.faction }}-${{ matrix.style }}
+          path: nav-report-*.json

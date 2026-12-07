@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: Swift Leveler Nav
+## Notes: Walking router for Swift Leveler's line, from Polestar's router (GPL-3.0) which started from Shortest Path Forever by Cillian Berragan. Loaded on demand.
+## Author: soul3ater_ (Swift Leveler); router and maps from Polestar by Fitz (github.com/fitzforge/polestar), router started from Shortest Path Forever by Cillian Berragan; maps from Leffe's navigation maps
+## Version: 2.2.0
+## Category: Swift Leveler
+## Group: SwiftLeveler
+## LoadOnDemand: 1
+## Dependencies: SwiftLeveler
+## X-License: GPL-3.0-or-later
+
+Nav\Nav.xml
+Trails\Trails.lua
+Routing\Costs.lua
+Routing\PathGrid.lua
+Routing\Path.lua
+Routing\PathJobs.lua
+API.lua
+Policy.lua

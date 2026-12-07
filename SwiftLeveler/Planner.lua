@@ -1,0 +1,1314 @@
+-- Swift Leveler: route planner.
+-- Reads quest, NPC, object and item data from the QuestieDB addon at runtime and picks the
+-- next step by estimated XP per second of travel and work.
+
+local _, NS = ...
+local P = {}
+NS.Planner = P
+
+local floor, sqrt, min, max = math.floor, math.sqrt, math.min, math.max
+local pairs, ipairs, type, pcall = pairs, ipairs, type, pcall
+
+local LQ, QDB, NDB, ODB, IDB
+local area2map = {}
+local xpdb = {}
+
+---------------------------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------------------------
+
+-- Holiday, world event, raid-attunement and other special quest categories.
+local SKIP_SORT = {
+  [-1] = true, [-22] = true, [-284] = true, [-344] = true, [-364] = true, [-365] = true,
+  [-366] = true, [-367] = true, [-368] = true, [-369] = true, [-370] = true, [-374] = true,
+  [-375] = true, [-376] = true, [-641] = true, [-666] = true, [-1001] = true, [-1002] = true,
+  [-1003] = true, [-1005] = true,
+}
+
+local function hasBit(mask, bitIndex)
+  return floor(mask / 2 ^ bitIndex) % 2 == 1
+end
+
+-- QuestieDB may answer 0 or an empty table for a field that isn't set; treat those as unset.
+local function isBlank(v)
+  if v == nil or v == 0 or v == false or v == "" then return true end
+  if type(v) == "table" then
+    for _, x in pairs(v) do
+      if not isBlank(x) then return false end
+    end
+    return true
+  end
+  return false
+end
+
+local function get(entity, id, key)
+  if not entity or not id then return nil end
+  local ok, v = pcall(entity.Get, id, key)
+  if ok and not isBlank(v) then return v end
+  return nil
+end
+P.get = get
+
+local function loadMapTable(src)
+  if type(src) == "table" then return src end
+  if type(src) ~= "string" then return nil end
+  local fn = loadstring(src)
+  if not fn then return nil end
+  local ok, t = pcall(fn)
+  if ok and type(t) == "table" then return t end
+  return nil
+end
+
+---------------------------------------------------------------------------------------------
+-- Setup
+---------------------------------------------------------------------------------------------
+
+function P.Init()
+  LQ = _G.LibQuestieDB
+  if not LQ then return false, "QuestieDB is not installed or is turned off." end
+  if LQ.RequireContract then
+    local ok, msg = LQ.RequireContract(5)
+    if not ok then return false, msg end
+  end
+  QDB, NDB, ODB, IDB = LQ.Quest, LQ.Npc, LQ.Object, LQ.Item
+  if not QDB or not NDB then return false, "QuestieDB has no quest data loaded." end
+
+  local zone = LQ.Support and LQ.Support.Get and LQ.Support.Get("ZoneDB")
+  if zone and zone.private then
+    local base = loadMapTable(zone.private.areaIdToUiMapId) or {}
+    local over = loadMapTable(zone.private.areaIdToUiMapIdOverride) or {}
+    for k, v in pairs(base) do area2map[k] = v end
+    for k, v in pairs(over) do area2map[k] = v end
+    if type(zone.private.dungeons) == "table" then P.rawDungeons = zone.private.dungeons end
+  end
+  local xp = LQ.Support and LQ.Support.Get and LQ.Support.Get("QuestXP")
+  if xp and xp.db then xpdb = xp.db end
+  return true
+end
+
+---------------------------------------------------------------------------------------------
+-- Positions. A "point" is {c = continentID, x = worldX, y = worldY, m = uiMapID, mx, my}.
+---------------------------------------------------------------------------------------------
+
+local pointCache = {}
+
+local function makePoint(uiMap, x, y)
+  if not uiMap or uiMap == 0 or not x or not y then return nil end
+  local key = uiMap * 1e8 + floor(x * 100) * 1e4 + floor(y * 100)
+  local cached = pointCache[key]
+  if cached ~= nil then return cached or nil end
+  local pt = false
+  local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, uiMap, CreateVector2D(x / 100, y / 100))
+  if ok and cont and world then
+    pt = { c = cont, x = world.x, y = world.y, m = uiMap, mx = x / 100, my = y / 100 }
+  end
+  pointCache[key] = pt
+  return pt or nil
+end
+
+-- spawns: {[areaId] = {{x, y, phase?}, ...}}
+local function spawnPoints(spawns, out, label)
+  if type(spawns) ~= "table" then return end
+  for area, list in pairs(spawns) do
+    local uiMap = area2map[area]
+    if uiMap and uiMap ~= 0 and type(list) == "table" then
+      for _, s in pairs(list) do
+        if type(s) == "table" and s[1] and s[2] and s[1] >= 0 then
+          local pt = makePoint(uiMap, s[1], s[2])
+          if pt then out[#out + 1] = { pt = pt, label = label } end
+        end
+      end
+    end
+  end
+end
+
+local entityPointCache = {}
+
+local function npcPoints(id)
+  local key = "n" .. id
+  if entityPointCache[key] then return entityPointCache[key] end
+  local out = {}
+  local name = get(NDB, id, "name")
+  spawnPoints(get(NDB, id, "spawns"), out, name)
+  if #out == 0 then
+    -- Walking NPCs may only have a path; use its points.
+    local wps = get(NDB, id, "waypoints")
+    if type(wps) == "table" then
+      for area, paths in pairs(wps) do
+        for _, path in pairs(paths) do
+          spawnPoints({ [area] = path }, out, name)
+        end
+      end
+    end
+  end
+  entityPointCache[key] = out
+  return out
+end
+
+local function objectPoints(id)
+  local key = "o" .. id
+  if entityPointCache[key] then return entityPointCache[key] end
+  local out = {}
+  spawnPoints(get(ODB, id, "spawns"), out, get(ODB, id, "name"))
+  entityPointCache[key] = out
+  return out
+end
+
+local function itemPoints(id)
+  local key = "i" .. id
+  if entityPointCache[key] then return entityPointCache[key] end
+  local out = {}
+  local drops = get(IDB, id, "npcDrops")
+  if type(drops) == "table" then
+    for _, npc in pairs(drops) do
+      for _, p in ipairs(npcPoints(npc)) do out[#out + 1] = p end
+    end
+  end
+  drops = get(IDB, id, "objectDrops")
+  if type(drops) == "table" then
+    for _, obj in pairs(drops) do
+      for _, p in ipairs(objectPoints(obj)) do out[#out + 1] = p end
+    end
+  end
+  entityPointCache[key] = out
+  return out
+end
+
+local function dist(a, b)
+  if not a or not b or a.c ~= b.c then return nil end
+  local dx, dy = a.x - b.x, a.y - b.y
+  return sqrt(dx * dx + dy * dy)
+end
+P.dist = dist
+
+local function nearest(points, from)
+  local best, bestD
+  for i = 1, #points do
+    local d = dist(points[i].pt, from)
+    if d and (not bestD or d < bestD) then best, bestD = points[i], d end
+  end
+  return best, bestD
+end
+
+---------------------------------------------------------------------------------------------
+-- Quest index: every quest the character's race and class can take.
+---------------------------------------------------------------------------------------------
+
+P.index = nil      -- array of {id, lvl, req}
+P.indexing = false
+
+function P.BuildIndex(raceID, classID, onDone)
+  if P.indexing then return end
+  P.indexing = true
+  local ids = QDB.GetAllIds()
+  local list, i = {}, 1
+  local co = coroutine.create(function()
+    while i <= #ids do
+      local id = ids[i]
+      local races = get(QDB, id, "requiredRaces") or 0
+      local classes = get(QDB, id, "requiredClasses") or 0
+      local flags = get(QDB, id, "specialFlags") or 0
+      if (races == 0 or hasBit(races, raceID - 1))
+        and (classes == 0 or hasBit(classes, classID - 1))
+        and not hasBit(flags, 0) -- repeatable
+        and not get(QDB, id, "requiredSkill")
+        and not get(QDB, id, "requiredMinRep")
+        and not get(QDB, id, "requiredSpecialization")
+        and not get(QDB, id, "requiredRanks")
+        and not SKIP_SORT[get(QDB, id, "zoneOrSort") or 0] then
+        list[#list + 1] = {
+          id = id,
+          lvl = get(QDB, id, "questLevel") or 1,
+          zone = get(QDB, id, "zoneOrSort") or 0,
+          req = get(QDB, id, "requiredLevel") or 1,
+        }
+      end
+      i = i + 1
+      if i % 150 == 0 then coroutine.yield() end
+    end
+  end)
+  local driver = CreateFrame("Frame")
+  driver:SetScript("OnUpdate", function(self)
+    local ok, err = coroutine.resume(co)
+    if not ok then
+      self:SetScript("OnUpdate", nil)
+      P.indexing = false
+      geterrorhandler()(err)
+      return
+    end
+    if coroutine.status(co) == "dead" then
+      self:SetScript("OnUpdate", nil)
+      P.index = list
+      P.indexing = false
+      if onDone then onDone(#list) end
+    end
+  end)
+end
+
+---------------------------------------------------------------------------------------------
+-- XP
+---------------------------------------------------------------------------------------------
+
+function P.QuestXP(id, playerLevel)
+  local row = xpdb[id]
+  local qLevel, xp
+  if type(row) == "table" then qLevel, xp = row[1], row[2] end
+  qLevel = qLevel or get(QDB, id, "questLevel") or playerLevel
+  if not xp then
+    -- No recorded value: rough estimate from quest level.
+    xp = 40 + qLevel * qLevel * 6
+  end
+  local diff = playerLevel - qLevel
+  if diff >= 10 then xp = xp * 0.1
+  elseif diff >= 6 then xp = xp * (1 - 0.2 * (diff - 5)) end
+  return floor(xp / 5 + 0.5) * 5
+end
+
+---------------------------------------------------------------------------------------------
+-- Availability
+---------------------------------------------------------------------------------------------
+
+-- state = {
+--   level, faction ("H"/"A"), done = {[id]=true}, log = {[id] = logEntry}, ignored = {[id]=true},
+--   pos = point, trivialRange, logFull, skipElite
+-- }
+
+local function anyIn(list, set)
+  if type(list) ~= "table" then return false end
+  for _, q in pairs(list) do if set[q] then return true end end
+  return false
+end
+
+local function allIn(list, set)
+  if type(list) ~= "table" then return true end
+  for _, q in pairs(list) do if not set[q] then return false end end
+  return true
+end
+
+local eliteCache = {}
+local function hasEliteObjective(id)
+  if eliteCache[id] ~= nil then return eliteCache[id] end
+  local result = false
+  local obj = get(QDB, id, "objectives")
+  local creatures = type(obj) == "table" and obj[1]
+  if type(creatures) == "table" then
+    for _, c in pairs(creatures) do
+      local rank = type(c) == "table" and get(NDB, c[1], "rank")
+      if rank and rank > 0 then result = true break end
+    end
+  end
+  eliteCache[id] = result
+  return result
+end
+
+function P.IsAvailable(entry, st, relaxed)
+  local id = entry.id
+  if st.done[id] or st.log[id] or st.ignored[id] then return false end
+  -- The giver didn't offer it when you were there: wait until you level up.
+  if st.notOffered and st.notOffered[id] and st.notOffered[id] >= (st.level or 0) then return false end
+  if not relaxed then
+    if entry.req > st.level then return false end
+    if entry.lvl < st.level - st.trivialRange then return false end
+    if entry.lvl > st.level + (st.maxAbove or 3) then return false end
+  end
+  local maxLevel = get(QDB, id, "requiredMaxLevel")
+  if maxLevel and maxLevel > 0 and st.level > maxLevel then return false end
+  if not allIn(get(QDB, id, "preQuestGroup"), st.done) then return false end
+  local single = get(QDB, id, "preQuestSingle")
+  if type(single) == "table" and next(single) and not anyIn(single, st.done) then return false end
+  local excl = get(QDB, id, "exclusiveTo")
+  if anyIn(excl, st.done) or anyIn(excl, st.log) then return false end
+  local nextQ = get(QDB, id, "nextQuestInChain")
+  if nextQ and nextQ ~= 0 and (st.done[nextQ] or st.log[nextQ]) then return false end
+  local bc = get(QDB, id, "breadcrumbForQuestId")
+  if bc and bc ~= 0 and (st.done[bc] or st.log[bc]) then return false end
+  local parent = get(QDB, id, "parentQuest")
+  if parent and parent ~= 0 and not st.log[parent] then return false end
+  local untilDone = get(QDB, id, "availableUntilCompleted")
+  if untilDone and untilDone ~= 0 and st.done[untilDone] then return false end
+  local startWith = get(QDB, id, "availableStartingWith")
+  if startWith and startWith ~= 0 and not (st.done[startWith] or st.log[startWith]) then return false end
+  local spell = get(QDB, id, "requiredSpell")
+  if spell and spell ~= 0 then return false end
+  if not relaxed and st.skipElite and hasEliteObjective(id) then return false end
+  return true
+end
+
+---------------------------------------------------------------------------------------------
+-- Locations
+---------------------------------------------------------------------------------------------
+
+local function starterPoints(id, faction)
+  local sb = get(QDB, id, "startedBy")
+  local out = {}
+  if type(sb) ~= "table" then return out end
+  if type(sb[1]) == "table" then
+    for _, npc in pairs(sb[1]) do
+      local f = get(NDB, npc, "friendlyToFaction")
+      if f and f:find(faction, 1, true) then
+        for _, p in ipairs(npcPoints(npc)) do out[#out + 1] = p end
+      end
+    end
+  end
+  if type(sb[2]) == "table" then
+    for _, obj in pairs(sb[2]) do
+      for _, p in ipairs(objectPoints(obj)) do out[#out + 1] = p end
+    end
+  end
+  return out
+end
+
+local function finisherPoints(id)
+  local fb = get(QDB, id, "finishedBy")
+  local out = {}
+  if type(fb) ~= "table" then return out end
+  if type(fb[1]) == "table" then
+    for _, npc in pairs(fb[1]) do
+      for _, p in ipairs(npcPoints(npc)) do out[#out + 1] = p end
+    end
+  end
+  if type(fb[2]) == "table" then
+    for _, obj in pairs(fb[2]) do
+      for _, p in ipairs(objectPoints(obj)) do out[#out + 1] = p end
+    end
+  end
+  return out
+end
+P.finisherPoints = finisherPoints
+
+local function textMatches(name, texts)
+  if not name or not texts then return false end
+  local lname = name:lower()
+  for _, t in ipairs(texts) do
+    if t:lower():find(lname, 1, true) then return true end
+  end
+  return false
+end
+
+-- Places to work on a quest's objectives. If `openTexts` is given (the unfinished objective
+-- lines from the quest log), only sources whose names appear in them are used.
+local function objectivePoints(id, openTexts)
+  local all, matched = {}, {}
+  local function add(points, name)
+    local m = openTexts and textMatches(name, openTexts)
+    for _, p in ipairs(points) do
+      all[#all + 1] = p
+      if m then matched[#matched + 1] = p end
+    end
+  end
+  local obj = get(QDB, id, "objectives")
+  if type(obj) == "table" then
+    if type(obj[1]) == "table" then
+      for _, c in pairs(obj[1]) do
+        if type(c) == "table" and c[1] then add(npcPoints(c[1]), get(NDB, c[1], "name")) end
+      end
+    end
+    if type(obj[2]) == "table" then
+      for _, o in pairs(obj[2]) do
+        if type(o) == "table" and o[1] then add(objectPoints(o[1]), (o[2]) or get(ODB, o[1], "name")) end
+      end
+    end
+    if type(obj[3]) == "table" then
+      for _, it in pairs(obj[3]) do
+        if type(it) == "table" and it[1] then add(itemPoints(it[1]), get(IDB, it[1], "name")) end
+      end
+    end
+    if type(obj[5]) == "table" then
+      for _, kc in pairs(obj[5]) do
+        if type(kc) == "table" and type(kc[1]) == "table" then
+          local label = kc[3] or (kc[2] and get(NDB, kc[2], "name"))
+          for _, npc in pairs(kc[1]) do add(npcPoints(npc), label) end
+        end
+      end
+    end
+  end
+  local te = get(QDB, id, "triggerEnd")
+  if type(te) == "table" and type(te[2]) == "table" then
+    local pts = {}
+    spawnPoints(te[2], pts, te[1])
+    add(pts, te[1])
+  end
+  local extra = get(QDB, id, "extraObjectives")
+  if type(extra) == "table" then
+    for _, e in pairs(extra) do
+      if type(e) == "table" and type(e[1]) == "table" then
+        local pts = {}
+        spawnPoints(e[1], pts, e[3])
+        add(pts, e[3])
+      end
+    end
+  end
+  if #matched > 0 then return matched end
+  return all
+end
+P.objectivePoints = objectivePoints
+
+---------------------------------------------------------------------------------------------
+-- Planning
+---------------------------------------------------------------------------------------------
+
+local RUN = 7 -- yards per second on foot
+
+local giverWorkCache = {}
+
+-- Rough seconds to finish a quest once you have it, starting from its giver.
+local function workFromGiver(id, giverPt)
+  local cacheKey = id .. ":" .. floor(giverPt.x) .. ":" .. floor(giverPt.y)
+  if giverWorkCache[cacheKey] then return giverWorkCache[cacheKey] end
+  local pts = objectivePoints(id, nil)
+  local work
+  if #pts == 0 then
+    work = 20 -- talk-to or deliver quest
+    local fin = finisherPoints(id)
+    local _, d = nearest(fin, giverPt)
+    if d then work = work + d / RUN else work = 600 end
+  else
+    local _, d = nearest(pts, giverPt)
+    if not d then
+      work = nil -- objectives are somewhere we can't reach (another continent or a dungeon)
+    else
+      local nObj = 0
+      local obj = get(QDB, id, "objectives")
+      if type(obj) == "table" then
+        for _, g in pairs(obj) do if type(g) == "table" then for _ in pairs(g) do nObj = nObj + 1 end end end
+      end
+      work = 150 + 2 * d / RUN + 60 * max(0, nObj - 1)
+    end
+  end
+  giverWorkCache[cacheKey] = work or false
+  return work
+end
+
+-- Returns a sorted array of candidate steps (best first).
+-- Highest level of the enemies a quest has you fight (from its objectives).
+local dangerCache = {}
+local function dangerLevel(id)
+  if dangerCache[id] ~= nil then return dangerCache[id] or nil end
+  local top = 0
+  local function check(npc)
+    local lv = get(NDB, npc, "maxLevel") or get(NDB, npc, "minLevel")
+    local rank = get(NDB, npc, "rank")
+    if lv and lv < 100 and not (rank and rank >= 1 and rank ~= 4) then
+      if lv > top then top = lv end
+    end
+  end
+  local obj = get(QDB, id, "objectives")
+  if type(obj) == "table" then
+    if type(obj[1]) == "table" then
+      for _, c in pairs(obj[1]) do if type(c) == "table" and c[1] then check(c[1]) end end
+    end
+    if type(obj[5]) == "table" then
+      for _, kc in pairs(obj[5]) do
+        if type(kc) == "table" and type(kc[1]) == "table" then
+          for _, npc in pairs(kc[1]) do check(npc) end
+        end
+      end
+    end
+    if type(obj[3]) == "table" then
+      for _, it in pairs(obj[3]) do
+        local drops = type(it) == "table" and it[1] and get(IDB, it[1], "npcDrops")
+        if type(drops) == "table" then
+          local n = 0
+          for _, npc in pairs(drops) do
+            n = n + 1
+            if n > 8 then break end
+            check(npc)
+          end
+        end
+      end
+    end
+  end
+  dangerCache[id] = top > 0 and top or false
+  return top > 0 and top or nil
+end
+P.DangerLevel = dangerLevel
+
+function P.Plan(st)
+  local steps = {}
+  local pos = st.pos
+  if not pos then return steps end
+  local speed = st.speed or RUN
+  local function travel(pt, d)
+    if st.travelTime then
+      local t = st.travelTime(pt)
+      if t and t < math.huge then return t end
+    end
+    return (d or 0) / speed
+  end
+  local function markDanger(s)
+    if st.avoidDanger == false or not s.id then return false end
+    local lv = dangerLevel(s.id)
+    if lv and lv >= st.level + 3 then
+      s.danger = lv
+      return lv >= st.level + 5
+    end
+    return false
+  end
+
+  -- Turn-ins and objectives for quests already in the log.
+  for id, entry in pairs(st.log) do
+    if not st.ignored[id] then
+      local xp = P.QuestXP(id, st.level)
+      local name = entry.title or get(QDB, id, "name") or ("Quest " .. id)
+      if entry.complete then
+        local best, d = nearest(finisherPoints(id), pos)
+        if best then
+          steps[#steps + 1] = {
+            kind = "turnin", id = id, name = name, xp = xp, target = best, dist = d,
+            cost = travel(best.pt, d) + 10,
+          }
+        end
+      elseif not entry.failed then
+        local best, d = nearest(objectivePoints(id, entry.open), pos)
+        if best then
+          local remaining = max(1, entry.remaining or 1)
+          local work = min(600, max(40, remaining * 25))
+          -- Measured on this account: how long the quest really takes.
+          local measured = NS.Tools and NS.Tools.QuestTime(id)
+          if measured then work = min(900, max(30, (work + measured * 0.7) / 2)) end
+          local s = {
+            kind = "do", id = id, name = name, xp = xp, target = best, dist = d,
+            cost = travel(best.pt, d) + work, open = entry.open,
+          }
+          markDanger(s)
+          steps[#steps + 1] = s
+        end
+      end
+    end
+  end
+
+  -- New quests to pick up. Quests further away are grouped by zone, to suggest where to go next.
+  local zones = {}
+  if not st.logFull and P.index then
+    local range = st.pickupRange or 3000
+    for _, e in ipairs(P.index) do
+      if P.IsAvailable(e, st) then
+        local best, d = nearest(starterPoints(e.id, st.faction), pos)
+        if best then
+          local xp = P.QuestXP(e.id, st.level)
+          local s = {
+            kind = "pickup", id = e.id, name = get(QDB, e.id, "name") or ("Quest " .. e.id),
+            level = e.lvl, xp = xp, target = best, dist = d, chain = P.ChainXP(e.id, st.level),
+          }
+          if not markDanger(s) then
+            if d < range then
+              local work = workFromGiver(e.id, best.pt)
+              if work then
+                -- Picking up is quick; most of the value comes later, so count part of the work.
+                s.cost = travel(best.pt, d) + 8 + work * 0.5
+                steps[#steps + 1] = s
+              end
+            else
+              local m = best.pt.m
+              local z = zones[m]
+              if not z then
+                z = { xp = 0, n = 0, target = best, dist = d }
+                zones[m] = z
+              end
+              z.xp = z.xp + xp
+              z.n = z.n + 1
+              if d < z.dist then z.target, z.dist = best, d end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  -- Only worthy quests: drop pickups that give little XP for your level, or that are slow for
+  -- what they give compared with the other quests on offer.
+  st.worthy = {}
+  if st.worthyOnly ~= false then
+    local minXP = (st.xpMax or 0) * (st.minXPPct or 0.05)
+    local scores = {}
+    for _, s in ipairs(steps) do
+      if s.kind == "pickup" then scores[#scores + 1] = (s.xp + (s.chain or 0) * 0.5) / max(5, s.cost) end
+    end
+    table.sort(scores)
+    local median = scores[floor((#scores + 1) / 2)] or 0
+    local kept = {}
+    for _, s in ipairs(steps) do
+      local keep = true
+      if s.kind == "pickup" then
+        -- A quest that opens a valuable chain is worth it even when it gives little itself.
+        local worth = s.xp + (s.chain or 0) * 0.7
+        local sc = (s.xp + (s.chain or 0) * 0.5) / max(5, s.cost)
+        if worth < minXP or sc < median * 0.5 then keep = false end
+      end
+      if keep then kept[#kept + 1] = s end
+    end
+    steps = kept
+  end
+  for _, s in ipairs(steps) do
+    if s.kind == "pickup" then st.worthy[s.id] = true end
+  end
+
+  -- Next zone: when little is left nearby, point to the zone with the most quest XP for the trip.
+  local nearbyWork = 0
+  for _, s in ipairs(steps) do
+    if s.dist and s.dist < 1500 then nearbyWork = nearbyWork + 1 end
+  end
+  if nearbyWork < 2 and st.suggestZones ~= false then
+    local bestZ, bestScore
+    for m, z in pairs(zones) do
+      if m ~= pos.m and z.n >= 3 then
+        local t = travel(z.target.pt, z.dist)
+        local sc = z.xp / (t + 900)
+        if not bestScore or sc > bestScore then bestZ, bestScore = z, sc end
+      end
+    end
+    if bestZ then
+      local info = C_Map.GetMapInfo(bestZ.target.pt.m)
+      steps[#steps + 1] = {
+        kind = "zone", name = info and info.name or "Next zone", xp = bestZ.xp, count = bestZ.n,
+        target = bestZ.target, dist = bestZ.dist, cost = 1e6, zoneScore = bestScore,
+      }
+    end
+  end
+
+  -- Pick up every nearby quest (and hand in finished ones, which can unlock more) before
+  -- heading out to quest sites. Those come first, nearest first; everything else is ranked
+  -- by XP per second.
+  local hub = st.hubRange or 600
+  for _, s in ipairs(steps) do
+    if s.kind == "zone" then
+      s.score = 0
+    else
+      local chain = s.chain or 0
+      if s.kind == "turnin" and s.id then chain = P.ChainXP(s.id, st.level) * 0.6 end
+      s.score = (s.xp + chain * 0.5) / max(5, s.cost)
+      if s.kind == "turnin" then s.score = s.score * 1.3 end
+      if s.danger then s.score = s.score * 0.4 end
+    end
+    s.tier = ((s.kind == "pickup" or s.kind == "turnin") and s.dist <= hub) and 1 or 2
+  end
+  table.sort(steps, function(a, b)
+    if a.tier ~= b.tier then return a.tier < b.tier end
+    if a.tier == 1 then return a.dist < b.dist end
+    return a.score > b.score
+  end)
+  return steps
+end
+
+function P.QuestLevel(id) return get(QDB, id, "questLevel") end
+function P.QuestName(id) return get(QDB, id, "name") end
+
+---------------------------------------------------------------------------------------------
+-- Dungeons
+---------------------------------------------------------------------------------------------
+
+-- Raids, battlegrounds and places that aren't 5-player dungeons.
+local NOT_DUNGEON = {
+  ["Zul'Gurub"] = true, ["Onyxia's Lair"] = true, ["Blackwing Lair"] = true, ["Molten Core"] = true,
+  ["Temple of Ahn'Qiraj"] = true, ["Ruins of Ahn'Qiraj"] = true, ["Naxxramas"] = true,
+  ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Deeprun Tram"] = true,
+  ["Hall of Legends"] = true, ["Champions' Hall"] = true, ["Darkmoon Faire Island"] = true,
+  ["Molten Front"] = true, ["Brawl'gar Arena"] = true, ["Bizmo's Brawlpub"] = true,
+}
+
+P.dungeons = nil -- array of {id, name, quests = {entries}, minLvl, maxLvl, entrances = {points}}
+
+function P.BuildDungeons()
+  local source = NS.DungeonData or P.rawDungeons
+  if P.dungeons or not P.index or not source then return P.dungeons end
+  local byName = {}
+  for did, d in pairs(source) do
+    local name = type(d) == "table" and d[1]
+    if name and not NOT_DUNGEON[name] then
+      local ids = { [did] = true }
+      if type(d[2]) == "table" then for _, a in pairs(d[2]) do ids[a] = true end end
+      local entry = byName[name]
+      if not entry then
+        entry = { id = did, name = name, ids = {}, quests = {}, entrances = {} }
+        byName[name] = entry
+      end
+      for k in pairs(ids) do entry.ids[k] = true end
+      local locs = NS.DungeonData and d[3] or d[4]
+      if type(locs) == "table" then
+        for _, loc in pairs(locs) do
+          if type(loc) == "table" and loc[1] then
+            local pt = (function()
+              local uiMap = area2map[loc[1]]
+              if not uiMap then return nil end
+              local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, uiMap, CreateVector2D(loc[2] / 100, loc[3] / 100))
+              if ok and cont and world then
+                return { c = cont, x = world.x, y = world.y, m = uiMap, mx = loc[2] / 100, my = loc[3] / 100 }
+              end
+            end)()
+            if pt then entry.entrances[#entry.entrances + 1] = { pt = pt, label = name .. " entrance" } end
+          end
+        end
+      end
+    end
+  end
+  local list = {}
+  for _, entry in pairs(byName) do
+    for _, e in ipairs(P.index) do
+      if entry.ids[e.zone] then entry.quests[#entry.quests + 1] = e end
+    end
+    if #entry.quests > 0 then
+      local lv = {}
+      for _, e in ipairs(entry.quests) do lv[#lv + 1] = e.lvl end
+      table.sort(lv)
+      local lo = lv[math.max(1, math.floor(#lv * 0.2 + 0.5))]
+      local hi = lv[math.max(1, math.ceil(#lv * 0.8))]
+      entry.minLvl, entry.maxLvl = lo, math.max(lo, hi)
+      list[#list + 1] = entry
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.minLvl ~= b.minLvl then return a.minLvl < b.minLvl end
+    return a.name < b.name
+  end)
+  P.dungeons = list
+  return list
+end
+
+function P.DebugInfo()
+  local n = 0
+  for _ in pairs(area2map) do n = n + 1 end
+  local src = NS.DungeonData or P.rawDungeons
+  local ns = 0
+  if src then for _ in pairs(src) do ns = ns + 1 end end
+  return ("index %s, maps %d, dungeon data %d, dungeons %s"):format(
+    P.index and #P.index or "not ready", n, ns, P.dungeons and #P.dungeons or "not built")
+end
+
+function P.GetDungeon(id)
+  for _, d in ipairs(P.BuildDungeons() or {}) do if d.id == id then return d end end
+end
+
+-- Counts for the dungeon list: quests you can pick up now, have, need a higher level for.
+function P.DungeonStatus(d, st)
+  local ready, have, later, done = 0, 0, 0, 0
+  for _, e in ipairs(d.quests) do
+    if st.done[e.id] then done = done + 1
+    elseif st.log[e.id] then have = have + 1
+    elseif P.IsAvailable(e, st, true) then
+      if e.req <= st.level then ready = ready + 1 else later = later + 1 end
+    end
+  end
+  return ready, have, later, done
+end
+
+-- Route for a dungeon: every quest giver you can use now, nearest first, then the entrance.
+function P.PlanDungeon(st, d)
+  local steps = {}
+  local pos = st.pos
+  if not pos then return steps end
+  local todo = {}
+  for _, e in ipairs(d.quests) do
+    if e.req <= st.level and P.IsAvailable(e, st, true) then
+      local pts = starterPoints(e.id, st.faction)
+      if #pts > 0 then todo[#todo + 1] = { e = e, pts = pts } end
+    end
+  end
+  local here = pos
+  while #todo > 0 do
+    local bestI, bestP, bestD
+    for i, t in ipairs(todo) do
+      local p, dd = nearest(t.pts, here)
+      if dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
+    end
+    if not bestI then break end
+    local t = table.remove(todo, bestI)
+    steps[#steps + 1] = {
+      kind = "pickup", id = t.e.id, name = get(QDB, t.e.id, "name") or ("Quest " .. t.e.id),
+      level = t.e.lvl, xp = P.QuestXP(t.e.id, st.level), target = bestP,
+      dist = dist(bestP.pt, pos) or bestD, dungeon = d.id,
+    }
+    here = bestP.pt
+  end
+  local ent, dEnt = nearest(d.entrances, pos)
+  if ent then
+    steps[#steps + 1] = {
+      kind = "goto", name = d.name, target = ent, dist = dEnt, dungeon = d.id, xp = nil,
+    }
+  end
+  return steps
+end
+
+P.npcPoints = npcPoints
+P.nearest = nearest
+P.starterPoints = starterPoints
+P.objectPoints = objectPoints
+P.itemPoints = itemPoints
+P.makePoint = makePoint
+
+---------------------------------------------------------------------------------------------
+-- Quest chains: what a quest leads to, so a quick starter quest that opens a good chain counts.
+---------------------------------------------------------------------------------------------
+
+local followers, indexById
+local chainMemo, chainMemoLevel = {}, nil
+
+local function buildChains()
+  followers, indexById = {}, {}
+  if not P.index then return end
+  local function add(from, to)
+    if not from or from == 0 or not to or to == 0 or from == to then return end
+    local f = followers[from]
+    if not f then f = {} followers[from] = f end
+    f[#f + 1] = to
+  end
+  for _, e in ipairs(P.index) do
+    indexById[e.id] = e
+    local single = get(QDB, e.id, "preQuestSingle")
+    if type(single) == "table" then for _, q in pairs(single) do add(q, e.id) end end
+    local group = get(QDB, e.id, "preQuestGroup")
+    if type(group) == "table" then for _, q in pairs(group) do add(q, e.id) end end
+    add(e.id, get(QDB, e.id, "nextQuestInChain"))
+    add(e.id, get(QDB, e.id, "breadcrumbForQuestId"))
+  end
+end
+
+function P.Followers(id)
+  if not followers then buildChains() end
+  return followers[id]
+end
+
+-- XP of the quests this one opens up (counted at 60%, three steps deep).
+function P.ChainXP(id, level, depth, seen)
+  if not followers then buildChains() end
+  depth = depth or 0
+  if depth == 0 then
+    if chainMemoLevel ~= level then chainMemo, chainMemoLevel = {}, level end
+    if chainMemo[id] then return chainMemo[id] end
+  end
+  local total = 0
+  local list = followers[id]
+  if list and depth < 3 then
+    seen = seen or {}
+    for _, f in ipairs(list) do
+      local e = indexById[f]
+      if e and not seen[f] and e.lvl <= level + 5 and e.lvl >= level - 8 then
+        seen[f] = true
+        total = total + 0.6 * (P.QuestXP(f, level) + P.ChainXP(f, level, depth + 1, seen))
+      end
+    end
+  end
+  if depth == 0 then chainMemo[id] = total end
+  return total
+end
+
+-- Every quest before this one in its chain, plus the quest itself, first quest first.
+function P.ChainTo(id)
+  local out, seen = {}, {}
+  local function walk(q, d)
+    if seen[q] or d > 25 then return end
+    seen[q] = true
+    local single = get(QDB, q, "preQuestSingle")
+    if type(single) == "table" then
+      local first = nil
+      for _, p in pairs(single) do first = first or p end
+      if first then walk(first, d + 1) end
+    end
+    local group = get(QDB, q, "preQuestGroup")
+    if type(group) == "table" then for _, p in pairs(group) do walk(p, d + 1) end end
+    out[#out + 1] = q
+  end
+  walk(id, 0)
+  return out
+end
+
+---------------------------------------------------------------------------------------------
+-- Quest lists as guides: class quests, reputation, attunements, anything.
+---------------------------------------------------------------------------------------------
+
+-- Route through a list of quests: turn in what's done, work on what you have, pick up what you
+-- can, nearest first. Returns steps and how many quests need a higher level.
+function P.PlanList(st, ids, tag)
+  local steps, later = {}, 0
+  local pos = st.pos
+  if not pos then return steps, 0 end
+  local todo = {}
+  for _, id in ipairs(ids) do
+    if not st.done[id] then
+      local log = st.log[id]
+      local pts, kind
+      if log then
+        if log.complete then pts, kind = finisherPoints(id), "turnin"
+        else pts, kind = objectivePoints(id, log.open), "do" end
+      else
+        local e = (indexById and indexById[id]) or { id = id, req = get(QDB, id, "requiredLevel") or 1, lvl = get(QDB, id, "questLevel") or 1 }
+        if P.IsAvailable(e, st, true) then
+          if (e.req or 1) <= st.level then pts, kind = starterPoints(id, st.faction), "pickup"
+          else later = later + 1 end
+        end
+      end
+      if pts and #pts > 0 then todo[#todo + 1] = { id = id, pts = pts, kind = kind, open = log and log.open } end
+    end
+  end
+  local here = pos
+  while #todo > 0 do
+    local bestI, bestP, bestD
+    for i, t in ipairs(todo) do
+      local p, dd = nearest(t.pts, here)
+      if dd and (not bestD or dd < bestD) then bestI, bestP, bestD = i, p, dd end
+    end
+    if not bestI then break end
+    local t = table.remove(todo, bestI)
+    steps[#steps + 1] = {
+      kind = t.kind, id = t.id, name = get(QDB, t.id, "name") or ("Quest " .. t.id),
+      level = get(QDB, t.id, "questLevel"), xp = P.QuestXP(t.id, st.level), target = bestP,
+      dist = dist(bestP.pt, pos) or bestD, open = t.open, guide = tag,
+    }
+    here = bestP.pt
+  end
+  return steps, later
+end
+
+-- Your class's own quests.
+function P.ClassQuests()
+  local out = {}
+  for _, e in ipairs(P.index or {}) do
+    local classes = get(QDB, e.id, "requiredClasses")
+    if classes and classes ~= 0 then out[#out + 1] = e.id end
+  end
+  return out
+end
+
+-- Factions you can earn reputation with from quests: {factionID = {quest ids}}.
+function P.RepQuests()
+  local out = {}
+  for _, e in ipairs(P.index or {}) do
+    local rr = get(QDB, e.id, "reputationReward")
+    if type(rr) == "table" then
+      for _, r in pairs(rr) do
+        local fid, val = type(r) == "table" and r[1], type(r) == "table" and r[2]
+        if fid and val and val > 0 then
+          out[fid] = out[fid] or {}
+          table.insert(out[fid], e.id)
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- Attunement chains, found by the name of their last quest.
+local ATTUNEMENTS = {
+  { name = "Molten Core", last = { "Attunement to the Core" } },
+  { name = "Onyxia's Lair", last = { "Blood of the Black Dragon Champion", "Drakefire Amulet" } },
+  { name = "Upper Blackrock Spire", last = { "Seal of Ascension" } },
+  { name = "Blackwing Lair", last = { "Blackhand's Command" } },
+  { name = "Scarlet Monastery key", last = { "The Scarlet Key" } },
+  { name = "Scholomance key", last = { "The Key to Scholomance" } },
+  { name = "Searing Gorge key", last = { "Dark Iron Legacy" } },
+}
+
+function P.Attunements()
+  local byName = {}
+  for _, e in ipairs(P.index or {}) do
+    local n = get(QDB, e.id, "name")
+    if n then byName[n] = byName[n] or e.id end
+  end
+  local out = {}
+  for _, a in ipairs(ATTUNEMENTS) do
+    for _, last in ipairs(a.last) do
+      local id = byName[last]
+      if id then out[#out + 1] = { name = a.name, quests = P.ChainTo(id) } break end
+    end
+  end
+  return out
+end
+
+---------------------------------------------------------------------------------------------
+-- Names for Lookup, quest rewards, rares and bosses (read once, in the background).
+---------------------------------------------------------------------------------------------
+
+P.names = nil          -- { {kind, id, lower name, name} }
+P.rewards = {}         -- quest id -> {item ids}
+P.rares = nil          -- { {id, name, minLevel, maxLevel, elite} }
+P.zoneElites = {}      -- zone id -> {npc ids}
+
+local lookupWaiting = {}
+function P.BuildLookup(onDone)
+  if P.names then if onDone then onDone() end return end
+  if onDone then lookupWaiting[#lookupWaiting + 1] = onDone end
+  if P.lookupBuilding then return end
+  P.lookupBuilding = true
+  local names, rares, rewards, zoneElites, zoneNpcs, mounts, pets, treasure = {}, {}, {}, {}, {}, {}, {}, {}
+  local co = coroutine.create(function()
+    local n = 0
+    local function step() n = n + 1 if n % 400 == 0 then coroutine.yield() end end
+    for _, e in ipairs(P.index or {}) do
+      local nm = get(QDB, e.id, "name")
+      if nm then names[#names + 1] = { "quest", e.id, nm:lower(), nm } end
+      step()
+    end
+    for _, id in ipairs(NDB.GetAllIds and NDB.GetAllIds() or {}) do
+      local nm = get(NDB, id, "name")
+      if nm then
+        names[#names + 1] = { "npc", id, nm:lower(), nm }
+        local rank = get(NDB, id, "rank")
+        if rank == 2 or rank == 4 then
+          rares[#rares + 1] = { id = id, name = nm, minLevel = get(NDB, id, "minLevel") or 1,
+            maxLevel = get(NDB, id, "maxLevel") or 1, elite = rank == 2 }
+        end
+        local z = get(NDB, id, "zoneID")
+        if z then
+          if rank and rank >= 1 then zoneElites[z] = zoneElites[z] or {} table.insert(zoneElites[z], id) end
+          zoneNpcs[z] = zoneNpcs[z] or {}
+          table.insert(zoneNpcs[z], id)
+        end
+      end
+      step()
+    end
+    if ODB.GetAllIds then
+      for _, id in ipairs(ODB.GetAllIds()) do
+        local nm = get(ODB, id, "name")
+        if nm and get(ODB, id, "spawns") then
+          names[#names + 1] = { "object", id, nm:lower(), nm }
+          if nm:find("Chest") or nm:find("Strongbox") or nm:find("Treasure") or nm:find("Footlocker") then
+            treasure[#treasure + 1] = id
+          end
+        end
+        step()
+      end
+    end
+    if IDB.GetAllIds then
+      for _, id in ipairs(IDB.GetAllIds()) do
+        local nm = get(IDB, id, "name")
+        if nm then names[#names + 1] = { "item", id, nm:lower(), nm } end
+        if nm and get(IDB, id, "class") == 15 then
+          local req, flags, ilvl = get(IDB, id, "requiredLevel"), get(IDB, id, "flags") or 0, get(IDB, id, "itemLevel")
+          local entry = { id = id, name = nm, req = req, vendors = get(IDB, id, "vendors"), drops = get(IDB, id, "npcDrops"),
+            quests = get(IDB, id, "questRewards") }
+          if (req == 40 or req == 60) and floor(flags / 64) % 2 == 1 then
+            mounts[#mounts + 1] = entry
+          elseif ilvl == 20 and not req and (nm:find("Carrier") or nm:find("Cage") or nm:find("Crate") or nm:find("Egg")
+            or nm:find("Box") or nm:find("Whistle") or nm:find("Hatchling") or nm:find("Bombling") or nm:find("Pup")) then
+            pets[#pets + 1] = entry
+          end
+        end
+        local qr = get(IDB, id, "questRewards")
+        if type(qr) == "table" then
+          for _, q in pairs(qr) do rewards[q] = rewards[q] or {} table.insert(rewards[q], id) end
+        end
+        step()
+      end
+    end
+  end)
+  local driver = CreateFrame("Frame")
+  driver:SetScript("OnUpdate", function(self)
+    local ok, err = coroutine.resume(co)
+    if not ok then self:SetScript("OnUpdate", nil) P.lookupBuilding = false geterrorhandler()(err) return end
+    if coroutine.status(co) == "dead" then
+      self:SetScript("OnUpdate", nil)
+      P.names, P.rares, P.rewards, P.zoneElites = names, rares, rewards, zoneElites
+      P.zoneNpcs, P.mounts, P.pets, P.treasure = zoneNpcs, mounts, pets, treasure
+      P.lookupBuilding = false
+      local waiting = lookupWaiting
+      lookupWaiting = {}
+      for _, fn in ipairs(waiting) do pcall(fn) end
+    end
+  end)
+end
+
+local KIND_ORDER = { quest = 1, npc = 2, object = 3, item = 4 }
+
+function P.Search(text, limit)
+  if not P.names or not text or #text < 2 then return {} end
+  local q = text:lower()
+  local out = {}
+  for _, row in ipairs(P.names) do
+    local s, e = row[3]:find(q, 1, true)
+    if s then
+      out[#out + 1] = { kind = row[1], id = row[2], name = row[4], exact = (s == 1 and e == #row[3]), starts = s == 1 }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.exact ~= b.exact then return a.exact end
+    if a.starts ~= b.starts then return a.starts end
+    if a.kind ~= b.kind then return KIND_ORDER[a.kind] < KIND_ORDER[b.kind] end
+    return a.name < b.name
+  end)
+  local cut = {}
+  for i = 1, math.min(limit or 60, #out) do cut[i] = out[i] end
+  return cut, #out
+end
+
+-- Where to go for a Lookup result: its nearest point, and a short label.
+function P.PointsFor(kind, id, faction)
+  if kind == "npc" then return npcPoints(id)
+  elseif kind == "object" then return objectPoints(id)
+  elseif kind == "quest" then return starterPoints(id, faction or "H")
+  elseif kind == "item" then
+    local out = {}
+    for _, p in ipairs(itemPoints(id)) do out[#out + 1] = p end
+    local vendors = get(IDB, id, "vendors")
+    if type(vendors) == "table" then
+      for _, v in pairs(vendors) do for _, p in ipairs(npcPoints(v)) do out[#out + 1] = p end end
+    end
+    return out
+  end
+  return {}
+end
+
+-- Every zone map the quest data knows, with its name.
+local zoneList
+function P.Zones()
+  if zoneList then return zoneList end
+  zoneList = {}
+  local seen = {}
+  for _, m in pairs(area2map) do
+    if not seen[m] then
+      seen[m] = true
+      local info = C_Map.GetMapInfo(m)
+      if info and info.name and info.mapType == (Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3) then
+        zoneList[#zoneList + 1] = { id = m, name = info.name }
+      end
+    end
+  end
+  table.sort(zoneList, function(a, b) return a.name < b.name end)
+  return zoneList
+end
+
+-- Level range of a zone, from its quests (middle 80%).
+local levelCache = {}
+function P.ZoneLevels(mapID)
+  if levelCache[mapID] ~= nil then return levelCache[mapID] or nil end
+  if C_Map.GetMapLevels then
+    local ok, lo, hi = pcall(C_Map.GetMapLevels, mapID)
+    if ok and lo and hi and lo > 0 then levelCache[mapID] = { lo, hi } return levelCache[mapID] end
+  end
+  local lv = {}
+  for _, e in ipairs(P.index or {}) do
+    local pts = starterPoints(e.id, (NS.Core and NS.Core.state.faction) or "H")
+    if pts[1] and pts[1].pt.m == mapID then lv[#lv + 1] = e.lvl end
+  end
+  if #lv < 4 then levelCache[mapID] = false return nil end
+  table.sort(lv)
+  levelCache[mapID] = { lv[math.max(1, floor(#lv * 0.1 + 0.5))], lv[math.max(1, math.ceil(#lv * 0.9))] }
+  return levelCache[mapID]
+end
+
+-- Quests you can pick up whose giver stands on this map (for map markers).
+function P.PickupsOnMap(st, mapID)
+  local out = {}
+  for _, e in ipairs(P.index or {}) do
+    if P.IsAvailable(e, st) then
+      for _, p in ipairs(starterPoints(e.id, st.faction)) do
+        if p.pt.m == mapID then out[#out + 1] = { id = e.id, pt = p.pt, label = p.label, lvl = e.lvl } break end
+      end
+    end
+  end
+  return out
+end
+
+---------------------------------------------------------------------------------------------
+-- Exploration: spots on the zone map you haven't uncovered. The game only lists what you HAVE
+-- explored, so spots are a grid over the zone, minus explored areas, kept to places where
+-- NPCs live (so the sea and the map's empty corners don't count).
+---------------------------------------------------------------------------------------------
+
+local mapToAreas
+function P.UnexploredSpots(mapID)
+  if not (C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures) then return nil, "no exploration data in this game" end
+  if not P.zoneNpcs then return nil, "reading data" end
+  if not mapToAreas then
+    mapToAreas = {}
+    for area, m in pairs(area2map) do mapToAreas[m] = mapToAreas[m] or {} table.insert(mapToAreas[m], area) end
+  end
+  local land = {}
+  for _, area in ipairs(mapToAreas[mapID] or {}) do
+    for _, npc in ipairs(P.zoneNpcs[area] or {}) do
+      for _, p in ipairs(npcPoints(npc)) do
+        if p.pt.m == mapID then land[#land + 1] = { p.pt.mx, p.pt.my } end
+      end
+    end
+  end
+  if #land == 0 then return {}, nil end
+  local rects = {}
+  for _, t in ipairs(C_MapExplorationInfo.GetExploredMapTextures(mapID) or {}) do
+    rects[#rects + 1] = { t.offsetX / 1002, t.offsetY / 668, (t.offsetX + t.textureWidth) / 1002, (t.offsetY + t.textureHeight) / 668 }
+  end
+  local spots = {}
+  for gx = 1, 19 do
+    for gy = 1, 13 do
+      local x, y = gx / 20, gy / 14
+      local covered = false
+      for _, r in ipairs(rects) do
+        if x >= r[1] and x <= r[3] and y >= r[2] and y <= r[4] then covered = true break end
+      end
+      if not covered then
+        for _, l in ipairs(land) do
+          if math.abs(l[1] - x) < 0.05 and math.abs(l[2] - y) < 0.05 then
+            local pt = makePoint(mapID, x * 100, y * 100)
+            if pt then spots[#spots + 1] = { pt = pt, label = "Unexplored area" } end
+            break
+          end
+        end
+      end
+    end
+  end
+  return spots, nil, #rects
+end
+
+-- Dungeon details: bosses (elites in the dungeon that quests ask for, or boss rank) and rewards.
+function P.DungeonDetails(d)
+  local bosses, seen = {}, {}
+  local wanted = {}
+  for _, e in ipairs(d.quests) do
+    local obj = get(QDB, e.id, "objectives")
+    if type(obj) == "table" and type(obj[1]) == "table" then
+      for _, c in pairs(obj[1]) do if type(c) == "table" then wanted[c[1]] = true end end
+    end
+    if type(obj) == "table" and type(obj[3]) == "table" then
+      for _, it in pairs(obj[3]) do
+        local drops = type(it) == "table" and get(IDB, it[1], "npcDrops")
+        if type(drops) == "table" then for _, npc in pairs(drops) do wanted[npc] = true end end
+      end
+    end
+  end
+  local function spawnCount(npc)
+    local sp = get(NDB, npc, "spawns")
+    local n = 0
+    if type(sp) == "table" then for _, list in pairs(sp) do if type(list) == "table" then n = n + #list end end end
+    return n
+  end
+  for z in pairs(d.ids) do
+    for _, npc in ipairs(P.zoneElites[z] or {}) do
+      local rank = get(NDB, npc, "rank")
+      -- A boss: boss rank, or an elite that stands in one place (one or two spawns).
+      if not seen[npc] and (rank == 3 or (rank == 1 and spawnCount(npc) <= 2)) then
+        seen[npc] = true
+        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel") }
+      end
+    end
+  end
+  for npc in pairs(wanted) do
+    if not seen[npc] and (get(NDB, npc, "rank") or 0) >= 1 and spawnCount(npc) <= 2 then
+      local z = get(NDB, npc, "zoneID")
+      if z and d.ids[z] then
+        seen[npc] = true
+        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel") }
+      end
+    end
+  end
+  -- Trash shares a first word (Deviate Viper, Deviate Adder...); titles like Lord don't count.
+  local TITLES = { Lord = 1, Lady = 1, King = 1, Queen = 1, Prince = 1, Princess = 1, Baron = 1, Baroness = 1, High = 1,
+    Grand = 1, Highlord = 1, Overlord = 1, Captain = 1, General = 1, Commander = 1, Archmage = 1, Warchief = 1, Chief = 1, Emperor = 1, Ambassador = 1 }
+  local firstCount = {}
+  for _, b in ipairs(bosses) do
+    local w = (b.name or ""):match("^(%S+)")
+    if w then firstCount[w] = (firstCount[w] or 0) + 1 end
+  end
+  local kept = {}
+  for _, b in ipairs(bosses) do
+    local w = (b.name or ""):match("^(%S+)")
+    if (get(NDB, b.id, "rank") == 3) or not w or TITLES[w] or (firstCount[w] or 0) < 3 then kept[#kept + 1] = b end
+  end
+  bosses = kept
+  table.sort(bosses, function(a, b) return (a.level or 0) < (b.level or 0) end)
+  local quests = {}
+  for _, e in ipairs(d.quests) do
+    quests[#quests + 1] = { id = e.id, name = get(QDB, e.id, "name"), level = e.lvl, req = e.req,
+      rewards = P.rewards[e.id], chain = #P.ChainTo(e.id) }
+  end
+  table.sort(quests, function(a, b) return (a.level or 0) < (b.level or 0) end)
+  return bosses, quests
+end
+
+function P.Entities() return QDB, NDB, ODB, IDB end

@@ -1,0 +1,18 @@
+name: Bad walking route
+description: The line goes the wrong way, through a wall, or into an enemy town
+labels: [route]
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the game
+      description: Stand where the route goes wrong, then `/sl report` and paste it here. It holds your map position.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Where should it have gone?
+    validations:
+      required: true

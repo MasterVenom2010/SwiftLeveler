@@ -1,0 +1,184 @@
+-- Swift Leveler: bug reports and the step recorder.
+--  * /sl report (or the ! button) opens a report you can copy: version, where you are, the
+--    current step and the last errors.
+--  * The recorder (on your computer only) times each step and how long each quest took to
+--    finish. The planner uses those times for your next characters, and the Stats page shows them.
+
+local ADDON, NS = ...
+local T = {}
+NS.Tools = T
+
+NS.errors = NS.errors or {}
+function T.AddError(text)
+  table.insert(NS.errors, 1, date("%H:%M:%S") .. " " .. tostring(text))
+  while #NS.errors > 8 do table.remove(NS.errors) end
+end
+
+---------------------------------------------------------------------------------------------
+-- Report window
+---------------------------------------------------------------------------------------------
+
+local report
+function T.ReportText()
+  local Core, st = NS.Core, NS.Core.state
+  local lines = {}
+  local function add(s) lines[#lines + 1] = s end
+  local version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version")) or "?"
+  local build, _, _, iface = GetBuildInfo()
+  add(("Swift Leveler %s, game %s (%s), %s"):format(version, tostring(build), tostring(iface), GetLocale and GetLocale() or ""))
+  local _, class = UnitClass("player")
+  local _, race = UnitRace("player")
+  add(("Character: level %d %s %s, %s"):format(UnitLevel("player"), race or "?", class or "?", UnitFactionGroup("player") or "?"))
+  local p = Core.PlayerPoint()
+  if p then
+    local info = C_Map.GetMapInfo(p.m)
+    add(("Where: %s (%d) %.1f, %.1f"):format(info and info.name or "?", p.m, p.mx * 100, p.my * 100))
+  else
+    add("Where: position hidden")
+  end
+  local cur = Core.current
+  if cur then
+    add(("Step: %s %s (quest %s), %s yd away"):format(cur.kind or "?", cur.name or "?", tostring(cur.id), cur.dist and math.floor(cur.dist) or "?"))
+  else
+    add("Step: none")
+  end
+  local c = SwiftLevelerCharDB
+  add(("Mode: %s"):format(c.dungeon and "dungeon" or c.guideList and ("guide " .. c.guideList.name) or c.point and "going to a place" or c.focus and "your pick" or "best route"))
+  add(("Quest log: %d/%d, data: %s"):format(st.logCount or 0, st.logMax or 0, NS.Planner.DebugInfo()))
+  add(("Walking routes: %s"):format(NS.Paths and NS.Paths.NavSource and (NS.Paths.NavSource() or "off") or "?"))
+  add("Last errors:")
+  if #NS.errors == 0 then add("  none") end
+  for _, e in ipairs(NS.errors) do add("  " .. e:gsub("\n", " | ")) end
+  add("What happened (please write it here): ")
+  return table.concat(lines, "\n")
+end
+
+T.ISSUES = "https://github.com/MasterVenom2010/SwiftLeveler/issues/new/choose"
+
+function T.ShowReport()
+  if not report then
+    report = CreateFrame("Frame", "SwiftLevelerReport", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    report:SetSize(520, 330)
+    report:SetPoint("CENTER")
+    report:SetFrameStrata("DIALOG")
+    report:EnableMouse(true)
+    report:SetMovable(true)
+    report:RegisterForDrag("LeftButton")
+    report:SetScript("OnDragStart", report.StartMoving)
+    report:SetScript("OnDragStop", report.StopMovingOrSizing)
+    NS.UI.setBackdrop(report, { 0.035, 0.045, 0.065, 0.97 }, { 0.2, 0.6, 0.9, 1 })
+    tinsert(UISpecialFrames, "SwiftLevelerReport")
+    local title = report:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 12, -10)
+    title:SetText("|cff33ccffSwift Leveler|r bug report")
+    local hint = report:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", 12, -32)
+    hint:SetText("Press Ctrl+C to copy it, then open a new issue at the address below and paste it there.")
+    local url = CreateFrame("EditBox", nil, report, "InputBoxTemplate")
+    url:SetPoint("TOPLEFT", 18, -48)
+    url:SetSize(480, 20)
+    url:SetAutoFocus(false)
+    url:SetText(T.ISSUES)
+    url:SetScript("OnTextChanged", function(self) if self:GetText() ~= T.ISSUES then self:SetText(T.ISSUES) self:HighlightText() end end)
+    url:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    url:SetScript("OnEscapePressed", function() report:Hide() end)
+    local close = CreateFrame("Button", nil, report, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+    local scroll = CreateFrame("ScrollFrame", nil, report, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 12, -76)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 12)
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetMultiLine(true)
+    box:SetFontObject("ChatFontNormal")
+    box:SetWidth(470)
+    box:SetAutoFocus(true)
+    box:SetScript("OnEscapePressed", function() report:Hide() end)
+    scroll:SetScrollChild(box)
+    report.box = box
+  end
+  report.box:SetText(T.ReportText())
+  report:Show()
+  report.box:SetFocus()
+  report.box:HighlightText()
+end
+
+---------------------------------------------------------------------------------------------
+-- Recorder
+---------------------------------------------------------------------------------------------
+
+local last = nil      -- { kind, id, name, start, xp, level, map }
+local accepted = {}   -- quest id -> GetTime() when accepted this session
+
+local function totalXP()
+  return UnitXP("player"), UnitLevel("player")
+end
+
+function T.StepChanged(newStep)
+  if SwiftLevelerDB.recorder == false then last = nil return end
+  local now = GetTime()
+  if last then
+    local secs = now - last.start
+    if secs > 3 and secs < 7200 then
+      local xp, level = totalXP()
+      local gained = (level == last.level) and math.max(0, xp - last.xp) or nil
+      SwiftLevelerDB.recLog = SwiftLevelerDB.recLog or {}
+      local log = SwiftLevelerDB.recLog
+      log[#log + 1] = { last.kind, last.id or 0, math.floor(secs), gained or -1, last.map or 0, last.level, time() }
+      while #log > 1500 do table.remove(log, 1) end
+    end
+  end
+  if newStep then
+    local xp, level = totalXP()
+    local p = NS.Core.state.pos
+    last = { kind = newStep.kind, id = newStep.id, name = newStep.name, start = now, xp = xp, level = level, map = p and p.m }
+  else
+    last = nil
+  end
+end
+
+function T.QuestAccepted(id) if id then accepted[id] = GetTime() end end
+
+-- When a quest in the log turns complete, remember how long it took from accepting it.
+function T.CheckCompleted(log)
+  if SwiftLevelerDB.recorder == false then return end
+  for id, entry in pairs(log) do
+    if entry.complete and accepted[id] then
+      local secs = GetTime() - accepted[id]
+      accepted[id] = nil
+      if secs > 10 and secs < 5400 then
+        SwiftLevelerDB.questTimes = SwiftLevelerDB.questTimes or {}
+        local old = SwiftLevelerDB.questTimes[id]
+        SwiftLevelerDB.questTimes[id] = old and math.floor((old + secs) / 2) or math.floor(secs)
+      end
+    end
+  end
+end
+
+-- Measured time to finish a quest (from this account), or nil.
+function T.QuestTime(id)
+  local t = SwiftLevelerDB and SwiftLevelerDB.questTimes and SwiftLevelerDB.questTimes[id]
+  return t
+end
+
+-- Summary for the Stats page.
+function T.Stats()
+  local log = SwiftLevelerDB.recLog or {}
+  local byKind, byMap, total, xpTotal, xpTime = {}, {}, 0, 0, 0
+  for _, r in ipairs(log) do
+    local kind, secs, xp, map = r[1], r[3], r[4], r[5]
+    total = total + secs
+    local k = byKind[kind] or { n = 0, secs = 0 }
+    k.n, k.secs = k.n + 1, k.secs + secs
+    byKind[kind] = k
+    if xp and xp >= 0 then
+      xpTotal, xpTime = xpTotal + xp, xpTime + secs
+      local m = byMap[map] or { xp = 0, secs = 0 }
+      m.xp, m.secs = m.xp + xp, m.secs + secs
+      byMap[map] = m
+    end
+  end
+  local slow = {}
+  for id, secs in pairs(SwiftLevelerDB.questTimes or {}) do slow[#slow + 1] = { id = id, secs = secs } end
+  table.sort(slow, function(a, b) return a.secs > b.secs end)
+  return { steps = #log, total = total, xpPerHour = xpTime > 0 and xpTotal / xpTime * 3600 or nil, byKind = byKind, byMap = byMap, slow = slow }
+end

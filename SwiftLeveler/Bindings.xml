@@ -1,0 +1,27 @@
+<Bindings>
+  <Binding name="SWIFTLEVELER_TOGGLE" header="SWIFTLEVELER" category="ADDONS">
+    SwiftLevelerCharDB.hidden = not SwiftLevelerCharDB.hidden
+    SlashCmdList.SWIFTLEVELER("__apply")
+  </Binding>
+  <Binding name="SWIFTLEVELER_HUB" category="ADDONS">
+    SlashCmdList.SWIFTLEVELER("guides")
+  </Binding>
+  <Binding name="SWIFTLEVELER_SKIP" category="ADDONS">
+    SlashCmdList.SWIFTLEVELER("skip")
+  </Binding>
+  <Binding name="SWIFTLEVELER_BEST" category="ADDONS">
+    SlashCmdList.SWIFTLEVELER("best")
+  </Binding>
+  <Binding name="SWIFTLEVELER_PAD" category="ADDONS">
+    SlashCmdList.SWIFTLEVELER("__pad")
+  </Binding>
+  <Binding name="SWIFTLEVELER_SETTINGS" category="ADDONS">
+    SlashCmdList.SWIFTLEVELER("settings")
+  </Binding>
+  <Binding name="CLICK SwiftLevelerItemButton:LeftButton" category="ADDONS">
+  </Binding>
+  <Binding name="CLICK SwiftLevelerTargetButton:LeftButton" category="ADDONS">
+  </Binding>
+  <Binding name="CLICK SwiftLevelerHearthButton:LeftButton" category="ADDONS">
+  </Binding>
+</Bindings>

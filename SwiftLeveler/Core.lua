@@ -1,0 +1,1127 @@
+-- Swift Leveler: events, game state, auto accept/turn-in and slash commands.
+
+local ADDON, NS = ...
+local GetItemCount, GetItemInfo, GetItemIcon, GetItemSpell = NS.API.GetItemCount, NS.API.GetItemInfo, NS.API.GetItemIcon, NS.API.GetItemSpell
+local P = NS.Planner
+local floor = math.floor
+local Core = {}
+NS.Core = Core
+
+local defaults = {
+  autoAccept = true,
+  autoTurnIn = true,
+  skipElite = true,
+  worthyOnly = true,
+  minXPPct = 5,
+  showArrow = true,
+  blizzardPin = false,
+  locked = false,
+  scale = 1,
+  markers = true,
+  guide = "line",
+  markerScale = 1,
+  far = true,
+  mapPins = true,
+  mapDots = true,
+  useFlights = true,
+  useHearth = true,
+  avoidDanger = true,
+  suggestZones = true,
+  autoReward = true,
+  trainReminder = true,
+  repairReminder = true,
+  rareAlerts = true,
+  itemButton = true,
+  minimapButton = true,
+  talentAdvice = true,
+  flightTimer = true,
+  sellJunk = true,
+  autoRepair = true,
+  partySync = true,
+  bagWarning = true,
+  instantText = true,
+  fastLoot = true,
+  craftHelper = true,
+  useBoats = true,
+  useTeleports = true,
+  deathHelper = true,
+  tomtom = true,
+  tooltips = true,
+  gearAdvice = true,
+  extraButtons = true,
+  acceptSummons = true,
+  acceptRes = true,
+  acceptInvites = true,
+  compact = false,
+  declineInvites = false,
+  declineDuels = false,
+  declineGuild = false,
+  skin = "swift",
+  scheme = "dusk",
+  opacity = 1,
+  learnPaths = true,
+  usePaths = true,
+  useSPF = true,
+  miniTrail = true,
+  questMarkers = true,
+  miniMarkers = false,
+  mapServices = false,
+  mapRares = false,
+  mapTreasure = false,
+  mapCoords = true,
+  skipGossip = true,
+  hideErrors = true,
+  bgRelease = true,
+  guildRepair = false,
+  recorder = true,
+  reduceMotion = false,
+  showBorder = true,
+  showHeader = true,
+  guideTabs = true,
+  windowStyle = "standard",
+  frameWidth = 340,
+  font = "game",
+  lineStyle = "arrows",
+  usePolestarNav = true,
+  lineEta = true,
+  avoidEnemyTowns = true,
+  routeStyle = "fastest",
+  followEUI = true,
+  revealMap = false,
+}
+
+local ready = false
+local state = { done = {}, log = {}, ignored = {} }
+Core.state = state
+Core.steps = {}
+Core.current = nil
+
+local function msg(text)
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffSwift Leveler:|r " .. text)
+end
+Core.msg = msg
+
+---------------------------------------------------------------------------------------------
+-- Game state
+---------------------------------------------------------------------------------------------
+
+local function readCompleted()
+  wipe(state.done)
+  if C_QuestLog.GetAllCompletedQuestIDs then
+    for _, id in ipairs(C_QuestLog.GetAllCompletedQuestIDs() or {}) do state.done[id] = true end
+  elseif GetQuestsCompleted then
+    GetQuestsCompleted(state.done)
+  end
+end
+
+local function readLog()
+  wipe(state.log)
+  local count = 0
+  local n = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
+  for i = 1, n do
+    local id, title, isHeader, isComplete, failed
+    if C_QuestLog.GetInfo then
+      local info = C_QuestLog.GetInfo(i)
+      if info then
+        id, title, isHeader = info.questID, info.title, info.isHeader
+        isComplete = info.isComplete
+      end
+    else
+      local t, _, _, hdr, _, comp, _, qid = GetQuestLogTitle(i)
+      id, title, isHeader, isComplete = qid, t, hdr, comp
+    end
+    if id and id > 0 and not isHeader then
+      count = count + 1
+      if C_QuestLog.IsComplete then isComplete = C_QuestLog.IsComplete(id) end
+      if C_QuestLog.IsFailed then failed = C_QuestLog.IsFailed(id) end
+      if isComplete == -1 then failed, isComplete = true, false end
+      local open, remaining = {}, 0
+      local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+      if objectives then
+        for _, o in ipairs(objectives) do
+          if not o.finished and o.text then
+            open[#open + 1] = o.text
+            remaining = remaining + math.max(1, (o.numRequired or 1) - (o.numFulfilled or 0))
+          end
+        end
+        if #objectives > 0 and #open == 0 and isComplete == nil then isComplete = true end
+      end
+      state.log[id] = {
+        title = title, complete = isComplete and isComplete ~= 0 or false, failed = failed,
+        open = open, remaining = remaining,
+      }
+    end
+  end
+  local maxQuests = (C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()) or 20
+  state.logFull = count >= maxQuests
+  state.logCount, state.logMax = count, maxQuests
+end
+
+local function readPlayer()
+  state.level = UnitLevel("player")
+  state.faction = UnitFactionGroup("player") == "Alliance" and "A" or "H"
+  local range = 8
+  if UnitQuestTrivialLevelRange then
+    range = UnitQuestTrivialLevelRange("player") or range
+  elseif GetQuestGreenRange then
+    range = GetQuestGreenRange() or range
+  end
+  state.trivialRange = range
+  state.skipElite = SwiftLevelerDB.skipElite
+  state.ignored = SwiftLevelerCharDB.ignored
+  SwiftLevelerCharDB.notOffered = SwiftLevelerCharDB.notOffered or {}
+  state.notOffered = SwiftLevelerCharDB.notOffered
+  state.worthyOnly = SwiftLevelerDB.worthyOnly
+  state.minXPPct = (SwiftLevelerDB.minXPPct or 5) / 100
+  state.xpMax = UnitXPMax("player")
+  state.speed = 7
+  if IsMounted and IsMounted() then state.speed = 10.5 end
+  state.avoidDanger = SwiftLevelerDB.avoidDanger
+  state.suggestZones = SwiftLevelerDB.suggestZones and not state.suggestZonesOff
+  if NS.Travel and not state.travelTime then
+    state.travelTime = function(pt) return (NS.Travel.Best(state.pos, pt, state.speed)) end
+  end
+end
+
+-- Before a far trip: take a flight path or use the Hearthstone when that is faster.
+local function travelStep(step)
+  if not NS.Travel or not step or not step.target or not state.pos then return nil end
+  if UnitOnTaxi and UnitOnTaxi("player") then return nil end
+  local secs, mode, info = NS.Travel.Best(state.pos, step.target.pt, state.speed)
+  local mins = math.ceil(secs / 60)
+  if mode == "fly" then
+    return {
+      kind = "fly", name = "Fly to " .. (info.toName or "the flight master near it"),
+      target = { pt = info.from, label = info.fromName and ("Flight master: " .. info.fromName) or "Flight master" },
+      note = ("Faster than walking to %s. About %d min in all."):format(step.name or "your next stop", mins),
+      after = step,
+    }
+  elseif mode == "boat" then
+    return {
+      kind = "boat", name = ("Take the %s to %s"):format((info.kind or "boat"):lower(), (info.toName or "the other side"):gsub(" docks", ""):gsub(" zeppelin tower", "")),
+      target = { pt = info.from, label = info.fromName },
+      note = ("Fastest way to %s. About %d min in all, with the wait."):format(step.name or "your next stop", mins),
+      after = step,
+    }
+  elseif mode == "teleport" then
+    return {
+      kind = "hearth", name = "Cast " .. (info.name or "your teleport"), spell = info.spell,
+      note = ("The fastest way to %s. About %d min in all."):format(step.name or "your next stop", mins),
+      after = step,
+    }
+  elseif mode == "hearth" then
+    local home = SwiftLevelerCharDB.home
+    return {
+      kind = "hearth", name = "Use your Hearthstone", hearth = true,
+      note = ("Home to %s is the fastest way to %s."):format(home and home.name or "your inn", step.name or "your next stop"),
+      after = step,
+    }
+  end
+  return nil
+end
+
+-- Player position as a planner point, or nil (for example inside a dungeon).
+function Core.PlayerPoint()
+  local mapID = C_Map.GetBestMapForUnit("player")
+  if not mapID then return nil end
+  local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+  if not pos then return nil end
+  local x, y = pos:GetXY()
+  local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, mapID, pos)
+  if not ok or not cont or not world then return nil end
+  return { c = cont, x = world.x, y = world.y, m = mapID, mx = x, my = y }
+end
+
+---------------------------------------------------------------------------------------------
+-- Planning loop
+---------------------------------------------------------------------------------------------
+
+local dirtyLog, dirtyDone = true, true
+local lastPlan = 0
+
+function Core.Replan(force)
+  if not ready or not P.index then return end
+  local now = GetTime()
+  if not force and now - lastPlan < 1 then return end
+  lastPlan = now
+  if dirtyDone then readCompleted(); dirtyDone = false end
+  if dirtyLog then
+    readLog(); dirtyLog = false
+    if NS.Tools then NS.Tools.CheckCompleted(state.log) end
+    readPlayer()
+    NS.Markers.Rebuild(state)
+  end
+  readPlayer()
+  state.pos = Core.PlayerPoint()
+  if not state.pos then
+    Core.steps = {}
+    NS.UI.Update()
+    return
+  end
+  local steps
+  local cdb = SwiftLevelerCharDB
+  -- Dead: back to your body first.
+  if Core.corpsePoint then
+    local d = P.dist(state.pos, Core.corpsePoint)
+    Core.steps = { { kind = "goto", name = "Your body", target = { pt = Core.corpsePoint, label = "Your body" }, dist = d, place = true,
+      note = "Run back to your body, or talk to the Spirit Healer if it's far (that costs durability)." } }
+    local first = Core.steps[1]
+    if not Core.current or Core.current.name ~= "Your body" then
+      Core.current = first
+      NS.UI.SetWaypoint(first)
+      NS.Markers.RefreshMap()
+    else
+      Core.current = first
+    end
+    NS.UI.Update()
+    return
+  end
+  -- A place picked in Lookup or Rares: go there, then back to the route.
+  if cdb.point and not cdb.dungeon then
+    local pt = cdb.point.pt
+    local d = P.dist(state.pos, pt)
+    local goal = cdb.point.goal
+    local goalDone, goalText
+    if goal and NS.Goals then goalDone, goalText = NS.Goals.Check(goal) end
+    if (goal and goalDone) or (not goal and d and d < 25) then
+      local q = cdb.point.queue
+      if q and #q > 0 then
+        local nxt = table.remove(q, 1)
+        msg(("|cffffd100%s|r done. Next: %s (%d left)."):format(cdb.point.label or "Spot", nxt.label or "next spot", #q + 1))
+        cdb.point = { pt = nxt.pt, label = nxt.label, queue = q, guide = cdb.point.guide, goal = nxt.goal,
+          total = cdb.point.total }
+        Core.current = nil
+        return Core.Replan(true)
+      end
+      msg(("You're at |cffffd100%s|r. Back to the route."):format(cdb.point.guide or cdb.point.label or "your spot"))
+      cdb.point = nil
+    else
+      local total = cdb.point.total
+      local left = cdb.point.queue and #cdb.point.queue or 0
+      local progress = total and total > 1 and ("Step %d of %d"):format(total - left, total) or nil
+      local note = goalText and (goalText .. (progress and ("  ·  " .. progress) or "")) or progress
+      Core.steps = { { kind = "goto", name = cdb.point.label or "Your spot", target = { pt = pt, label = cdb.point.label }, dist = d, place = true,
+        note = note, goal = goal } }
+      for i, q2 in ipairs(cdb.point.queue or {}) do
+        if i > 4 then break end
+        Core.steps[#Core.steps + 1] = { kind = "goto", name = q2.label or "Next spot", target = { pt = q2.pt, label = q2.label }, dist = P.dist(state.pos, q2.pt) }
+      end
+      local tr = travelStep(Core.steps[1])
+      if tr then table.insert(Core.steps, 1, tr) end
+      local first = Core.steps[1]
+      if not Core.current or Core.current.kind ~= first.kind or Core.current.name ~= first.name then
+        Core.current = first
+        NS.UI.SetWaypoint(first)
+        NS.Markers.RefreshMap()
+      else
+        Core.current = first
+      end
+      NS.UI.Update()
+      if NS.Tabs then NS.Tabs.Remember() NS.Tabs.Refresh() end
+      return
+    end
+  end
+  -- A fixed route (Routes.lua), followed step by step.
+  if cdb.route and not cdb.dungeon and NS.Routes then
+    local route = SwiftLevelerDB.routes and SwiftLevelerDB.routes[cdb.route.key]
+    if not route then
+      cdb.route = nil
+    else
+      local list, finished = NS.Routes.Plan(state, route, cdb.route)
+      if finished then
+        msg(("|cffffd100%s|r is finished. Back to the best route."):format(route.name))
+        cdb.route = nil
+      elseif #list > 0 then
+        state.worthy = {}
+        for _, s in ipairs(list) do if s.kind == "pickup" and s.id then state.worthy[s.id] = true end end
+        steps = list
+        Core.guideName = ("%s, step %d/%d"):format(route.name:gsub("^Swift route: ", ""), cdb.route.i or 1, #route.steps)
+      end
+    end
+  end
+  -- A guide picked in the hub (class quests, a reputation, an attunement).
+  if cdb.guideList and not cdb.dungeon and not steps then
+    local list, later = P.PlanList(state, cdb.guideList.ids, cdb.guideList.name)
+    if #list == 0 then
+      msg(later > 0 and ("|cffffd100%s|r: nothing more until you level up (%d quests wait for a higher level). Back to the route."):format(cdb.guideList.name, later)
+        or ("|cffffd100%s|r is done. Back to the route."):format(cdb.guideList.name))
+      cdb.guideList = nil
+    else
+      state.worthy = {}
+      for _, s in ipairs(list) do if s.kind == "pickup" then state.worthy[s.id] = true end end
+      steps = list
+      Core.guideName = cdb.guideList.name
+    end
+  end
+  if not cdb.guideList and not cdb.route then Core.guideName = nil end
+  local dungeonID = SwiftLevelerCharDB.dungeon
+  local dungeon = dungeonID and P.GetDungeon(dungeonID)
+  if dungeonID and not dungeon then SwiftLevelerCharDB.dungeon = nil end
+  if steps then
+    -- following a hub guide
+  elseif dungeon then
+    steps = P.PlanDungeon(state, dungeon)
+    state.worthy = {}
+    for _, s in ipairs(steps) do if s.kind == "pickup" then state.worthy[s.id] = true end end
+    local first = steps[1]
+    if first and first.kind == "goto" and first.dist and first.dist < 40 then
+      msg(("You're at |cffffd100%s|r with all its quests. Good luck! Back to the best route."):format(dungeon.name))
+      SwiftLevelerCharDB.dungeon = nil
+      steps = P.Plan(state)
+      dungeon = nil
+    end
+  else
+    steps = P.Plan(state)
+  end
+  Core.dungeon = dungeon
+
+  -- A quest the player picked in the quest log overrides the planner until it's turned in.
+  local cur = Core.current
+  local focus = SwiftLevelerCharDB.focus
+  if dungeon then focus = nil end
+  if focus and not state.log[focus] then
+    SwiftLevelerCharDB.focus = nil
+    if state.done[focus] then
+      msg("Your chosen quest is done. Back to the best route.")
+    end
+    focus = nil
+  end
+  if focus then
+    local found
+    for i, s in ipairs(steps) do
+      if s.id == focus and (s.kind == "do" or s.kind == "turnin") then
+        found = table.remove(steps, i)
+        break
+      end
+    end
+    if not found then
+      local entry = state.log[focus]
+      found = { kind = entry.complete and "turnin" or "do", id = focus, name = entry.title or P.QuestName(focus) or "Quest",
+        xp = P.QuestXP(focus, state.level), open = entry.open, noTarget = true }
+    end
+    found.focused = true
+    table.insert(steps, 1, found)
+  elseif cur and not force and not dungeon and not Core.guideName then
+    -- Keep the current target unless something clearly better shows up, so the arrow doesn't
+    -- flip between two similar choices.
+    for i, s in ipairs(steps) do
+      if s.kind == cur.kind and s.id == cur.id then
+        if i > 1 and steps[1].tier == s.tier and s.tier == 2 and steps[1].score < s.score * 1.25 then
+          table.remove(steps, i)
+          table.insert(steps, 1, s)
+        end
+        break
+      end
+    end
+  end
+  -- Training and repairs come first; a far trainer waits in Up next.
+  if NS.Extras and not dungeon and not Core.guideName then
+    local special = NS.Extras.SpecialSteps(state)
+    if NS.More and GetTime() > (Core.noTalentUntil or 0) then
+      local ts = NS.More.TalentStep()
+      if ts then special[#special + 1] = ts end
+    end
+    for i = #special, 1, -1 do
+      local sp = special[i]
+      table.insert(steps, sp.soft and math.min(2, #steps + 1) or 1, sp)
+    end
+  end
+  local tr = (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
+  if tr then table.insert(steps, 1, tr) end
+  Core.steps = steps
+  local first = steps[1]
+  if not cur or not first or cur.kind ~= first.kind or cur.id ~= first.id or (cur.target and cur.target.pt) ~= (first.target and first.target.pt) then
+    Core.current = first
+    NS.UI.SetWaypoint(first)
+    NS.Markers.RefreshMap()
+    if NS.Extras then NS.Extras.UpdateItemButton(first) end
+    if NS.More then NS.More.SendStep(first) end
+  else
+    Core.current = first
+  end
+  NS.UI.Update()
+  if NS.Dungeons then NS.Dungeons.Refresh() end
+  if NS.Tabs then NS.Tabs.Remember() NS.Tabs.Refresh() end
+end
+
+-- Follow a quest the player picked, until it's turned in.
+function Core.Focus(questID)
+  if not questID or questID == 0 or not ready then return end
+  if questID == SwiftLevelerCharDB.focus then return end
+  local inLog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(questID)
+  if C_QuestLog.GetLogIndexForQuestID and not inLog then return end
+  SwiftLevelerCharDB.focus = questID
+  SwiftLevelerCharDB.dungeon = nil
+  local name = (C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)) or P.QuestName(questID) or "that quest"
+  msg(("Following |cffffd100%s|r until it's turned in. Click |cffffd100Best route|r or type |cffffd100/sl best|r to go back."):format(name))
+  dirtyLog = true
+  Core.Replan(true)
+end
+
+-- Follow a fixed route, step by step.
+function Core.SetRoute(key)
+  local route = SwiftLevelerDB.routes and SwiftLevelerDB.routes[key]
+  if not route then return end
+  local c = SwiftLevelerCharDB
+  c.route, c.guideList, c.dungeon, c.focus, c.point = { key = key, i = 1 }, nil, nil, nil, nil
+  msg(("Following |cffffd100%s|r. Click |cffffd100Best route|r to go back to the live planner."):format(route.name))
+  Core.current = nil
+  dirtyLog = true
+  Core.Replan(true)
+end
+
+-- Follow a list of quests from the hub.
+function Core.SetGuide(name, ids)
+  if not ids or #ids == 0 then return end
+  local c = SwiftLevelerCharDB
+  c.guideList, c.dungeon, c.focus, c.point, c.route = { name = name, ids = ids }, nil, nil, nil, nil
+  msg(("Following |cffffd100%s|r. Click |cffffd100Best route|r to stop."):format(name))
+  Core.current = nil
+  dirtyLog = true
+  Core.Replan(true)
+end
+
+-- Go to a place (from Lookup or Rares), then back to the route.
+local function copyPt(pt) return { c = pt.c, x = pt.x, y = pt.y, m = pt.m, mx = pt.mx, my = pt.my } end
+
+-- A list of places to visit in order (exploration, community guides).
+function Core.GoToPoints(name, list)
+  if not list or #list == 0 then return end
+  local q = {}
+  for i = 2, #list do q[#q + 1] = { pt = copyPt(list[i].pt), label = list[i].label, goal = list[i].goal } end
+  local c = SwiftLevelerCharDB
+  c.point = { pt = copyPt(list[1].pt), label = list[1].label, queue = q, guide = name, goal = list[1].goal, total = #list }
+  c.dungeon, c.guideList = nil, nil
+  msg(("Following |cffffd100%s|r: %d stops. Click |cffffd100Best route|r to stop."):format(name, #list))
+  Core.current = nil
+  Core.Replan(true)
+end
+
+function Core.GoToPoint(pt, label)
+  if not pt then return end
+  local c = SwiftLevelerCharDB
+  c.point = { pt = copyPt(pt), label = label }
+  c.dungeon = nil
+  msg(("Going to |cffffd100%s|r. Click |cffffd100Best route|r to stop."):format(label or "your spot"))
+  Core.current = nil
+  Core.Replan(true)
+end
+
+function Core.SetDungeon(id)
+  local d = P.GetDungeon(id)
+  if not d then return end
+  SwiftLevelerCharDB.guideList, SwiftLevelerCharDB.point, SwiftLevelerCharDB.route = nil, nil, nil
+  SwiftLevelerCharDB.dungeon = id
+  SwiftLevelerCharDB.focus = nil
+  msg(("Getting the quests for |cffffd100%s|r, then heading to the entrance. Click |cffffd100Best route|r to stop."):format(d.name))
+  Core.current = nil
+  dirtyLog = true
+  Core.Replan(true)
+end
+
+function Core.ClearFocus()
+  local c = SwiftLevelerCharDB
+  if not c.focus and not c.dungeon and not c.guideList and not c.point and not c.route then return end
+  c.focus, c.dungeon, c.guideList, c.point, c.route = nil, nil, nil, nil, nil
+  msg("Back to the best route.")
+  Core.current = nil
+  Core.Replan(true)
+end
+
+function Core.UndoSkip()
+  local id = Core.lastSkipped
+  if not id or not SwiftLevelerCharDB.ignored[id] then msg("Nothing to undo.") return end
+  SwiftLevelerCharDB.ignored[id] = nil
+  Core.lastSkipped = nil
+  msg(("|cffffd100%s|r is back."):format(P.QuestName(id) or "That quest"))
+  Core.current = nil
+  Core.Replan(true)
+end
+
+-- You're at the quest giver but the quest isn't offered (a hidden requirement): drop it until
+-- you level up.
+function Core.NotOffered(id, why)
+  if not id then return end
+  SwiftLevelerCharDB.notOffered = SwiftLevelerCharDB.notOffered or {}
+  if SwiftLevelerCharDB.notOffered[id] then return end
+  SwiftLevelerCharDB.notOffered[id] = UnitLevel("player")
+  msg(("|cffffd100%s|r isn't offered to you yet%s. I'll try it again when you level up."):format(P.QuestName(id) or "That quest", why or ""))
+  Core.current = nil
+  Core.Replan(true)
+end
+
+local arrivedAt, arrivedFor
+local function checkPickupArrival()
+  local cur = Core.current
+  if not cur or cur.kind ~= "pickup" or not cur.id or not cur.target or not state.pos then arrivedAt = nil return end
+  local d = P.dist(state.pos, cur.target.pt)
+  if d and d < 8 then
+    if arrivedFor ~= cur.id then arrivedAt, arrivedFor = GetTime(), cur.id end
+    -- Standing at the giver for 25 seconds without getting the quest.
+    if GetTime() - arrivedAt > 25 and not state.log[cur.id] and GetTime() - (Core.lastQuestWindow or 0) > 30 then
+      arrivedAt, arrivedFor = nil, nil
+      Core.NotOffered(cur.id)
+    end
+  else
+    arrivedAt, arrivedFor = nil, nil
+  end
+end
+Core.CheckPickupArrival = checkPickupArrival
+
+-- Talking to the giver: if the quest isn't in what they offer, it isn't available yet.
+function Core.CheckOffered(offeredIDs, offeredTitles)
+  local cur = Core.current
+  if not cur or cur.kind ~= "pickup" or not cur.id or not cur.target or not state.pos then return end
+  local d = P.dist(state.pos, cur.target.pt)
+  if not d or d > 12 then return end
+  -- Only judge the right quest giver.
+  local ok, guid = pcall(UnitGUID, "npc")
+  if ok and guid and not (issecretvalue and issecretvalue(guid)) then
+    local kind, _, _, _, _, npcID = strsplit("-", guid)
+    if kind == "Creature" then
+      local QDB = P.Entities()
+      local sb = P.get(QDB, cur.id, "startedBy")
+      local isGiver = false
+      if type(sb) == "table" and type(sb[1]) == "table" then
+        for _, n in pairs(sb[1]) do if n == tonumber(npcID) then isGiver = true end end
+      end
+      if not isGiver then return end
+    end
+  end
+  if offeredIDs then for _, id in ipairs(offeredIDs) do if id == cur.id then return end end end
+  local name = P.QuestName(cur.id)
+  if offeredTitles and name then for _, t in ipairs(offeredTitles) do if t == name then return end end end
+  Core.NotOffered(cur.id, " by this quest giver")
+end
+
+function Core.SkipCurrent()
+  local cur = Core.current
+  if not cur then msg("Nothing to skip.") return end
+  if not cur.id then
+    -- Not a quest: training, repairs, travel or zone suggestions are snoozed for this session.
+    local cp = SwiftLevelerCharDB.point
+    if cur.place and cp then
+      -- Skip this stop of a guide made of places.
+      local q = cp.queue
+      if q and #q > 0 then
+        local nxt = table.remove(q, 1)
+        SwiftLevelerCharDB.point = { pt = nxt.pt, label = nxt.label, queue = q, guide = cp.guide, goal = nxt.goal, total = cp.total }
+      else
+        SwiftLevelerCharDB.point = nil
+      end
+      Core.current = nil
+      Core.Replan(true)
+      return
+    end
+    if cur.kind == "talent" then Core.noTalentUntil = GetTime() + 600
+    elseif cur.kind == "train" then SwiftLevelerCharDB.trainedLevel = UnitLevel("player")
+    elseif cur.kind == "repair" then SwiftLevelerDB.repairReminder = false msg("Repair reminders off. Turn them back on in settings.")
+    elseif cur.kind == "fly" or cur.kind == "hearth" then Core.noTravelUntil = GetTime() + 300
+    elseif cur.kind == "zone" then state.suggestZonesOff = true end
+    Core.current = nil
+    Core.Replan(true)
+    return
+  end
+  SwiftLevelerCharDB.ignored[cur.id] = true
+  Core.lastSkipped = cur.id
+  if SwiftLevelerCharDB.focus == cur.id then SwiftLevelerCharDB.focus = nil end
+  msg(("Skipping |cffffd100%s|r. Type |cffffd100/sl undo|r to take it back."):format(cur.name))
+  Core.current = nil
+  Core.Replan(true)
+end
+
+---------------------------------------------------------------------------------------------
+-- Auto accept and turn in (hold Shift to do it yourself)
+---------------------------------------------------------------------------------------------
+
+local function autoOK(setting)
+  return SwiftLevelerDB[setting] and not IsShiftKeyDown()
+end
+
+local function isIgnored(id) return id and SwiftLevelerCharDB.ignored[id] end
+
+-- With "worthy only" on, auto accept only quests the guide would send you to.
+local function worthAccepting(id)
+  if isIgnored(id) then return false end
+  if not SwiftLevelerDB.worthyOnly then return true end
+  return id and state.worthy and state.worthy[id] or false
+end
+
+local questEvents = {}
+
+function questEvents.QUEST_DETAIL()
+  Core.lastQuestWindow = GetTime()
+  if not autoOK("autoAccept") then return end
+  local id = GetQuestID and GetQuestID()
+  if not worthAccepting(id) then return end
+  if QuestGetAutoAccept and QuestGetAutoAccept() then
+    if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
+  else
+    AcceptQuest()
+  end
+end
+
+function questEvents.QUEST_PROGRESS()
+  if autoOK("autoTurnIn") and IsQuestCompletable() then CompleteQuest() end
+end
+
+function questEvents.QUEST_COMPLETE()
+  if not autoOK("autoTurnIn") then return end
+  local choices = GetNumQuestChoices()
+  if choices <= 1 then
+    GetQuestReward(choices)
+  elseif SwiftLevelerDB.autoReward and NS.Extras then
+    local pick, why = NS.Extras.PickReward()
+    if pick then
+      local link = GetQuestItemLink("choice", pick)
+      msg(("Took %s: %s."):format(link or "a reward", why))
+      GetQuestReward(pick)
+    else
+      msg("Pick your reward.")
+    end
+  else
+    msg("Pick your reward.")
+  end
+end
+
+function questEvents.GOSSIP_SHOW()
+  if not C_GossipInfo then return end
+  local offered = {}
+  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do if q.questID then offered[#offered + 1] = q.questID end end
+  Core.lastQuestWindow = GetTime()
+  C_Timer.After(0.2, function() Core.CheckOffered(offered, nil) end)
+  if autoOK("autoTurnIn") then
+    for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
+      if q.isComplete and q.questID then
+        C_GossipInfo.SelectActiveQuest(q.questID)
+        return
+      end
+    end
+  end
+  if autoOK("autoAccept") then
+    for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
+      if q.questID and worthAccepting(q.questID) and not q.isTrivial and not q.repeatable then
+        C_GossipInfo.SelectAvailableQuest(q.questID)
+        return
+      end
+    end
+  end
+end
+
+function questEvents.QUEST_GREETING()
+  local titles = {}
+  for i = 1, (GetNumAvailableQuests() or 0) do titles[#titles + 1] = GetAvailableTitle(i) end
+  Core.lastQuestWindow = GetTime()
+  C_Timer.After(0.2, function() Core.CheckOffered(nil, titles) end)
+  if autoOK("autoTurnIn") then
+    for i = 1, GetNumActiveQuests() do
+      local _, complete = GetActiveTitle(i)
+      if complete then SelectActiveQuest(i) return end
+    end
+  end
+  if autoOK("autoAccept") then
+    for i = 1, GetNumAvailableQuests() do
+      local trivial = IsAvailableQuestTrivial and IsAvailableQuestTrivial(i)
+      local id = GetAvailableQuestInfo and select(5, GetAvailableQuestInfo(i))
+      if not trivial and (not SwiftLevelerDB.worthyOnly or worthAccepting(id)) then
+        SelectAvailableQuest(i) return
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------------------------
+-- XP rate
+---------------------------------------------------------------------------------------------
+
+local session = { start = nil, gained = 0, lastXP = nil }
+
+function Core.XPRate()
+  if not session.start then return nil end
+  local elapsed = GetTime() - session.start
+  if elapsed < 120 or session.gained <= 0 then return nil end
+  local perHour = session.gained / elapsed * 3600
+  local left = UnitXPMax("player") - UnitXP("player")
+  return perHour, left / perHour * 60
+end
+
+local function onXP()
+  local xp = UnitXP("player")
+  if session.lastXP and xp > session.lastXP then
+    session.gained = session.gained + (xp - session.lastXP)
+  end
+  session.lastXP = xp
+end
+
+---------------------------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------------------------
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("ADDON_LOADED")
+f:RegisterEvent("PLAYER_LOGIN")
+
+local function startIndex()
+  local _, _, raceID = UnitRace("player")
+  local _, _, classID = UnitClass("player")
+  NS.UI.SetStatus("Reading quest data...")
+  P.BuildIndex(raceID, classID, function()
+    ready = true
+    P.BuildDungeons()
+    Core.Replan(true)
+    if NS.Extras then NS.Extras.ScanServices(function()
+      Core.Replan(true)
+      if NS.MapExtras then NS.MapExtras.Invalidate() end
+    end) end
+    -- Rewards, rares, treasure and Lookup data, read slowly in the background.
+    C_Timer.After(15, function() P.BuildLookup() end)
+  end)
+end
+
+local onEvent
+f:SetScript("OnEvent", function(self, event, arg1, arg2)
+  local ok, err = xpcall(function() return onEvent(self, event, arg1, arg2) end,
+    function(e) return tostring(e) .. "\n" .. (debugstack and debugstack(2, 4, 0) or "") end)
+  if not ok then
+    DEFAULT_CHAT_FRAME:AddMessage("|cffff5544Swift Leveler error (" .. event .. "):|r " .. tostring(err) .. " |cff8899aa(/sl report to send it)|r")
+    if NS.Tools then NS.Tools.AddError(event .. ": " .. tostring(err)) end
+  end
+end)
+onEvent = (function(_, event, arg1, arg2)
+  if event == "ADDON_LOADED" and arg1 == ADDON then
+    SwiftLevelerDB = SwiftLevelerDB or {}
+    for k, v in pairs(defaults) do
+      if SwiftLevelerDB[k] == nil then SwiftLevelerDB[k] = v end
+    end
+    -- 1.4.3: the game's waypoint pin is off by default; switch it off for existing settings once.
+    if not SwiftLevelerDB.pinOff143 then
+      SwiftLevelerDB.blizzardPin = false
+      SwiftLevelerDB.pinOff143 = true
+      -- Remove the pin older versions left behind.
+      if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+    end
+    SwiftLevelerCharDB = SwiftLevelerCharDB or {}
+    SwiftLevelerCharDB.ignored = SwiftLevelerCharDB.ignored or {}
+    if SwiftLevelerCharDB.hidden == nil then SwiftLevelerCharDB.hidden = false end
+  elseif event == "PLAYER_LOGIN" then
+    NS.UI.Create()
+    local ok, err = P.Init()
+    if not ok then
+      NS.UI.SetStatus(err)
+      msg(err)
+      return
+    end
+    session.start, session.lastXP = GetTime(), UnitXP("player")
+    for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
+      "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "PLAYER_XP_UPDATE", "QUEST_DETAIL",
+      "QUEST_PROGRESS", "QUEST_COMPLETE", "GOSSIP_SHOW", "QUEST_GREETING",
+      "PLAYER_MOUNT_DISPLAY_CHANGED" }) do
+      pcall(f.RegisterEvent, f, e)
+    end
+    Core.HookQuestSelection()
+    NS.Markers.Init()
+    NS.MapPins.Init()
+    NS.GroundLine.Init()
+    if NS.Settings then NS.Settings.Init() end
+    if NS.Paths then NS.Paths.Init() end
+    if NS.MapExtras then NS.MapExtras.Init() end
+    C_Timer.After(2, startIndex)
+    C_Timer.NewTicker(3, function()
+      Core.Replan(false)
+      checkPickupArrival()
+      if NS.More then NS.More.CheckTaxi() end
+    end)
+  elseif questEvents[event] then
+    questEvents[event]()
+  elseif event == "SUPER_TRACKING_CHANGED" then
+    Core.OnSuperTrack()
+  elseif event == "PLAYER_XP_UPDATE" then
+    onXP()
+  elseif event == "QUEST_LOG_UPDATE" then
+    dirtyLog = true
+    Core.Replan(false)
+  elseif event == "QUEST_TURNED_IN" then
+    if arg1 then state.done[arg1] = true end
+    dirtyLog = true
+    C_Timer.After(0.5, function() Core.Replan(true) end)
+  elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" then
+    if event == "QUEST_ACCEPTED" then
+      Core.MarkAccepted()
+      if NS.Tools then NS.Tools.QuestAccepted((arg2 and arg2 > 0) and arg2 or arg1) end
+    end
+    dirtyLog = true
+    C_Timer.After(0.3, function() Core.Replan(true) end)
+  elseif event == "PLAYER_LEVEL_UP" then
+    C_Timer.After(1, function() Core.Replan(true) end)
+  else
+    Core.Replan(false)
+  end
+end)
+
+---------------------------------------------------------------------------------------------
+-- Noticing when the player picks a quest (quest log click or quest tracker click).
+-- The game also selects quests on its own, for example when the log opens, so a selection only
+-- counts when it comes right after a mouse click.
+---------------------------------------------------------------------------------------------
+
+local lastClick = 0
+local ourPinUntil = 0
+
+function Core.MarkOwnPin() ourPinUntil = GetTime() + 0.5 end
+
+local lastAccept = 0
+function Core.MarkAccepted() lastAccept = GetTime() end
+
+local function playerPicked(questID)
+  if GetTime() - lastClick > 0.6 then return end
+  if GetTime() - lastAccept < 1.5 then return end -- the game may select a quest you just accepted
+  Core.Focus(questID)
+end
+
+function Core.OnSuperTrack()
+  if GetTime() > ourPinUntil then
+    local id = C_SuperTrack.GetSuperTrackedQuestID()
+    if id and id > 0 then playerPicked(id) end
+  end
+end
+
+function Core.HookQuestSelection()
+  local clicks = CreateFrame("Frame")
+  if pcall(clicks.RegisterEvent, clicks, "GLOBAL_MOUSE_DOWN") then
+    clicks:SetScript("OnEvent", function() lastClick = GetTime() end)
+  else
+    -- Older clients: accept any selection made while the quest log is open.
+    lastClick = math.huge
+  end
+  if C_QuestLog.SetSelectedQuest then
+    hooksecurefunc(C_QuestLog, "SetSelectedQuest", function(questID) playerPicked(questID) end)
+  end
+  if SelectQuestLogEntry then
+    hooksecurefunc("SelectQuestLogEntry", function(index)
+      local id
+      if C_QuestLog.GetInfo then
+        local info = C_QuestLog.GetInfo(index)
+        id = info and not info.isHeader and info.questID
+      elseif GetQuestLogTitle then
+        id = select(8, GetQuestLogTitle(index))
+      end
+      playerPicked(id)
+    end)
+  end
+  if C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID then
+    pcall(f.RegisterEvent, f, "SUPER_TRACKING_CHANGED")
+  end
+end
+
+---------------------------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------------------------
+
+local function onOff(v, default)
+  if v == "on" then return true elseif v == "off" then return false end
+  return default
+end
+
+local function help()
+  msg("commands:")
+  print("  /sl  - show or hide the guide")
+  print("  /sl settings  - open the settings window")
+  print("  /sl guides  - the hub: guides, lookup, dungeons, rares, professions, talents")
+  print("  /sl lookup [name]  - find a quest, NPC, item or object and go there")
+  print("  /sl rares | professions | talents  - open that page of the hub")
+  print("  /sl undo  - take back the last skip")
+  print("  /sl report  - a bug report to copy and send")
+  print("  /sl route  - work out a fixed 1-60 route for your race (/sl route here: the next 10 levels)")
+  print("  /sl stats  - your recorded step times and XP per hour")
+  print("  /sl paths  - how much of the world the addon has learned to walk")
+  print("  /sl welcome  - show the welcome again")
+  print("  /sl skip  - skip the current quest")
+  print("  /sl best  - stop following the quest you picked and go back to the best route")
+  print("  /sl dungeons  - pick a dungeon and get guided to all its quests")
+  print("  /sl unskip  - bring back every skipped quest")
+  print("  /sl auto on|off  - auto accept and turn in quests (hold Shift to stop it)")
+  print("  /sl worthy [5]  - only high-XP quests (at least 5% of a level, the default)")
+  print("  /sl all  - show every quest, even low-XP ones")
+  print("  /sl elite on|off  - skip quests with elite enemies")
+  print("  /sl markers on|off  - glowing markers over enemies to kill or loot")
+  print("  /sl markersize 1.5  - make the enemy markers bigger or smaller")
+  print("  /sl far on|off  - show enemy name plates from farther away")
+  print("  /sl map on|off  - your next stop and quest areas on the world map and minimap")
+  print("  /sl guide line|arrow|both  - line on the ground in front of you, the arrow, or both")
+  print("  /sl arrow on|off  - show or hide the arrow")
+  print("  /sl pin on|off  - also place the game's own map pin")
+  print("  /sl lock | unlock  - lock or move the windows")
+  print("  /sl scale 0.8  - resize the windows")
+  print("  /sl reset  - put the windows back in the middle")
+end
+
+SLASH_SWIFTLEVELER1 = "/sl"
+SLASH_SWIFTLEVELER2 = "/swift"
+SlashCmdList.SWIFTLEVELER = function(input)
+  local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  local db = SwiftLevelerDB
+  if cmd == "__apply" then
+    NS.UI.ApplyVisibility()
+  elseif cmd == "__pad" then
+    NS.UI.TogglePadFocus()
+  elseif cmd == "" then
+    SwiftLevelerCharDB.hidden = not SwiftLevelerCharDB.hidden
+    NS.UI.ApplyVisibility()
+  elseif cmd == "skip" then
+    Core.SkipCurrent()
+  elseif cmd == "best" then
+    local c = SwiftLevelerCharDB
+    if c.focus or c.dungeon or c.guideList or c.point or c.route then Core.ClearFocus() else msg("Already on the best route.") end
+  elseif cmd == "settings" or cmd == "options" or cmd == "config" then
+    NS.Settings.Toggle()
+  elseif cmd == "guides" or cmd == "hub" then
+    NS.Hub.Toggle("guides")
+  elseif cmd == "lookup" or cmd == "find" then
+    NS.Hub.Toggle("lookup")
+    if arg ~= "" and SwiftLevelerHubSearch then SwiftLevelerHubSearch:SetText(arg) end
+  elseif cmd == "rares" then
+    NS.Hub.Toggle("rares")
+  elseif cmd == "professions" or cmd == "prof" then
+    NS.Hub.Toggle("professions")
+  elseif cmd == "talents" then
+    NS.Hub.Toggle("talents")
+  elseif cmd == "paths" then
+    local cells, passes = NS.Paths.Stats()
+    msg(("Learned %d path spots and %d zone passes. Shortest Path Forever: %s."):format(cells, passes,
+      NS.Paths.SPFInstalled() and (NS.Paths.SPFActive() and "doing the walking route" or "installed, not used") or "not installed"))
+  elseif cmd == "report" or cmd == "bug" then
+    NS.Tools.ShowReport()
+  elseif cmd == "stats" then
+    NS.Hub.Toggle("stats")
+  elseif cmd == "route" or cmd == "routes" then
+    if arg == "here" then NS.Routes.Build(true, math.min(60, UnitLevel("player") + 10))
+    else NS.Routes.Build(false, 60) end
+  elseif cmd == "exportmaps" then
+    -- Corners of every map in world yards, for the route simulations on GitHub.
+    local out, n = {}, 0
+    for id = 1, 3000 do
+      local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+      if info and info.mapType and info.mapType >= 3 then
+        local okA, cA, a = pcall(C_Map.GetWorldPosFromMapPos, id, CreateVector2D(0, 0))
+        local okB, cB, b = pcall(C_Map.GetWorldPosFromMapPos, id, CreateVector2D(1, 1))
+        if okA and okB and a and b and cA == cB then
+          local ax, ay = a:GetXY()
+          local bx, by = b:GetXY()
+          out[id] = { c = cA, x0 = ax, y0 = ay, x1 = bx, y1 = by, name = info.name, type = info.mapType, parent = info.parentMapID }
+          n = n + 1
+        end
+      end
+    end
+    SwiftLevelerDB.mapBounds = out
+    print(("|cff33ccffSwift Leveler|r: saved %d maps. They are written to the SavedVariables file when you /reload or log out."):format(n))
+  elseif cmd == "undo" then
+    Core.UndoSkip()
+  elseif cmd == "welcome" then
+    if NS.Assist then NS.Assist.ShowWelcome() end
+  elseif cmd == "debug" then
+    msg(P.DebugInfo())
+    local parts = {}
+    for _, n in ipairs({ "GetNumTalentTabs", "GetTalentInfo", "GetTalentTabInfo", "GetUnspentTalentPoints", "UnitCharacterPoints",
+      "GetSpecialization", "LearnTalent", "GetNumTalents", "GetActiveTalentGroup" }) do
+      parts[#parts + 1] = n .. "=" .. (type(_G[n]) == "function" and "y" or "n")
+    end
+    for _, n in ipairs({ "C_ClassTalents", "C_Traits", "C_SpecializationInfo", "C_Talent", "C_TalentFrame" }) do
+      parts[#parts + 1] = n .. "=" .. (type(_G[n]) == "table" and "y" or "n")
+    end
+    msg("talent api: " .. table.concat(parts, " "))
+    if NS.More and NS.More.DebugTalents then
+      local ok, t = pcall(NS.More.DebugTalents)
+      msg(tostring(t))
+    end
+    if GetNumTalentTabs then
+      local ok, tabs = pcall(GetNumTalentTabs)
+      local ok2, a1, a2, a3, a4, a5, a6, a7, a8 = pcall(GetTalentInfo, 1, 1)
+      msg(("tabs %s; talent(1,1): %s %s %s %s %s %s %s %s; talents in tab1 %s"):format(tostring(tabs), tostring(a1), tostring(a2), tostring(a3),
+        tostring(a4), tostring(a5), tostring(a6), tostring(a7), tostring(a8), tostring(GetNumTalents and select(2, pcall(GetNumTalents, 1)))))
+      if type(a1) == "table" then
+        local keys = {}
+        for k, v in pairs(a1) do keys[#keys + 1] = k .. "=" .. tostring(v) end
+        msg("talent table: " .. table.concat(keys, ", "))
+      end
+    end
+    local b = _G.SwiftLevelerMinimapButton
+    local mx, my = Minimap:GetCenter()
+    local bx, by
+    if b then bx, by = b:GetCenter() end
+    msg(("minimap button: %s, shown %s, at %s,%s; minimap at %s,%s size %s, shape %s"):format(
+      b and "made" or "missing", tostring(b and b:IsVisible()), tostring(bx and floor(bx)), tostring(by and floor(by)),
+      tostring(mx and floor(mx)), tostring(my and floor(my)), tostring(floor(Minimap:GetWidth() or 0)),
+      tostring(GetMinimapShape and GetMinimapShape())))
+  elseif cmd == "dungeons" or cmd == "dungeon" or cmd == "d" then
+    NS.Hub.Toggle("dungeons")
+  elseif cmd == "unskip" then
+    wipe(SwiftLevelerCharDB.ignored)
+    if SwiftLevelerCharDB.notOffered then wipe(SwiftLevelerCharDB.notOffered) end
+    msg("All skipped quests are back.")
+    Core.Replan(true)
+  elseif cmd == "auto" then
+    local v = onOff(arg, not db.autoAccept)
+    db.autoAccept, db.autoTurnIn = v, v
+    msg("Auto accept and turn in: " .. (v and "on" or "off"))
+  elseif cmd == "elite" then
+    db.skipElite = onOff(arg, not db.skipElite)
+    msg("Skip elite quests: " .. (db.skipElite and "on" or "off"))
+    Core.Replan(true)
+  elseif cmd == "all" then
+    db.worthyOnly = false
+    msg("Showing every quest, including low-XP ones. |cffffd100/sl worthy|r to go back.")
+    Core.Replan(true)
+  elseif cmd == "worthy" then
+    db.worthyOnly = true
+    local pct = tonumber(arg)
+    if pct and pct >= 0 and pct <= 50 then db.minXPPct = pct end
+    msg(("Only worthy quests: at least %d%% of a level in XP, and not slow for the XP."):format(db.minXPPct))
+    Core.Replan(true)
+  elseif cmd == "markers" then
+    db.markers = onOff(arg, not db.markers)
+    NS.Markers.RefreshAll()
+    msg("Enemy markers: " .. (db.markers and "on" or "off"))
+  elseif cmd == "markersize" then
+    local s = tonumber(arg)
+    if s and s >= 0.5 and s <= 3 then db.markerScale = s NS.Markers.RefreshAll() end
+  elseif cmd == "far" then
+    db.far = onOff(arg, not db.far)
+    NS.Markers.ApplyFar()
+    msg(db.far and "Enemy name plates now show from farther away." or "Name plate distance set back to how it was.")
+  elseif cmd == "map" then
+    db.mapPins = onOff(arg, not db.mapPins)
+    db.mapDots = db.mapPins
+    NS.Markers.RefreshMap()
+    msg("Map and minimap markers: " .. (db.mapPins and "on" or "off"))
+  elseif cmd == "arrow" then
+    db.showArrow = onOff(arg, not db.showArrow)
+    if db.showArrow and db.guide == "line" then db.guide = "both" end
+    NS.UI.ApplyVisibility()
+  elseif cmd == "guide" or cmd == "line" then
+    if cmd == "line" then arg = "line" end
+    if arg == "line" or arg == "arrow" or arg == "both" then
+      db.guide = arg
+      if arg ~= "line" then db.showArrow = true end
+      NS.UI.ApplyVisibility()
+      msg(({ line = "Showing the line on the ground.", arrow = "Showing the arrow.", both = "Showing the ground line and the arrow." })[arg])
+    else
+      msg("Type /sl guide line, /sl guide arrow or /sl guide both.")
+    end
+  elseif cmd == "pin" then
+    db.blizzardPin = onOff(arg, not db.blizzardPin)
+    NS.UI.SetWaypoint(Core.current)
+    msg("Map pin: " .. (db.blizzardPin and "on" or "off"))
+  elseif cmd == "lock" or cmd == "unlock" then
+    db.locked = cmd == "lock"
+    msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "scale" then
+    local s = tonumber(arg)
+    if s and s >= 0.5 and s <= 2 then db.scale = s NS.UI.ApplyScale() end
+  elseif cmd == "reset" then
+    db.framePos, db.arrowPos = nil, nil
+    NS.UI.ResetPositions()
+  else
+    help()
+  end
+end

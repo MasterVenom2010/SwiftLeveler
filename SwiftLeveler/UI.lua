@@ -1,0 +1,806 @@
+-- Swift Leveler: guide window and arrow.
+
+local ADDON, NS = ...
+local GetItemCount, GetItemInfo, GetItemIcon, GetItemSpell = NS.API.GetItemCount, NS.API.GetItemInfo, NS.API.GetItemIcon, NS.API.GetItemSpell
+local UI = {}
+NS.UI = UI
+
+local frame, arrow
+local lines = {}
+local ARROW_TEX = "Interface\\AddOns\\SwiftLeveler\\arrow"
+
+
+local function fmtDist(d)
+  if not d then return "" end
+  if d < 1000 then return ("%d yd"):format(d) end
+  return ("%.1fk yd"):format(d / 1000)
+end
+
+local function fmtXP(xp)
+  if not xp then return "" end
+  if xp >= 1000 then return ("%.1fk XP"):format(xp / 1000) end
+  return ("%d XP"):format(xp)
+end
+
+local function savePos(f, key)
+  local point, _, rel, x, y = f:GetPoint()
+  SwiftLevelerDB[key] = { point, rel, x, y }
+end
+
+local function makeMovable(f, key)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self)
+    if not SwiftLevelerDB.locked then self:StartMoving() end
+  end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    savePos(self, key)
+  end)
+  f:SetClampedToScreen(true)
+end
+
+local function placeFrames()
+  local db = SwiftLevelerDB
+  frame:ClearAllPoints()
+  if db.framePos then
+    frame:SetPoint(db.framePos[1], UIParent, db.framePos[2], db.framePos[3], db.framePos[4])
+  else
+    frame:SetPoint("RIGHT", UIParent, "RIGHT", -60, 120)
+  end
+  arrow:ClearAllPoints()
+  if db.arrowPos then
+    arrow:SetPoint(db.arrowPos[1], UIParent, db.arrowPos[2], db.arrowPos[3], db.arrowPos[4])
+  else
+    arrow:SetPoint("TOP", UIParent, "TOP", 0, -140)
+  end
+end
+
+-- Translated labels (Locale.lua fills NS.L).
+function UI.L(text) return (NS.L and NS.L[text]) or text end
+
+local DIM = { 0.55, 0.6, 0.68 }
+local KINDCOL = {
+  pickup = { 1, 0.82, 0.2 }, ["do"] = { 0.35, 0.78, 1 }, turnin = { 0.3, 1, 0.45 }, ["goto"] = { 0.8, 0.55, 1 },
+  zone = { 0.95, 0.6, 0.25 }, fly = { 0.4, 0.9, 0.9 }, hearth = { 0.4, 0.9, 0.9 }, train = { 1, 0.5, 0.8 },
+  repair = { 0.85, 0.85, 0.85 }, talent = { 0.3, 1, 0.4 }, boat = { 0.4, 0.9, 0.9 },
+}
+local KINDTXT = {
+  pickup = "PICK UP", ["do"] = "DO", turnin = "TURN IN", ["goto"] = "GO TO", zone = "NEXT ZONE", fly = "FLY",
+  hearth = "HEARTH", train = "TRAIN", repair = "REPAIR", talent = "TALENT", boat = "TRAVEL",
+}
+local QUESTKIND = { pickup = true, ["do"] = true, turnin = true }
+
+-- The headline for a step.
+local function stepTitle(s, questTitle)
+  if s.kind == "goto" then return s.name .. " entrance" end
+  if s.kind == "zone" then return ("%s  (%d quests)"):format(s.name, s.count or 0) end
+  if QUESTKIND[s.kind] then return questTitle(s) end
+  return s.name or ""
+end
+local MEDIA = "Interface\\AddOns\\SwiftLeveler\\media\\"
+
+local function hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
+
+local function levelColor(lvl)
+  if lvl and GetQuestDifficultyColor then
+    local ok, c = pcall(GetQuestDifficultyColor, lvl)
+    if ok and c then return { c.r, c.g, c.b } end
+  end
+  return { 1, 1, 1 }
+end
+
+local function questTitle(s)
+  local lvl = s.id and NS.Planner.QuestLevel(s.id)
+  if lvl then return ("%s[%d]|r %s"):format(hex(levelColor(lvl)), lvl, s.name) end
+  return s.name or ""
+end
+
+local function whereText(s)
+  if not s.target then return "" end
+  local t = s.target.label
+  local map = s.target.pt and C_Map.GetMapInfo(s.target.pt.m)
+  local parts = {}
+  if t and t ~= "" then parts[#parts + 1] = t end
+  if map and map.name then
+    parts[#parts + 1] = ("%s %.0f, %.0f"):format(map.name, s.target.pt.mx * 100, s.target.pt.my * 100)
+  end
+  return table.concat(parts, "  ·  ")
+end
+
+-- Skins. Every window drawn with setBackdrop is remembered so a new skin applies everywhere.
+local skinned = setmetatable({}, { __mode = "k" })
+local SKINS = {
+  swift = { name = "Swift", edge = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 },
+  blizzard = { name = "Blizzard", bg = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edge = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16, inset = 4, keepColor = true },
+  classic = { name = "Classic", bg = "Interface\\Tooltips\\UI-Tooltip-Background", edge = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, inset = 3 },
+  glass = { name = "Glass", edge = "Interface\\Buttons\\WHITE8x8", edgeSize = 1, alpha = 0.45 },
+}
+local SCHEMES = {
+  dusk = { name = "Dusk", tint = { 1, 1, 1 } },
+  night = { name = "Night", tint = { 0.6, 0.6, 0.7 } },
+  graphite = { name = "Graphite", tint = { 1.6, 1.55, 1.45 } },
+}
+UI.SKINS, UI.SCHEMES = SKINS, SCHEMES
+
+local function paint(f, bg, border)
+  local db = SwiftLevelerDB or {}
+  local skin = SKINS[db.skin or "swift"] or SKINS.swift
+  local scheme = SCHEMES[db.scheme or "dusk"] or SCHEMES.dusk
+  local isButton = f:GetObjectType() == "Button"
+  if isButton or skin == SKINS.swift or skin == SKINS.glass then
+    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  else
+    local i = skin.inset or 0
+    f:SetBackdrop({ bgFile = skin.bg or "Interface\\Buttons\\WHITE8x8", edgeFile = skin.edge, edgeSize = skin.edgeSize, tile = true, tileSize = 16,
+      insets = { left = i, right = i, top = i, bottom = i } })
+  end
+  local t = scheme.tint
+  local alpha = (bg[4] or 1) * (isButton and 1 or (db.opacity or 1)) * ((not isButton and skin.alpha) or 1)
+  if skin.keepColor and not isButton then
+    f:SetBackdropColor(1, 1, 1, alpha)
+    f:SetBackdropBorderColor(1, 1, 1, 1)
+  else
+    f:SetBackdropColor(math.min(1, bg[1] * t[1]), math.min(1, bg[2] * t[2]), math.min(1, bg[3] * t[3]), alpha)
+    f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+  end
+end
+
+-- EllesmereUI: when it's installed (and its skinning is on for us), it paints our windows in
+-- the user's theme through its public skinning API.
+local SHELLS = { SwiftLevelerFrame = true, SwiftLevelerHub = true, SwiftLevelerSettings = true, SwiftLevelerReport = true,
+  SwiftLevelerWelcome = true, SwiftLevelerDungeons = true }
+local euiDone = setmetatable({}, { __mode = "k" })
+local function euiSkin(f)
+  local S = NS.EUIS
+  if not S or euiDone[f] or (SwiftLevelerDB and SwiftLevelerDB.followEUI == false) then return end
+  euiDone[f] = true
+  local name = f.GetName and f:GetName()
+  local ok = pcall(function()
+    if f:GetObjectType() == "Button" then S.Button(f)
+    elseif name and SHELLS[name] then S.Shell(f)
+    else S.Panel(f, { inset = true }) end
+  end)
+  if not ok then euiDone[f] = nil end
+end
+UI.EUISkin = euiSkin
+
+function UI.EUIAll()
+  for f in pairs(skinned) do euiSkin(f) end
+  if frame and frame.accent and NS.EUIS and NS.EUIS.GetAccentColor then
+    local r, g, b = NS.EUIS.GetAccentColor()
+    if r then frame.accent:SetColorTexture(r, g, b, 1) end
+  end
+end
+
+local function setBackdrop(f, bg, border)
+  if not f.SetBackdrop then return end
+  skinned[f] = { bg, border }
+  if NS.EUIS and SwiftLevelerDB and SwiftLevelerDB.followEUI ~= false then
+    euiSkin(f)
+    return
+  end
+  paint(f, bg, border)
+end
+UI.setBackdrop = setBackdrop
+
+-- Window style, border, width and font for the guide window.
+local origFonts = setmetatable({}, { __mode = "k" })
+local FONTS = { game = nil, clean = "Fonts\\ARIALN.TTF", classic = "Fonts\\FRIZQT__.TTF", fancy = "Fonts\\MORPHEUS.TTF" }
+function UI.ApplyStyle()
+  if not frame then return end
+  local db = SwiftLevelerDB
+  frame:SetWidth(db.frameWidth or 340)
+  local transparent = db.windowStyle == "transparent"
+  local eui = NS.EUIS and db.followEUI ~= false
+  for _, f in ipairs(eui and {} or { frame, frame.card }) do
+    if f.SetBackdropColor then
+      local c = skinned[f]
+      if c then paint(f, c[1], c[2]) end
+      if transparent then
+        f:SetBackdropColor(0, 0, 0, f == frame and 0 or 0.25)
+      end
+      if transparent or db.showBorder == false then f:SetBackdropBorderColor(0, 0, 0, 0) end
+    end
+  end
+  if frame.accent then frame.accent:SetShown(db.showHeader ~= false and not transparent) end
+  local font = FONTS[db.font or "game"]
+  if (db.font or "game") == "game" and NS.EUIS and db.followEUI ~= false and NS.EUIS.GetFont then
+    local ok, path = pcall(NS.EUIS.GetFont)
+    if ok and path then font = path end
+  end
+  local strings = { frame.title, frame.mode, frame.card.kind, frame.card.xp, frame.card.name, frame.card.where, frame.card.objectives, frame.nextLabel, frame.rate }
+  for _, row in ipairs(lines) do strings[#strings + 1] = row.left strings[#strings + 1] = row.right end
+  for _, fs in ipairs(strings) do
+    if fs then
+      if not origFonts[fs] then origFonts[fs] = { fs:GetFont() } end
+      local o = origFonts[fs]
+      if font then fs:SetFont(font, o[2] or 12, transparent and "OUTLINE" or "")
+      else fs:SetFont(o[1], o[2] or 12, transparent and "OUTLINE" or (o[3] or "")) end
+    end
+  end
+end
+
+function UI.ApplySkin()
+  if NS.EUIS and SwiftLevelerDB.followEUI ~= false then UI.EUIAll() return end
+  for f, c in pairs(skinned) do pcall(paint, f, c[1], c[2]) end
+  pcall(UI.ApplyStyle)
+end
+
+-- Flat, modern button.
+function UI.FlatButton(parent, text, width, color)
+  local b = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  b:SetSize(width, 20)
+  color = color or { 0.35, 0.78, 1 }
+  setBackdrop(b, { 0.1, 0.13, 0.18, 1 }, { color[1] * 0.6, color[2] * 0.6, color[3] * 0.6, 1 })
+  local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  fs:SetPoint("CENTER")
+  fs:SetText(text)
+  fs:SetTextColor(color[1], color[2], color[3])
+  b.text = fs
+  b:SetScript("OnEnter", function(self)
+    if self.SetBackdropColor and not NS.EUIS then self:SetBackdropColor(0.16, 0.2, 0.27, 1) end
+    if self.tip then
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.tip[1])
+      GameTooltip:AddLine(self.tip[2], 1, 1, 1, true)
+      GameTooltip:Show()
+    end
+  end)
+  b:SetScript("OnLeave", function(self)
+    if self.SetBackdropColor and not NS.EUIS then self:SetBackdropColor(0.1, 0.13, 0.18, 1) end
+    GameTooltip_Hide()
+  end)
+  return b
+end
+
+function UI.Create()
+  frame = CreateFrame("Frame", "SwiftLevelerFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  frame:SetSize(340, 200)
+  frame:SetFrameStrata("MEDIUM")
+  setBackdrop(frame, { 0.035, 0.045, 0.065, 0.93 }, { 0.16, 0.2, 0.28, 1 })
+  makeMovable(frame, "framePos")
+
+  -- Accent line along the top
+  local accent = frame:CreateTexture(nil, "ARTWORK")
+  accent:SetPoint("TOPLEFT", 1, -1)
+  accent:SetPoint("TOPRIGHT", -1, -1)
+  accent:SetHeight(2)
+  accent:SetColorTexture(1, 1, 1, 1)
+  frame.accent = accent
+  if accent.SetGradient and CreateColor then
+    pcall(accent.SetGradient, accent, "HORIZONTAL", CreateColor(0.2, 0.75, 1, 1), CreateColor(1, 0.78, 0.25, 1))
+  else
+    accent:SetColorTexture(0.2, 0.75, 1, 1)
+  end
+
+  local logo = frame:CreateTexture(nil, "ARTWORK")
+  logo:SetTexture(MEDIA .. "logo")
+  logo:SetSize(20, 20)
+  logo:SetPoint("TOPLEFT", 8, -7)
+
+  local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
+  title:SetText("|cffffffffSwift|r |cff33ccffLeveler|r")
+  frame.title = title
+
+  local close = CreateFrame("Button", nil, frame)
+  close:SetSize(18, 18)
+  close:SetPoint("TOPRIGHT", -6, -8)
+  local cx = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  cx:SetPoint("CENTER")
+  cx:SetText("|cff8899aax|r")
+  close:SetScript("OnClick", function()
+    SwiftLevelerCharDB.hidden = true
+    UI.ApplyVisibility()
+    NS.Core.msg("Hidden. Type |cffffd100/sl|r to show it again.")
+  end)
+
+  local dungeonsBtn = UI.FlatButton(frame, UI.L("Guides"), 70, { 0.8, 0.55, 1 })
+  dungeonsBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  local bug = UI.FlatButton(frame, "!", 18, { 1, 0.5, 0.4 })
+  bug:SetPoint("RIGHT", dungeonsBtn, "LEFT", -4, 0)
+  bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
+  bug.tip = { "Report a bug", "Opens a report with where you are and the last errors, ready to copy." }
+  dungeonsBtn:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() else NS.Dungeons.Toggle() end end)
+  dungeonsBtn.tip = { UI.L("Guides"), "Guides, Lookup, Dungeons, Rares, Professions and Talents." }
+
+  local mode = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  mode:SetPoint("TOPLEFT", 10, -32)
+  mode:SetTextColor(1, 0.6, 0.2)
+  frame.mode = mode
+
+  -- Current step card
+  local card = CreateFrame("Frame", nil, frame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  card:SetPoint("TOPLEFT", 8, -34)
+  card:SetPoint("TOPRIGHT", -8, -34)
+  card:SetHeight(80)
+  setBackdrop(card, { 0.07, 0.09, 0.13, 1 }, { 0.13, 0.17, 0.24, 1 })
+  frame.card = card
+
+  local bar = card:CreateTexture(nil, "ARTWORK")
+  bar:SetPoint("TOPLEFT", 1, -1)
+  bar:SetPoint("BOTTOMLEFT", 1, 1)
+  bar:SetWidth(3)
+  bar:SetColorTexture(1, 0.82, 0.2, 1)
+  card.bar = bar
+
+  local kind = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  kind:SetPoint("TOPLEFT", 12, -7)
+  card.kind = kind
+
+  local xp = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  xp:SetPoint("TOPRIGHT", -8, -7)
+  xp:SetTextColor(1, 0.82, 0.2)
+  card.xp = xp
+
+  local name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+  name:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -3)
+  name:SetPoint("RIGHT", -8, 0)
+  name:SetJustifyH("LEFT")
+  name:SetWordWrap(true)
+  card.name = name
+
+  local where = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  where:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+  where:SetPoint("RIGHT", -8, 0)
+  where:SetJustifyH("LEFT")
+  where:SetTextColor(DIM[1], DIM[2], DIM[3])
+  card.where = where
+
+  local objectives = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  objectives:SetPoint("TOPLEFT", where, "BOTTOMLEFT", 0, -4)
+  objectives:SetPoint("RIGHT", -8, 0)
+  objectives:SetJustifyH("LEFT")
+  objectives:SetTextColor(1, 0.85, 0.5)
+  card.objectives = objectives
+
+  -- Progress bar for the step (objectives done, or steps of a guide).
+  local progBg = card:CreateTexture(nil, "ARTWORK")
+  progBg:SetPoint("BOTTOMLEFT", 12, 5)
+  progBg:SetPoint("BOTTOMRIGHT", -8, 5)
+  progBg:SetHeight(3)
+  progBg:SetColorTexture(1, 1, 1, 0.08)
+  local prog = card:CreateTexture(nil, "OVERLAY")
+  prog:SetPoint("TOPLEFT", progBg, "TOPLEFT")
+  prog:SetHeight(3)
+  card.progBg, card.prog = progBg, prog
+
+  local skip = UI.FlatButton(frame, UI.L("Skip"), 54, { 0.95, 0.45, 0.4 })
+  skip:SetScript("OnClick", function() NS.Core.SkipCurrent() end)
+  skip.tip = { "Skip this quest", "Swift Leveler will stop suggesting it. /sl unskip brings it back." }
+  frame.skip = skip
+
+  local best = UI.FlatButton(frame, UI.L("Best route"), 84, { 0.3, 1, 0.45 })
+  best:SetPoint("RIGHT", skip, "LEFT", -6, 0)
+  best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
+  best.tip = { "Back to the best route", "Stop following your pick or dungeon and go back to the quest with the most XP for your time." }
+  best:Hide()
+  frame.best = best
+
+  local nextLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  nextLabel:SetText(UI.L("UP NEXT"))
+  nextLabel:SetTextColor(DIM[1], DIM[2], DIM[3])
+  frame.nextLabel = nextLabel
+
+  for i = 1, 4 do
+    local row = {}
+    row.dot = frame:CreateTexture(nil, "ARTWORK")
+    row.dot:SetTexture(MEDIA .. "dot")
+    row.dot:SetSize(8, 8)
+    row.left = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.left:SetJustifyH("LEFT")
+    row.left:SetWordWrap(false)
+    row.right = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.right:SetJustifyH("RIGHT")
+    row.right:SetTextColor(DIM[1], DIM[2], DIM[3])
+    lines[i] = row
+  end
+
+  -- XP bar footer
+  local xpbg = frame:CreateTexture(nil, "ARTWORK")
+  xpbg:SetHeight(5)
+  xpbg:SetColorTexture(0.12, 0.1, 0.18, 1)
+  frame.xpbg = xpbg
+  local xpfill = frame:CreateTexture(nil, "OVERLAY")
+  xpfill:SetHeight(5)
+  xpfill:SetColorTexture(0.62, 0.38, 0.95, 1)
+  frame.xpfill = xpfill
+  local rate = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  rate:SetTextColor(DIM[1], DIM[2], DIM[3])
+  frame.rate = rate
+
+  -- Arrow
+  arrow = CreateFrame("Frame", "SwiftLevelerArrow", UIParent)
+  arrow:SetSize(56, 70)
+  makeMovable(arrow, "arrowPos")
+  local tex = arrow:CreateTexture(nil, "ARTWORK")
+  tex:SetSize(48, 48)
+  tex:SetPoint("TOP")
+  tex:SetTexture(ARROW_TEX)
+  arrow.tex = tex
+  local dtext = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  dtext:SetPoint("TOP", tex, "BOTTOM", 0, -2)
+  arrow.dist = dtext
+  local elapsed = 0
+  arrow:SetScript("OnUpdate", function(self, e)
+    elapsed = elapsed + e
+    if elapsed < 0.04 then return end
+    elapsed = 0
+    UI.UpdateArrow()
+  end)
+
+  placeFrames()
+  UI.ApplyScale()
+  pcall(UI.ApplyStyle)
+  UI.ApplyVisibility()
+  UI.SetStatus("Loading...")
+end
+
+-- Gamepad: a key binding (Key Bindings > Swift Leveler) gives the guide window the gamepad.
+-- D-pad picks a step in Up next, A follows it, Y skips the current step, X opens the hub,
+-- B gives the gamepad back (or goes back to the best route).
+local padSel = 0
+local padHint
+function UI.TogglePadFocus()
+  if not frame or not frame.EnableGamePadButton then return end
+  local on = not frame.padOn
+  frame.padOn = on
+  frame:EnableGamePadButton(on)
+  padSel = 0
+  if not padHint then
+    padHint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    padHint:SetPoint("TOP", frame, "BOTTOM", 0, -4)
+    padHint:SetText("|cff66ccffD-pad|r Pick  |cff66ccffA|r Follow  |cff66ccffY|r Skip  |cff66ccffX|r Guides  |cff66ccffB|r Done")
+  end
+  padHint:SetShown(on)
+  for _, row in ipairs(lines) do if row.sel then row.sel:Hide() end end
+  if not on then return end
+  frame:SetScript("OnGamePadButtonDown", function(_, button)
+    local steps = NS.Core.steps or {}
+    local shown = 0
+    for _, row in ipairs(lines) do if row.left:IsShown() then shown = shown + 1 end end
+    if button == "PADDDOWN" then padSel = math.min(shown, padSel + 1)
+    elseif button == "PADDUP" then padSel = math.max(0, padSel - 1)
+    elseif button == "PAD1" then
+      local s = steps[padSel + 1]
+      if padSel > 0 and s and s.id and NS.Core.state.log[s.id] then NS.Core.Focus(s.id)
+      elseif padSel > 0 and s and s.target then NS.Core.GoToPoint(s.target.pt, s.name) end
+      padSel = 0
+    elseif button == "PAD4" then NS.Core.SkipCurrent()
+    elseif button == "PAD3" then if NS.Hub then NS.Hub.Toggle() end
+    elseif button == "PAD2" then
+      local c = SwiftLevelerCharDB
+      if c.focus or c.dungeon or c.guideList or c.point or c.route then NS.Core.ClearFocus() else UI.TogglePadFocus() end
+      return
+    end
+    for i, row in ipairs(lines) do
+      if not row.sel then
+        row.sel = frame:CreateTexture(nil, "BACKGROUND")
+        row.sel:SetColorTexture(0.3, 0.7, 1, 0.25)
+      end
+      row.sel:ClearAllPoints()
+      row.sel:SetPoint("TOPLEFT", row.dot, "TOPLEFT", -3, 3)
+      row.sel:SetPoint("BOTTOMRIGHT", row.right, "BOTTOMRIGHT", 3, -2)
+      row.sel:SetShown(i == padSel and row.left:IsShown())
+    end
+  end)
+end
+
+function UI.ApplyScale()
+  local s = SwiftLevelerDB.scale or 1
+  frame:SetScale(s)
+  arrow:SetScale(s)
+  if NS.Dungeons and NS.Dungeons.ApplyScale then NS.Dungeons.ApplyScale(s) end
+end
+
+function UI.ResetPositions()
+  placeFrames()
+end
+
+function UI.ApplyVisibility()
+  local hidden = SwiftLevelerCharDB.hidden
+  frame:SetShown(not hidden)
+  local cur = NS.Core.current
+  arrow:SetShown(not hidden and SwiftLevelerDB.showArrow and SwiftLevelerDB.guide ~= "line"
+    and cur ~= nil and cur.target ~= nil and not (NS.Paths and NS.Paths.SPFActive()))
+end
+
+-- Lays out everything under the card and sets the window height.
+local function layout(nRows)
+  local card = frame.card
+  local cardH = 12 + card.kind:GetStringHeight() + 3 + card.name:GetStringHeight() + 3
+    + card.where:GetStringHeight() + (card.objectives:GetText() ~= "" and (4 + card.objectives:GetStringHeight()) or 0) + 10
+    + (card.progBg:IsShown() and 6 or 0)
+  card:SetHeight(math.max(56, cardH))
+  local modeOn = frame.mode:GetText() ~= ""
+  card:ClearAllPoints()
+  card:SetPoint("TOPLEFT", 8, modeOn and -48 or -34)
+  card:SetPoint("TOPRIGHT", -8, modeOn and -48 or -34)
+
+  frame.skip:ClearAllPoints()
+  frame.skip:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -6)
+
+  local y = -6 - 20 - 8
+  frame.nextLabel:ClearAllPoints()
+  frame.nextLabel:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 2, y)
+  frame.nextLabel:SetShown(nRows > 0)
+  for i, row in ipairs(lines) do
+    local show = i <= nRows
+    row.dot:SetShown(show) row.left:SetShown(show) row.right:SetShown(show)
+    if show then
+      local ry = y - 14 - (i - 1) * 16
+      row.dot:ClearAllPoints()
+      row.dot:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 2, ry - 3)
+      row.right:ClearAllPoints()
+      row.right:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", -2, ry)
+      row.left:ClearAllPoints()
+      row.left:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 14, ry)
+      row.left:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
+    end
+  end
+  local listH = nRows > 0 and (14 + nRows * 16 + 4) or 0
+  local footY = y - listH - 6
+  frame.xpbg:ClearAllPoints()
+  frame.xpbg:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, footY)
+  frame.xpbg:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, footY)
+  local frac = 0
+  local maxXP = UnitXPMax("player")
+  if maxXP and maxXP > 0 then frac = UnitXP("player") / maxXP end
+  frame.xpfill:ClearAllPoints()
+  frame.xpfill:SetPoint("TOPLEFT", frame.xpbg, "TOPLEFT")
+  frame.xpfill:SetWidth(math.max(1, (frame:GetWidth() - 16) * frac))
+  frame.rate:ClearAllPoints()
+  frame.rate:SetPoint("TOPLEFT", frame.xpbg, "BOTTOMLEFT", 0, -4)
+  frame.rate:SetPoint("TOPRIGHT", frame.xpbg, "BOTTOMRIGHT", 0, -4)
+  frame.rate:SetJustifyH("CENTER")
+
+  local top = modeOn and 48 or 34
+  frame:SetHeight(top + card:GetHeight() - footY + 5 + 18)
+end
+
+function UI.SetStatus(text)
+  if not frame then return end
+  local c = frame.card
+  local cdb = SwiftLevelerCharDB
+  frame.best:SetShown(cdb.focus ~= nil or cdb.dungeon ~= nil or cdb.guideList ~= nil or cdb.point ~= nil or cdb.route ~= nil)
+  frame.mode:SetText("")
+  c.bar:SetColorTexture(DIM[1], DIM[2], DIM[3], 1)
+  c.kind:SetText("|cff8899aaSWIFT LEVELER|r")
+  c.xp:SetText("")
+  c.name:SetText(text)
+  c.where:SetText("")
+  c.objectives:SetText("")
+  frame.rate:SetText("")
+  layout(0)
+end
+
+function UI.Update()
+  if not frame then return end
+  local steps = NS.Core.steps
+  local cur = NS.Core.current
+  local st = NS.Core.state
+
+  if not cur then
+    if not st.pos then
+      UI.SetStatus("Can't see your position here. Dungeons and some areas hide it.")
+    elseif st.logFull then
+      UI.SetStatus("Your quest log is full and nothing in it can be worked on nearby. Abandon a quest or travel.")
+    else
+      UI.SetStatus("No quests found nearby for your level. Try another zone, the Dungeons list, or /sl unskip.")
+    end
+    UI.ApplyVisibility()
+    return
+  end
+
+  local dungeon = NS.Core.dungeon
+  local cdb = SwiftLevelerCharDB
+  if dungeon then
+    frame.mode:SetText(UI.L("DUNGEON") .. ": " .. dungeon.name:upper())
+  elseif cdb.point then
+    frame.mode:SetText(UI.L("GOING TO") .. ": " .. (cdb.point.label or ""):upper())
+  elseif NS.Core.guideName then
+    frame.mode:SetText(UI.L("GUIDE") .. ": " .. NS.Core.guideName:upper())
+  elseif cur.focused then
+    frame.mode:SetText(UI.L("YOUR PICK"))
+  else
+    frame.mode:SetText("")
+  end
+  frame.best:SetShown(dungeon ~= nil or cur.focused == true or cdb.point ~= nil or NS.Core.guideName ~= nil)
+
+  local c = frame.card
+  local col = KINDCOL[cur.kind] or DIM
+  c.bar:SetColorTexture(col[1], col[2], col[3], 1)
+  c.kind:SetText(hex(col) .. UI.L(KINDTXT[cur.kind] or cur.kind) .. "|r")
+  c.xp:SetText(cur.xp and fmtXP(cur.xp) or "")
+  c.name:SetText(stepTitle(cur, questTitle))
+  if cur.noTarget then
+    c.where:SetText("|cffff9933No location known for this quest. Check the quest text.|r")
+  else
+    c.where:SetText(whereText(cur) .. (cur.dist and ("  ·  " .. fmtDist(cur.dist)) or ""))
+  end
+  local notes = {}
+  if cur.note then notes[#notes + 1] = cur.note end
+  if cur.danger then notes[#notes + 1] = ("|cffff5544Careful: level %d enemies there.|r"):format(cur.danger) end
+  -- Turn-in with a choice of rewards: name the one to take.
+  if cur.kind == "turnin" and cur.id and NS.Planner.rewards and NS.Planner.rewards[cur.id] and NS.Extras.UpgradeGain then
+    local bestName, bestGain
+    for _, item in ipairs(NS.Planner.rewards[cur.id]) do
+      local name = GetItemInfo(item)
+      local gain = NS.Extras.UpgradeGain("item:" .. item)
+      if name and gain and gain > 0.5 and (not bestGain or gain > bestGain) then bestName, bestGain = name, gain end
+    end
+    if bestName then notes[#notes + 1] = ("|cff33ff66Take %s as your reward (an upgrade).|r"):format(bestName) end
+  end
+  local More = NS.More
+  if More then
+    local mates = More.PartyOn(cur.id)
+    if mates then notes[#notes + 1] = "|cff66ccffParty on this too: " .. table.concat(mates, ", ") .. "|r" end
+    if SwiftLevelerDB.bagWarning ~= false then
+      local free = More.FreeBagSlots()
+      if free <= 2 then notes[#notes + 1] = ("|cffff9933Bags almost full: %d free. Sell junk or drop something.|r"):format(free) end
+    end
+  end
+  if cur.kind == "zone" then
+    notes[#notes + 1] = "Nothing worth it is left near you. This zone has the most XP for your level."
+  end
+  -- Quest hubs: one quest giver at a time, with what to do at this one and how many are left.
+  if (cur.kind == "pickup" or cur.kind == "turnin") and cur.target and cur.target.label then
+    local here, givers, seen, order = { pickup = {}, turnin = {} }, 0, {}, 0
+    for _, s in ipairs(steps) do
+      if s.tier == 1 and s.target and s.target.label and (s.kind == "pickup" or s.kind == "turnin") then
+        if not seen[s.target.label] then givers = givers + 1 seen[s.target.label] = givers end
+        if s.target.label == cur.target.label then table.insert(here[s.kind], s.name) end
+      end
+    end
+    order = seen[cur.target.label] or 1
+    local parts = {}
+    if #here.turnin > 0 then parts[#parts + 1] = "turn in " .. table.concat(here.turnin, ", ") end
+    if #here.pickup > 0 then parts[#parts + 1] = "pick up " .. table.concat(here.pickup, ", ") end
+    if #here.pickup + #here.turnin > 1 then
+      table.insert(notes, 1, ("|cffffd100%s:|r %s"):format(cur.target.label, table.concat(parts, "; ")))
+    end
+    if givers > 1 then table.insert(notes, ("|cff8899aaQuest giver %d of %d here|r"):format(order, givers)) end
+  end
+  if #notes > 0 then
+    c.objectives:SetText(table.concat(notes, "\n"))
+  elseif cur.kind == "do" and cur.open and #cur.open > 0 then
+    c.objectives:SetText("•  " .. table.concat(cur.open, "\n•  "))
+  elseif st.logFull and cur.kind == "pickup" then
+    c.objectives:SetText("Quest log full: no new quests until you turn some in.")
+  else
+    c.objectives:SetText("")
+  end
+
+  -- progress bar
+  local have, need = 0, 0
+  if cur.kind == "do" and cur.id and st.log[cur.id] then
+    local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(cur.id)
+    for _, o in ipairs(objectives or {}) do
+      local req = o.numRequired or 0
+      if req > 0 then have, need = have + math.min(req, o.numFulfilled or 0), need + req
+      else have, need = have + (o.finished and 1 or 0), need + 1 end
+    end
+  elseif SwiftLevelerCharDB.point and SwiftLevelerCharDB.point.total and SwiftLevelerCharDB.point.total > 1 then
+    local total = SwiftLevelerCharDB.point.total
+    have, need = total - 1 - #(SwiftLevelerCharDB.point.queue or {}), total
+  end
+  if need > 0 then
+    local w = math.max(1, (c.progBg:GetWidth() or 200) * have / need)
+    c.prog:SetWidth(w)
+    c.prog:SetColorTexture(col[1], col[2], col[3], 0.9)
+    c.progBg:Show() c.prog:Show()
+  else
+    c.progBg:Hide() c.prog:Hide()
+  end
+
+  local n, shown = 0, {}
+  for i = 2, #steps do
+    local s = steps[i]
+    if n >= #lines then break end
+    local key = s.kind .. (s.id or s.name)
+    if not shown[key] then
+      shown[key] = true
+      n = n + 1
+      local row = lines[n]
+      local kc = KINDCOL[s.kind] or DIM
+      row.dot:SetVertexColor(kc[1], kc[2], kc[3])
+      row.left:SetText(stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""))
+      row.right:SetText((s.xp and (fmtXP(s.xp) .. "  ") or "") .. (s.dist and fmtDist(s.dist) or ""))
+    end
+  end
+
+  local perHour, minutes = NS.Core.XPRate()
+  if perHour then
+    frame.rate:SetText(("Level %d in ~%d min  ·  %.1fk XP/hr"):format(UnitLevel("player") + 1, math.ceil(minutes), perHour / 1000))
+  else
+    frame.rate:SetText(("Level %d  ·  Quests %d/%d"):format(UnitLevel("player"), st.logCount or 0, st.logMax or 20))
+  end
+  layout(SwiftLevelerDB.compact and 0 or n)
+  UI.ApplyVisibility()
+end
+
+-- Yards east and yards south from the player to a target point, measured on the player's map.
+function UI.Offset(target)
+  local mapID = C_Map.GetBestMapForUnit("player")
+  if not mapID or not target then return nil end
+  local ppos = C_Map.GetPlayerMapPosition(mapID, "player")
+  if not ppos then return nil end
+  local px, py = ppos:GetXY()
+  local _, tpos = C_Map.GetMapPosFromWorldPos(target.c, CreateVector2D(target.x, target.y), mapID)
+  if not tpos then return nil end
+  local tx, ty = tpos:GetXY()
+  local w, h = C_Map.GetMapWorldSize(mapID)
+  if not w or w == 0 or not h or h == 0 then return nil end
+  return (tx - px) * w, (ty - py) * h
+end
+
+-- Direction from the player to the target, counter-clockwise from north, and distance.
+local function bearing(target)
+  local dx, dy = UI.Offset(target)
+  if not dx then return nil end
+  return math.atan2(-dx, -dy), math.sqrt(dx * dx + dy * dy)
+end
+
+function UI.UpdateArrow()
+  local cur = NS.Core.current
+  if not cur or not cur.target then return end
+  local here = NS.Core.PlayerPoint()
+  local d = here and NS.Planner.dist(here, cur.target.pt)
+  local aim = NS.Paths and NS.Paths.Steer(cur.target.pt) or cur.target.pt
+  local ok, angle, mapDist = pcall(bearing, aim)
+  if aim ~= cur.target.pt then mapDist = nil end
+  if not ok then angle = nil end
+  d = d or mapDist
+  local facing = GetPlayerFacing and GetPlayerFacing()
+  if angle and facing then
+    arrow.tex:SetRotation(angle - facing)
+    arrow.tex:SetAlpha(1)
+  else
+    arrow.tex:SetAlpha(0.3)
+  end
+  if d then
+    if d < 15 then
+      arrow.tex:SetVertexColor(0.3, 1, 0.4)
+      arrow.dist:SetText("Here")
+    else
+      arrow.tex:SetVertexColor(1, 0.82, 0.2)
+      arrow.dist:SetText(fmtDist(d))
+    end
+  else
+    arrow.dist:SetText("Other continent")
+  end
+end
+
+function UI.SetWaypoint(step)
+  if not C_Map.SetUserWaypoint or not UiMapPoint then return end
+  NS.Core.MarkOwnPin()
+  if not SwiftLevelerDB.blizzardPin or not step or not step.target then
+    -- Only remove a pin this addon placed, so pins you set yourself stay.
+    if UI.ourPin then
+      if C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+      UI.ourPin = false
+    end
+    return
+  end
+  UI.ourPin = true
+  local pt = step.target.pt
+  if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(pt.m) then return end
+  pcall(function()
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(pt.m, pt.mx, pt.my))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+      C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+    end
+  end)
+end
+
+if EllesmereUI and EllesmereUI.RegisterSkin then
+  EllesmereUI.RegisterSkin("SwiftLeveler", function(S)
+    NS.EUIS = S
+    pcall(UI.EUIAll)
+    pcall(UI.ApplyStyle)
+    if S.OnLooksChanged then S.OnLooksChanged(function() pcall(UI.EUIAll) pcall(UI.ApplyStyle) end) end
+  end)
+end

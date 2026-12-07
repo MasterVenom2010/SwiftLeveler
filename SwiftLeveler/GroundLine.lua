@@ -1,0 +1,274 @@
+-- Swift Leveler: a glowing line on the ground in front of your character that curves
+-- toward your next stop. Addons can't draw inside the 3D world, so this is drawn on the screen
+-- with perspective, assuming the usual camera behind your character.
+
+local ADDON, NS = ...
+local G = {}
+NS.GroundLine = G
+
+local MEDIA = "Interface\\AddOns\\SwiftLeveler\\media\\"
+local GOLD = { 1, 0.78, 0.25 }
+local GREEN = { 0.3, 1, 0.5 }
+local N = 16          -- chevrons along the line
+local STEP = 1.7      -- yards between chevrons
+local REACH = N * STEP
+local PITCH = math.rad(22)
+
+local frame, marks, glows, endRing, beam, label, pill
+
+local function create()
+  frame = CreateFrame("Frame", "SwiftLevelerGroundLine", UIParent)
+  frame:SetAllPoints(UIParent)
+  frame:SetFrameStrata("BACKGROUND")
+  frame:EnableMouse(false)
+  marks, glows = {}, {}
+  for i = 1, N do
+    local g = frame:CreateTexture(nil, "BORDER")
+    g:SetTexture(MEDIA .. "softglow")
+    g:SetBlendMode("ADD")
+    glows[i] = g
+    local t = frame:CreateTexture(nil, "ARTWORK")
+    t:SetBlendMode("ADD")
+    marks[i] = t
+  end
+  endRing = frame:CreateTexture(nil, "OVERLAY")
+  endRing:SetTexture(MEDIA .. "target")
+  endRing:SetBlendMode("ADD")
+  beam = frame:CreateTexture(nil, "OVERLAY")
+  beam:SetTexture(MEDIA .. "beam")
+  beam:SetBlendMode("ADD")
+  pill = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+  pill:SetColorTexture(0.03, 0.04, 0.06, 0.7)
+  label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  label:SetDrawLayer("OVERLAY", 7)
+  label:SetShadowOffset(1, -1)
+end
+
+local function hideAll()
+  if not frame then return end
+  for i = 1, N do marks[i]:Hide() glows[i]:Hide() end
+  endRing:Hide()
+  beam:Hide()
+  label:Hide()
+  pill:Hide()
+end
+
+-- Project a ground point (x yards to the right, z yards ahead of the player) to the screen.
+local function project(x, z, camBack, camUp, w, h)
+  -- camera sits behind and above the player, looking at the player's chest
+  local lookY, lookZ = 1.2 - camUp, camBack
+  local len = math.sqrt(lookY * lookY + lookZ * lookZ)
+  local fy, fz = lookY / len, lookZ / len           -- forward
+  local uy, uz = fz, -fy                             -- up (perpendicular, in the y/z plane)
+  local px, py, pz = x, -camUp, z + camBack          -- point relative to the camera
+  local depth = py * fy + pz * fz
+  if depth < 0.5 then return nil end
+  local up = py * uy + pz * uz
+  local f = h * 0.85
+  return w / 2 + px / depth * f, h / 2 + up / depth * f, f / depth
+end
+
+local function mix(a, b, t) return a + (b - a) * t end
+
+function G.Update(elapsedTotal)
+  local db = SwiftLevelerDB
+  local cur = NS.Core.current
+  if not db or db.guide == "arrow" or SwiftLevelerCharDB.hidden or not cur or not cur.target
+    or (NS.Paths and NS.Paths.SPFActive()) then
+    hideAll() return
+  end
+  if not frame then create() end
+  local dots = db.lineStyle == "dots"
+  local aim = NS.Paths and NS.Paths.Steer(cur.target.pt) or cur.target.pt
+  local dx, dy = NS.UI.Offset(aim)
+  local facing = GetPlayerFacing and GetPlayerFacing()
+  if not dx or not facing then hideAll() return end
+  local dist = math.sqrt(dx * dx + dy * dy)
+  local tdx, tdy = NS.UI.Offset(cur.target.pt)
+  local realDist = tdx and math.sqrt(tdx * tdx + tdy * tdy) or dist
+  local bearing = math.atan2(-dx, -dy)
+  local rel = bearing - facing
+  rel = (rel + math.pi) % (2 * math.pi) - math.pi   -- -pi..pi, positive = to your left
+
+  local zoom = math.max(2, (GetCameraZoom and GetCameraZoom()) or 8)
+  local camBack, camUp = zoom * math.cos(PITCH), zoom * math.sin(PITCH) + 1.6
+  local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+  local near = realDist < 15
+
+  -- Walk forward from your feet and bend smoothly toward the stop. Chevrons flow along it.
+  local x, z, heading = 0, 1.4, 0
+  local calm = db.reduceMotion
+  if calm then elapsedTotal = 0 end
+  local flow = calm and 0.5 or (elapsedTotal * 1.6) % 1
+  local pts = {}
+  -- A walking route (Polestar's router): lay the arrows along it.
+  local route = NS.Paths and NS.Paths.Route(cur.target.pt)
+  local here = NS.Core.state.pos
+  if route and here then
+    local poly = { { 0, 1.4 } }
+    local nearestI, nearestD = 1, math.huge
+    for i, p in ipairs(route) do
+      local d = NS.Planner.dist(here, p) or math.huge
+      if d < nearestD then nearestI, nearestD = i, d end
+    end
+    local function rel(p)
+      local ox, oy = NS.UI.Offset(p)
+      if not ox then return nil end
+      local d = math.sqrt(ox * ox + oy * oy)
+      local r = math.atan2(-ox, -oy) - facing
+      return { -math.sin(r) * d, math.cos(r) * d }
+    end
+    local total = 0
+    for i = nearestI + 1, #route do
+      local q = rel(route[i])
+      if q then
+        local last = poly[#poly]
+        total = total + math.sqrt((q[1] - last[1]) ^ 2 + (q[2] - last[2]) ^ 2)
+        poly[#poly + 1] = q
+        if total > REACH + 5 then break end
+      end
+    end
+    local q = rel(cur.target.pt)
+    if q and total <= REACH + 5 then poly[#poly + 1] = q end
+    -- sample every STEP yards along the polyline
+    local seg, segPos = 1, 0
+    for i = 1, N + 1 do
+      local want = (i - 1 + flow) * STEP
+      if want > math.min(realDist - 2, REACH) then break end
+      local walked = 0
+      local placed = false
+      for k = 1, #poly - 1 do
+        local a, b = poly[k], poly[k + 1]
+        local len = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+        if walked + len >= want and len > 0 then
+          local t = (want - walked) / len
+          pts[i] = { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, want }
+          placed = true
+          break
+        end
+        walked = walked + len
+      end
+      if not placed then break end
+    end
+  end
+  for i = (#pts > 0) and (N + 2) or 1, N + 1 do
+    local travelled = (i - 1 + flow) * STEP
+    if travelled > math.min(dist - 2, REACH) then break end
+    local diff = rel - heading
+    -- ease into the turn; close to the stop, point straight at it
+    heading = heading + diff * math.max(0.22, math.min(1, 6 / math.max(1, dist)))
+    local stepLen = (i == 1) and (flow * STEP) or STEP
+    x = x - math.sin(heading) * stepLen
+    z = z + math.cos(heading) * stepLen
+    pts[i] = { x, z, travelled }
+  end
+  local lastShown
+  for i = 1, N do
+    local p, q = pts[i], pts[i + 1]
+    local t, g = marks[i], glows[i]
+    local sx, sy, scale
+    if p then sx, sy, scale = project(p[1], p[2], camBack, camUp, w, h) end
+    if sx and sx > -60 and sx < w + 60 and sy > -60 and sy < h + 60 then
+      local along = p[3] / REACH                       -- 0 at your feet, 1 at the end
+      local fadeIn = math.min(1, p[3] / 3)             -- soft start under the character
+      local fadeOut = 1 - along ^ 1.6                  -- melts away at the far end
+      local alpha = math.max(0, fadeIn * fadeOut)
+      -- a bright pulse runs along the line toward the stop
+      local pulse = 0.75 + 0.25 * math.sin((along * 6 - elapsedTotal * 5))
+      local c = near and GREEN or GOLD
+      local r, gg, b = mix(c[1], 1, 0.15 * pulse), mix(c[2], 1, 0.15 * pulse), mix(c[3], 1, 0.1 * pulse)
+      local size = math.max(10, math.min(56, scale * 0.6))
+      t:ClearAllPoints()
+      t:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
+      if dots then
+        t:SetTexture(MEDIA .. "glow")
+        t:SetRotation(0)
+        t:SetSize(size * 1.2, size * 0.7)
+      else
+        t:SetTexture(MEDIA .. "chevron")
+        -- point the chevron along the line as it appears on screen
+        local nx, ny = sx, sy + 1
+        if q then
+          local qx, qy = project(q[1], q[2], camBack, camUp, w, h)
+          if qx then nx, ny = qx, qy end
+        end
+        t:SetRotation(math.atan2(ny - sy, nx - sx) - math.pi / 2)
+        -- flattened a little, as if lying on the ground
+        t:SetSize(size, size)
+      end
+      t:SetVertexColor(r, gg, b, alpha * pulse)
+      t:Show()
+      g:ClearAllPoints()
+      g:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy - size * 0.05)
+      g:SetSize(size * 2.4, size * 1.1)
+      g:SetVertexColor(c[1], c[2], c[3], alpha * 0.28)
+      g:Show()
+      lastShown = { sx, sy, scale, alpha }
+    else
+      t:Hide() g:Hide()
+    end
+  end
+
+  -- Beacon at the stop when it's close enough to be on the line.
+  local c = near and GREEN or GOLD
+  if realDist <= REACH and aim == cur.target.pt then
+    local sx, sy, scale = project(-math.sin(rel) * dist, math.cos(rel) * dist, camBack, camUp, w, h)
+    if sx then
+      local size = math.max(18, math.min(110, scale * 1.2))
+      local pulse = 0.6 + 0.4 * math.sin(elapsedTotal * 4)
+      endRing:ClearAllPoints()
+      endRing:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
+      endRing:SetSize(size * 1.9 * (0.9 + 0.1 * pulse), size * (0.9 + 0.1 * pulse))
+      endRing:SetVertexColor(c[1], c[2], c[3], 0.5 + 0.5 * pulse)
+      endRing:Show()
+      beam:ClearAllPoints()
+      beam:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", sx, sy)
+      beam:SetSize(size * 0.5, size * 2.6)
+      beam:SetVertexColor(c[1], c[2], c[3], 0.35 + 0.25 * pulse)
+      beam:Show()
+    else
+      endRing:Hide() beam:Hide()
+    end
+  else
+    endRing:Hide() beam:Hide()
+  end
+
+  -- Distance on a small tag just past the visible line.
+  if lastShown and db.lineLabel ~= false then
+    local walk = (not near and NS.Paths and NS.Paths.RouteYards) and NS.Paths.RouteYards(cur.target.pt) or nil
+    local d = (walk and walk > realDist) and walk or realDist
+    local text = near and "Here" or (d < 1000 and ("%d yd"):format(d) or ("%.1fk yd"):format(d / 1000))
+    if not near and db.lineEta ~= false then
+      local speed = GetUnitSpeed and select(1, GetUnitSpeed("player")) or 0
+      if not speed or speed < 1 then speed = 7 end
+      local secs = d / speed
+      if secs >= 5 then
+        text = text .. (secs < 60 and (" · %ds"):format(secs) or (" · %d:%02d"):format(secs / 60, secs % 60))
+      end
+    end
+    label:SetText(text)
+    label:SetTextColor(c[1], c[2], c[3])
+    label:ClearAllPoints()
+    label:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", lastShown[1], lastShown[2] + 14)
+    pill:ClearAllPoints()
+    pill:SetPoint("TOPLEFT", label, "TOPLEFT", -6, 3)
+    pill:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 6, -3)
+    label:Show()
+    pill:Show()
+  else
+    label:Hide()
+    pill:Hide()
+  end
+end
+
+function G.Init()
+  local total, acc = 0, 0
+  local ticker = CreateFrame("Frame")
+  ticker:SetScript("OnUpdate", function(_, e)
+    total = total + e
+    acc = acc + e
+    if acc < 0.016 then return end
+    acc = 0
+    G.Update(total)
+  end)
+end

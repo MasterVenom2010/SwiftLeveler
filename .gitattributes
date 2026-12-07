@@ -1,0 +1,8 @@
+*.lua text eol=lf
+*.toc text eol=crlf
+*.tga binary
+# The walking maps hold packed binary strings inside Lua files: never touch their bytes.
+# (Later lines win, so these come last.)
+SwiftLeveler_Nav/** -text -diff
+SwiftLeveler_Nav_EK/** -text -diff
+SwiftLeveler_Nav_Kalimdor/** -text -diff
