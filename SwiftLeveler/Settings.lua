@@ -60,7 +60,8 @@ local OPTIONS = {
   { key = "partyPanel", text = "Party panel", tip = "Party members using Swift Leveler: level, what they're doing and quests you share." },
   { key = "markQuestMobs", text = "Skull on quest mobs I target", tip = "Puts a skull on your target or mouseover when a quest in your log needs it. Only when you lead the group or play solo.", default = false },
   { key = "bagGlow", text = "Glow quest items in my bags", tip = "Items a quest needs, items that start a quest, and the item the current step uses. Works in the game's bags, Baganator and its look-alikes." },
-  { key = "tracker", text = "Swift quest tracker", tip = "Your quests in the order the guide will do them, with what's left and how far. Click one to be guided to it. /sl tracker", after = function() if NS.Plus then NS.Plus.UpdateTracker() end end },
+  { key = "tracker", text = "Swift quest tracker (instead of Questie's)", tip = "Your quests in the order you'll do them: the current one open with what to do now and where to hand it in, finished ones in green, gray ones marked. Click to follow, Shift-click to link, right-click for more. Hides Questie's tracker while on. /sl tracker", after = function() if NS.Tracker then NS.Tracker.Apply() end end },
+  { key = "trackerHideCombat", text = "Hide the quest tracker in combat", after = function() if NS.Tracker then NS.Tracker.Refresh(true) end end },
   { key = "recordJourney", text = "Record my leveling for guides", tip = "Keeps the order you pick up, finish and hand in quests, so you can save it as a guide and share it. Stays on your computer until you share it." },
   { key = "zoneArt", text = "Zone art on the zone banner", tip = "The zone's own map painting behind its name." },
   { key = "zoneBanner", text = "Zone banner when entering a zone", tip = "The zone's name, level range, quests for you there and what the zone route says." },
@@ -129,7 +130,7 @@ local MOVE = {
   exactLine = "route", hideLineInArea = "route", lineEta = "route",
   showBorder = "look", showHeader = "look", followEUI = "look", reduceMotion = "look", compact = "look", guideTabs = "look", locked = "look",
   recordJourney = "group", zoneArt = "screen", zoneBanner = "screen", gameOnFlights = "screen", localNames = "group", autoRoute = "group",
-  tracker = "screen", partyPanel = "group",
+  tracker = "screen", trackerHideCombat = "screen", partyPanel = "group",
 }
 local BASICS = { "hubLoops", "autoAccept", "autoTurnIn", "autoReward", "skipGossip", "instantText", "useFlights", "useHearth",
   "sellJunk", "autoRepair", "mapPins", "markTracker", "minimapButton", "locked" }

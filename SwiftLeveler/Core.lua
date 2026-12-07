@@ -1121,7 +1121,7 @@ SlashCmdList.SWIFTLEVELER = function(input)
     NS.Plus.Import()
   elseif cmd == "tracker" then
     SwiftLevelerDB.tracker = not SwiftLevelerDB.tracker
-    NS.Plus.UpdateTracker()
+    if NS.Tracker then NS.Tracker.Apply() end
     msg("Quest tracker " .. (SwiftLevelerDB.tracker and "on." or "off."))
   elseif cmd == "shopping" or cmd == "shop" then
     NS.Hub.Toggle("shopping")

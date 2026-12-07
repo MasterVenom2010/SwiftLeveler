@@ -1021,6 +1021,8 @@ local function finisherWhere(id)
   return label or where
 end
 
+UI.FinisherWhere = finisherWhere
+
 function UI.QuestStage(cur, st)
   local Pl = NS.Planner
   local id = cur.id

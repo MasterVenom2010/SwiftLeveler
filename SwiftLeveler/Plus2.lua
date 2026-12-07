@@ -249,95 +249,9 @@ X.RefreshBags = refreshBags
 -- Click a quest to be guided to it; finished ones show in green.
 ---------------------------------------------------------------------------------------------
 
-local tracker, lines = nil, {}
-local MAXL = 12
-
-local function createTracker()
-  tracker = CreateFrame("Frame", "SwiftLevelerTracker", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  tracker:SetSize(250, 40)
-  local pos = SwiftLevelerDB.trackerPos
-  if pos then tracker:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else tracker:SetPoint("RIGHT", UIParent, "RIGHT", -40, 60) end
-  tracker:SetMovable(true)
-  tracker:EnableMouse(true)
-  tracker:RegisterForDrag("LeftButton")
-  tracker:SetScript("OnDragStart", function(self) if not SwiftLevelerDB.locked then self:StartMoving() end end)
-  tracker:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local a, _, b, x, y = self:GetPoint()
-    SwiftLevelerDB.trackerPos = { a, b, x, y }
-  end)
-  NS.KeepOnScreen(tracker, function()
-    SwiftLevelerDB.trackerPos = nil
-    tracker:ClearAllPoints()
-    tracker:SetPoint("RIGHT", UIParent, "RIGHT", -40, 60)
-  end)
-  NS.UI.setBackdrop(tracker, { 0.03, 0.04, 0.06, 0.6 }, { 0.16, 0.2, 0.28, 0.8 })
-  local title = tracker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 8, -6)
-  tracker.title = title
-  for i = 1, MAXL do
-    local b = CreateFrame("Button", nil, tracker)
-    b:SetHeight(28)
-    b:SetPoint("TOPLEFT", 6, -22 - (i - 1) * 30)
-    b:SetPoint("RIGHT", -6, 0)
-    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.name:SetPoint("TOPLEFT", 0, 0)
-    b.name:SetPoint("RIGHT", -40, 0)
-    b.name:SetJustifyH("LEFT")
-    b.name:SetWordWrap(false)
-    b.dist = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    b.dist:SetPoint("TOPRIGHT", 0, 0)
-    b.obj = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    b.obj:SetPoint("TOPLEFT", 8, -13)
-    b.obj:SetPoint("RIGHT", 0, 0)
-    b.obj:SetJustifyH("LEFT")
-    b.obj:SetWordWrap(false)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(0.3, 0.6, 1, 0.1)
-    b:SetScript("OnClick", function(self) if self.qid then NS.Core.Focus(self.qid) end end)
-    lines[i] = b
-  end
-  if NS.EUIS and SwiftLevelerDB.followEUI ~= false and NS.EUIS.Panel then pcall(NS.EUIS.Panel, tracker) end
-end
-
+-- The tracker lives in Tracker.lua now; this keeps the old entry point working.
 function X.UpdateTracker()
-  if SwiftLevelerDB.tracker ~= true or (SwiftLevelerCharDB and SwiftLevelerCharDB.hidden) then
-    if tracker then tracker:Hide() end
-    return
-  end
-  if not tracker then createTracker() end
-  local st = NS.Core.state
-  if not st or not st.log then return end
-  -- Guide order first, then the rest of the log.
-  local order, seen = {}, {}
-  for _, s in ipairs(NS.Core.steps or {}) do
-    if s.id and st.log[s.id] and not seen[s.id] then
-      seen[s.id] = true
-      order[#order + 1] = { id = s.id, dist = s.dist }
-    end
-  end
-  for id in pairs(st.log) do if not seen[id] then order[#order + 1] = { id = id } end end
-  local n = 0
-  for _, o in ipairs(order) do
-    if n >= MAXL then break end
-    local e = st.log[o.id]
-    n = n + 1
-    local b = lines[n]
-    b.qid = o.id
-    local lvl = NS.Planner.QuestLevel(o.id)
-    local color = e.complete and GREEN or (e.failed and RED or "|cffffffff")
-    b.name:SetText(("%s%s%s|r"):format(lvl and (GRAY .. "[" .. lvl .. "] |r") or "", color, e.title or NS.Planner.QuestName(o.id) or ("Quest " .. o.id)))
-    b.dist:SetText(o.dist and (o.dist < 1000 and ("%d yd"):format(o.dist) or ("%.1fk"):format(o.dist / 1000)) or "")
-    if e.complete then b.obj:SetText(GREEN .. "Ready to turn in|r")
-    elseif e.failed then b.obj:SetText(RED .. "Failed|r")
-    else b.obj:SetText(table.concat(e.open or {}, "  ·  ")) end
-    b:Show()
-  end
-  for i = n + 1, MAXL do lines[i]:Hide() lines[i].qid = nil end
-  tracker.title:SetText(("|cff33ccffSwift|r Quests  " .. GRAY .. "%d/%d|r"):format(st.logCount or 0, st.logMax or 20))
-  tracker:SetHeight(28 + n * 30)
-  tracker:SetShown(n > 0)
+  if NS.Tracker then NS.Tracker.Apply() end
 end
 
 ---------------------------------------------------------------------------------------------
@@ -447,7 +361,7 @@ ev:SetScript("OnEvent", function(_, event)
     end
     if C_Timer.NewTicker then
       C_Timer.NewTicker(1, function()
-        if GetTime() > trackAt then pcall(X.UpdateTracker) end
+        if GetTime() > trackAt and NS.Tracker then pcall(NS.Tracker.Refresh) end
       end)
     end
     C_Timer.After(45, function() pcall(autoRoute) end)
