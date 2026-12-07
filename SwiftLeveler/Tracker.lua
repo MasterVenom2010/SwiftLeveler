@@ -1,14 +1,14 @@
--- Swift Leveler: quest tracker. Takes the place of Questie's tracker (Questie keeps its data and
--- map pins). Quests come in the order you'll do them: the one you're on first and open, with what
--- to do now and where to hand it in; then the rest of your route; quests off the route last.
--- Click a quest to follow it, Shift-click to link it, right-click for more.
+-- Swift Leveler: quest tracker, in place of Questie's (Questie keeps its data and map pins).
+-- What's left on every quest, where it is and how far, grouped by what you can do now: the quest
+-- you're on (red), quests to hand in, quests here, the rest of this zone, other zones (folded) and
+-- gray quests (folded). Click a quest to follow it, an objective to head for it, Shift-click to link.
 
 local ADDON, NS = ...
 local T = {}
 NS.Tracker = T
 
 local GOLD, DIM, GREEN, GRAY, WHITE, ORANGE = "|cffffd100", "|cff8899aa", "|cff33ff66", "|cff9d9d9d", "|cffffffff", "|cffff9933"
-local WIDTH, MAX_SHOWN = 250, 12
+local WIDTH = 270
 
 local frame, header, rows = nil, nil, {}
 local dirty, lastBuild = true, 0
@@ -95,87 +95,137 @@ function T.SyncQuestie(offer)
 end
 
 ---------------------------------------------------------------------------------------------
--- The list.
+-- The list: what's left on every quest, where it is and how far, grouped by what you can do
+-- about it right now.
 ---------------------------------------------------------------------------------------------
 
--- Every quest in your log, in the order you'll do them.
+local HERE_YD = 350          -- objectives this close count as "here"
+local RED = "|cffff5555"
+
+local ptsCache = {}          -- quest id -> { sig, points }
+
+-- What's left on a quest: { name, have, need } for each unfinished objective.
+local function openObjectives(id)
+  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
+  local out, sig = {}, {}
+  for _, o in ipairs(objs or {}) do
+    local have, need = o.numFulfilled or 0, o.numRequired or 0
+    sig[#sig + 1] = (o.finished and "f" or "") .. have
+    if not o.finished then
+      local name = (o.text or ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%d+%s*/%s*%d+%s*", "")
+      if name == "" then name = o.text or "" end
+      out[#out + 1] = { name = name, have = have, need = need, type = o.type }
+    end
+  end
+  return out, table.concat(sig, ",")
+end
+
+-- Where to go for a quest: its objectives while it's open, the quest giver who takes it once done.
+local function pointsFor(id, complete, sig)
+  local c = ptsCache[id]
+  local key = (complete and "done" or "open") .. ":" .. sig
+  if c and c.sig == key then return c.pts end
+  local Pl, st = NS.Planner, NS.Core.state
+  local pts
+  if complete then
+    pts = Pl.finisherPoints(id) or {}
+  else
+    local open = st.log[id] and st.log[id].open
+    pts = Pl.objectivePoints(id, open) or {}
+    if #pts == 0 then pts = Pl.finisherPoints(id) or {} end
+  end
+  ptsCache[id] = { sig = key, pts = pts }
+  return pts
+end
+
+local function zoneName(m)
+  local info = m and C_Map.GetMapInfo(m)
+  return info and info.name or "Somewhere"
+end
+
+local function playerZone()
+  local m = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  -- a city or cave counts as the zone it's in
+  for _ = 1, 4 do
+    local info = m and C_Map.GetMapInfo(m)
+    if not info or info.mapType == 3 or not info.parentMapID or info.parentMapID == 0 then break end
+    m = info.parentMapID
+  end
+  return m
+end
+
+local function zoneOf(m)
+  for _ = 1, 4 do
+    local info = m and C_Map.GetMapInfo(m)
+    if not info or info.mapType == 3 or not info.parentMapID or info.parentMapID == 0 then break end
+    m = info.parentMapID
+  end
+  return m
+end
+
+-- The objective's own spot: points whose name is in the objective ("Bristleback Water Seeker").
+local function pointFor(e, objName, pos)
+  local Pl = NS.Planner
+  local lname = objName:lower()
+  local mine = {}
+  for _, p in ipairs(e.pts) do
+    local l = p.label and p.label:lower()
+    if l and (lname:find(l, 1, true) or l:find(lname, 1, true)) then mine[#mine + 1] = p end
+  end
+  if #mine == 0 then return e.best, e.dist end
+  return Pl.nearest(mine, pos)
+end
+
 local function collect()
   local C, Pl = NS.Core, NS.Planner
   local st = C.state
-  local rank, xpOf = {}, {}
-  local cur = C.current and C.current.id
-  for i, s in ipairs(C.steps or {}) do
-    if s.id and st.log[s.id] and not rank[s.id] then rank[s.id] = i end
-    if s.id and s.xp and not xpOf[s.id] then xpOf[s.id] = s.xp end
-  end
+  local pos = (C.LivePos and C.LivePos()) or st.pos
+  local xpOf = {}
+  for _, s in ipairs(C.steps or {}) do if s.id and s.xp and not xpOf[s.id] then xpOf[s.id] = s.xp end end
+  local myZone = playerZone()
+  local curId = C.current and C.current.id and st.log[C.current.id] and C.current.id
   local list = {}
   for id, q in pairs(st.log) do
     local name = (C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)) or Pl.QuestName(id) or ("Quest " .. id)
-    local lvl = q.level or Pl.QuestLevel(id) or UnitLevel("player")
-    local gray = lvl < (UnitLevel("player") or 1) - ((st.trivialRange) or 5)
-    list[#list + 1] = { id = id, name = name, level = lvl, complete = q.complete, failed = q.failed,
-      rank = (id == cur) and 0 or rank[id], gray = gray, xp = xpOf[id] or (Pl.QuestXP and Pl.QuestXP(id, UnitLevel("player"))) }
+    local lvl = Pl.QuestLevel(id) or UnitLevel("player")
+    local objs, sig = openObjectives(id)
+    local e = { id = id, name = name, level = lvl, complete = q.complete, failed = q.failed, objs = objs,
+      gray = lvl < (UnitLevel("player") or 1) - (st.trivialRange or 5), current = id == curId,
+      xp = xpOf[id] or (Pl.QuestXP and Pl.QuestXP(id, UnitLevel("player"))) or 0 }
+    e.pts = pointsFor(id, q.complete, sig)
+    if pos then e.best, e.dist = Pl.nearest(e.pts, pos) end
+    e.best = e.best or e.pts[1]
+    e.map = e.best and e.best.pt and zoneOf(e.best.pt.m)
+    e.zone = e.map and zoneName(e.map) or "Unknown place"
+    -- time to do it: walking there plus about a minute per thing left
+    local left = 0
+    for _, o in ipairs(objs) do left = left + math.max(1, (o.need or 1) - (o.have or 0)) end
+    e.minutes = ((e.dist or 600) / 7 + left * 20) / 60
+    e.rate = e.xp > 0 and e.xp / math.max(0.5, e.minutes) or 0
+    if e.current then e.section = "current"
+    elseif e.complete then e.section = "turnin"
+    elseif e.gray then e.section = "gray"
+    elseif e.dist and e.dist <= HERE_YD then e.section = "here"
+    elseif e.map and e.map == myZone then e.section = "zone"
+    else e.section = "z:" .. e.zone end
+    list[#list + 1] = e
   end
   table.sort(list, function(a, b)
-    if (a.rank ~= nil) ~= (b.rank ~= nil) then return a.rank ~= nil end
-    if a.rank and b.rank and a.rank ~= b.rank then return a.rank < b.rank end
-    if a.complete ~= b.complete then return a.complete == true end
-    if a.level ~= b.level then return a.level < b.level end
+    if (a.dist ~= nil) ~= (b.dist ~= nil) then return a.dist ~= nil end
+    if a.dist and b.dist and a.dist ~= b.dist then return a.dist < b.dist end
     return a.name < b.name
   end)
-  return list
+  -- the best XP for the time, marked on the few that stand out
+  local rates = {}
+  for _, e in ipairs(list) do if not e.complete and not e.gray and e.rate > 0 then rates[#rates + 1] = e.rate end end
+  table.sort(rates, function(x, y) return x > y end)
+  local cut = rates[math.min(3, #rates)]
+  local avg = 0
+  for _, r in ipairs(rates) do avg = avg + r end
+  avg = #rates > 0 and avg / #rates or 0
+  for _, e in ipairs(list) do e.worth = cut and #rates >= 4 and e.rate >= cut and e.rate >= avg * 1.3 and not e.complete end
+  return list, pos
 end
-
--- Objective progress in one short bit: "3/9" or "2 of 3 done".
-local function shortProgress(id)
-  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(id)
-  if not objs or #objs == 0 then return nil end
-  if #objs == 1 then
-    local o = objs[1]
-    if (o.numRequired or 0) > 1 then return ("%d/%d"):format(o.numFulfilled or 0, o.numRequired) end
-    return nil
-  end
-  local n = 0
-  for _, o in ipairs(objs) do if o.finished then n = n + 1 end end
-  return ("%d of %d done"):format(n, #objs)
-end
-
-local function entryText(e, open)
-  local UI = NS.UI
-  local lines = {}
-  local title = ("%s(%d)|r %s%s|r"):format(levelColor(e.level), e.level, open and GOLD or WHITE, e.name)
-  local tag
-  if e.failed then tag = "|cffff4444failed|r"
-  elseif e.complete then tag = GREEN .. "hand in" .. ((e.xp and e.xp > 0) and ("  +" .. (e.xp >= 1000 and ("%.1fk"):format(e.xp / 1000) or e.xp)) or "") .. "|r"
-  elseif e.gray then tag = GRAY .. "low XP · drop?|r"
-  elseif not e.rank then tag = DIM .. "off route|r"
-  elseif not open then tag = shortProgress(e.id) and (DIM .. shortProgress(e.id) .. "|r") end
-  lines[1] = title .. (tag and ("  " .. tag) or "")
-  if open then
-    if e.complete then
-      local where = UI.FinisherWhere and UI.FinisherWhere(e.id)
-      if where then lines[#lines + 1] = ("   %sHand in to|r %s"):format(GREEN, where) end
-    else
-      local objLines = UI.ObjectiveLines(e.id)
-      for _, l in ipairs(objLines) do lines[#lines + 1] = "   " .. l end
-      local cur = NS.Core.current
-      if cur and cur.id == e.id and UI.QuestStage then
-        local ok, stage = pcall(UI.QuestStage, cur, NS.Core.state)
-        if ok and stage then
-          for _, l in ipairs(stage) do
-            local plain = strip(l)
-            if plain:find("^Now:") or plain:find("^Then:") or plain:find("^All done") then lines[#lines + 1] = "   " .. l end
-          end
-        end
-      else
-        local where = UI.FinisherWhere and UI.FinisherWhere(e.id)
-        if where then lines[#lines + 1] = ("   %sThen:|r hand in to %s"):format(DIM, where) end
-      end
-    end
-  end
-  return table.concat(lines, "\n")
-end
-
 ---------------------------------------------------------------------------------------------
 -- Clicks.
 ---------------------------------------------------------------------------------------------
@@ -283,9 +333,41 @@ end
 -- The window.
 ---------------------------------------------------------------------------------------------
 
+local SECTION_ORDER = { "current", "turnin", "here", "zone" }
+local SECTION_NAME = { current = "Now", turnin = "Hand in now", here = "Here", zone = "This zone", gray = "Gray quests" }
+local items, itemBtns = {}, {}
+local layoutSig, pendingLayout = nil, false
+
+local function fmtDist(d)
+  if not d then return "" end
+  if d >= 1000 then return ("%.1fk yd"):format(d / 1000) end
+  return ("%d yd"):format(math.floor(d / 5 + 0.5) * 5)
+end
+
+local function fmtXP(x) return x >= 1000 and ("%.1fk"):format(x / 1000) or tostring(math.floor(x)) end
+
+local function folded(key)
+  db().trackerFold = db().trackerFold or {}
+  local v = db().trackerFold[key]
+  if v == nil then return key == "gray" or key:find("^z:") ~= nil end
+  return v
+end
+
 local function savePos()
   local l, t = frame:GetLeft(), frame:GetTop()
   if l and t then db().trackerPos2 = { l, t } end
+end
+
+-- Direction from you to a point, for the little arrow (0 = straight ahead).
+local function turnTo(pt, pos)
+  if not (pt and pos and pt.c == pos.c) then return nil end
+  local facing = GetPlayerFacing and GetPlayerFacing()
+  if not facing then return nil end
+  return math.atan2(pt.y - pos.y, pt.x - pos.x) - facing
+end
+
+local function goTo(p, label)
+  if p and p.pt then NS.Core.GoToPoint(p.pt, label) end
 end
 
 local function newRow(i)
@@ -301,38 +383,96 @@ local function newRow(i)
   local hl = b:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
   hl:SetColorTexture(0.3, 0.6, 1, 0.10)
+  b.arrow = b:CreateTexture(nil, "OVERLAY")
+  b.arrow:SetSize(11, 11)
+  b.arrow:SetPoint("RIGHT", -2, 0)
+  b.arrow:SetTexture("Interface\\AddOns\\SwiftLeveler\\arrow")
+  b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.right:SetPoint("RIGHT", b.arrow, "LEFT", -3, 0)
+  b.right:SetJustifyH("RIGHT")
   b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  b.text:SetPoint("TOPLEFT", 7, -2)
-  b.text:SetWidth(WIDTH - 22)
+  b.text:SetPoint("LEFT", 7, 0)
+  b.text:SetPoint("RIGHT", b.right, "LEFT", -4, 0)
   b.text:SetJustifyH("LEFT")
-  b.text:SetWordWrap(true)
-  b.text:SetSpacing(2)
+  b.text:SetWordWrap(false)
   b:SetScript("OnClick", function(self, button)
-    local e = self.entry
-    if not e then return end
-    if e.more then
-      db().trackerShowAll = not db().trackerShowAll
-      T.Refresh(true)
+    local it = self.item
+    if not it then return end
+    if it.kind == "section" then
+      if it.foldable then
+        db().trackerFold = db().trackerFold or {}
+        db().trackerFold[it.key] = not folded(it.key)
+        T.Refresh(true)
+      end
       return
     end
-    if button == "RightButton" then openMenu(e)
-    elseif IsShiftKeyDown() then linkQuest(e)
-    else NS.Core.Focus(e.id) end
+    if it.kind == "drop" then
+      if NS.Plus and NS.Plus.CheckDrops then NS.Plus.CheckDrops(true) end
+      return
+    end
+    local e = it.e
+    if button == "RightButton" then openMenu(e) return end
+    if it.kind == "quest" then
+      if IsShiftKeyDown() then linkQuest(e) else NS.Core.Focus(e.id) end
+    elseif it.kind == "obj" then
+      local p = pointFor(e, it.o.name, (NS.Core.LivePos and NS.Core.LivePos()) or NS.Core.state.pos)
+      if p then goTo(p, it.o.name) NS.Core.msg(("Heading to |cffffd100%s|r for %s."):format(it.o.name, e.name)) end
+    elseif it.kind == "turnin" then
+      goTo(e.best, e.best and e.best.label or e.name)
+    end
   end)
   b:SetScript("OnEnter", function(self)
-    local e = self.entry
-    if not e or e.more then return end
+    local it = self.item
+    if not it or not it.e then return end
+    local e = it.e
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText(e.name, 1, 0.82, 0)
     for _, l in ipairs((NS.UI.ObjectiveLines(e.id))) do GameTooltip:AddLine(l, 1, 1, 1, true) end
     local where = NS.UI.FinisherWhere and NS.UI.FinisherWhere(e.id)
     if where then GameTooltip:AddLine("Hand in: " .. where, 0.6, 0.7, 0.8, true) end
-    GameTooltip:AddLine("Click: follow it.  Shift-click: link it.  Right-click: more.", 0.5, 0.5, 0.5, true)
+    if e.xp and e.xp > 0 then GameTooltip:AddLine(("%s XP  ·  about %d min"):format(fmtXP(e.xp), math.ceil(e.minutes or 1)), 0.6, 0.9, 0.6) end
+    if it.kind == "obj" then GameTooltip:AddLine("Click: point the arrow at this objective.", 0.5, 0.5, 0.5, true)
+    elseif it.kind == "turnin" then GameTooltip:AddLine("Click: point the arrow at the quest giver.", 0.5, 0.5, 0.5, true)
+    else GameTooltip:AddLine("Click: follow it.  Shift-click: link it.  Right-click: more.", 0.5, 0.5, 0.5, true) end
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   rows[i] = b
   return b
+end
+
+-- Quest item buttons next to quests that need an item used (secure: placed out of combat only).
+local function itemButton(i)
+  local b = itemBtns[i]
+  if b then return b end
+  b = CreateFrame("Button", "SwiftLevelerTrackerItem" .. i, frame, "SecureActionButtonTemplate")
+  b:SetSize(18, 18)
+  b:RegisterForClicks("AnyUp", "AnyDown")
+  b:SetAttribute("type", "item")
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetAllPoints()
+  b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+  b.cd:SetAllPoints()
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints()
+  hl:SetColorTexture(1, 1, 1, 0.25)
+  b:SetScript("OnEnter", function(self)
+    if not self.itemID then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetItemByID(self.itemID)
+    GameTooltip:AddLine("Click to use. The current quest's item also has a key: Key Bindings, Swift Leveler, Use quest item.", 0.5, 0.5, 0.5, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  itemBtns[i] = b
+  return b
+end
+
+local function questItem(e)
+  local E = NS.Extras
+  if not (E and E.FindQuestItem) or e.complete then return nil end
+  local ok, item = pcall(E.FindQuestItem, { id = e.id, kind = "do" })
+  return ok and type(item) == "number" and item or nil
 end
 
 local function create()
@@ -369,7 +509,7 @@ local function create()
   header.fold:SetPoint("RIGHT", 0, 0)
   header:SetScript("OnClick", function(_, button)
     if button == "RightButton" then
-      if NS.Settings and NS.Settings.Toggle then NS.Settings.Toggle("quests") end
+      if NS.Settings and NS.Settings.Toggle then NS.Settings.Toggle("screen") end
       return
     end
     db().trackerFolded = not db().trackerFolded
@@ -378,16 +518,92 @@ local function create()
   header:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Swift Leveler quests", 1, 0.82, 0)
-    GameTooltip:AddLine("Click: fold or open.  Drag: move.  Right-click: settings.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Click: fold to the current quest, or open.  Drag: move.  Right-click: settings.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   header:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function applyFont(fs, size)
-  local path = fs:GetFont()
-  if path then fs:SetFont(path, size, "") end
+-- Rows to show, from the quests: sections, quests, what's left, where to hand in.
+local function buildItems(list, pos)
+  wipe(items)
+  local by = {}
+  local zones, zoneOrder = {}, {}
+  for _, e in ipairs(list) do
+    if e.section:find("^z:") then
+      if not zones[e.section] then zones[e.section] = {} zoneOrder[#zoneOrder + 1] = e.section end
+      table.insert(zones[e.section], e)
+    else
+      by[e.section] = by[e.section] or {}
+      table.insert(by[e.section], e)
+    end
+  end
+  local function addQuest(e, opened)
+    local cur = e.current
+    local tag
+    if e.failed then tag = RED .. "failed|r"
+    elseif e.complete then tag = GREEN .. "+" .. fmtXP(e.xp) .. "|r"
+    elseif e.worth then tag = GREEN .. "worth it|r" end
+    items[#items + 1] = { kind = "quest", e = e, cur = cur,
+      text = ("%s(%d)|r %s%s|r%s"):format(levelColor(e.level), e.level, cur and "|cffffffff" or (e.complete and GREEN or WHITE), e.name, tag and ("  " .. tag) or ""),
+      right = fmtDist(e.dist), pt = e.best and e.best.pt, item = questItem(e) }
+    if not opened then return end
+    if e.complete then
+      local who = e.best and e.best.label
+      items[#items + 1] = { kind = "turnin", e = e, cur = cur,
+        text = ("   %sHand in to|r %s%s"):format(GREEN, who or "the quest giver", e.zone and (DIM .. ", " .. e.zone .. "|r") or "") }
+    else
+      for _, o in ipairs(e.objs) do
+        local count
+        if (o.need or 0) > 1 then
+          local left = o.need - o.have
+          count = (o.have > 0) and ("%s%d left|r"):format(GOLD, left) or ("%s%d/%d|r"):format(GOLD, o.have, o.need)
+        end
+        -- its own spot when the objective has one (a different mob, an object to use)
+        local op, od = pointFor(e, o.name, pos)
+        local own = op and op ~= e.best
+        items[#items + 1] = { kind = "obj", e = e, o = o, cur = cur,
+          text = ("   %s%s|r%s"):format(cur and "|cffffffff" or "|cffd0d0d0", o.name, count and ("  " .. count) or ""),
+          right = own and (DIM .. fmtDist(od) .. "|r") or "", pt = own and op.pt or nil }
+      end
+    end
+  end
+  local function section(key, n, foldable, label)
+    local isFolded = foldable and folded(key)
+    items[#items + 1] = { kind = "section", key = key, foldable = foldable, folded = isFolded,
+      text = (foldable and (isFolded and "|TInterface\\Buttons\\UI-PlusButton-Up:12:12:0:0|t " or "|TInterface\\Buttons\\UI-MinusButton-Up:12:12:0:0|t ") or "")
+        .. (key == "current" and RED or GOLD) .. (label or SECTION_NAME[key]) .. "|r",
+      right = n and (DIM .. n .. "|r") or "" }
+    return not isFolded
+  end
+  if db().trackerFolded then
+    local e = (by.current and by.current[1]) or list[1]
+    if e then addQuest(e, true) end
+    return
+  end
+  for _, key in ipairs(SECTION_ORDER) do
+    local qs = by[key]
+    if qs and #qs > 0 then
+      if section(key, key ~= "current" and #qs or nil, key ~= "current") then
+        for _, e in ipairs(qs) do addQuest(e, true) end
+      end
+    end
+  end
+  table.sort(zoneOrder, function(a, b) return (zones[a][1].dist or 1e9) < (zones[b][1].dist or 1e9) end)
+  for _, z in ipairs(zoneOrder) do
+    if section(z, #zones[z], true, z:sub(3)) then
+      for _, e in ipairs(zones[z]) do addQuest(e, true) end
+    end
+  end
+  if by.gray and #by.gray > 0 then
+    if section("gray", #by.gray, true) then
+      for _, e in ipairs(by.gray) do addQuest(e, false) end
+      items[#items + 1] = { kind = "drop", text = "   " .. ORANGE .. "Drop gray quests...|r", right = "" }
+    end
+  end
 end
+
+local HEIGHT = { section = 17, quest = 16, obj = 13, turnin = 13, drop = 14 }
 
 function T.Refresh(force)
   if not enabled() then
@@ -402,68 +618,102 @@ function T.Refresh(force)
   if not force and not dirty and now - lastBuild < 1 then return end
   dirty, lastBuild = false, now
 
-  local list = collect()
+  local list, pos = collect()
   local st = NS.Core.state
   header.title:SetText("|cff33ccffSwift|r Quests")
   header.count:SetText(("%d/%d"):format(st.logCount or #list, st.logMax or 20))
-  local folded = db().trackerFolded
-  header.fold:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+  header.fold:SetTexture(db().trackerFolded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+  buildItems(list, pos)
 
-  local shown = {}
-  if folded then
-    if list[1] then shown[1] = list[1] end
-  else
-    local limit = db().trackerShowAll and #list or math.min(#list, db().trackerMax or MAX_SHOWN)
-    for i = 1, limit do shown[i] = list[i] end
-    if #list > (db().trackerMax or MAX_SHOWN) then
-      shown[#shown + 1] = { more = true, n = #list - limit }
-    end
-  end
+  -- In combat the rows keep their places (quest item buttons can't move then): only the words
+  -- change, and the layout catches up when combat ends.
+  local parts = {}
+  for _, it in ipairs(items) do parts[#parts + 1] = it.kind .. (it.e and it.e.id or it.key or "") .. (it.item or "") end
+  local sig = table.concat(parts, "|")
+  local combat = InCombatLockdown()
+  if combat and sig ~= layoutSig then pendingLayout = true end
+  local relayout = not combat and (sig ~= layoutSig or force)
 
-  local size = db().trackerFont or 11
   local y = -24
-  for i, e in ipairs(shown) do
+  local nItem = 0
+  for i, it in ipairs(items) do
     local r = rows[i] or newRow(i)
-    r.entry = e
-    applyFont(r.text, size)
-    if e.more then
-      r.text:SetText(DIM .. (db().trackerShowAll and "Show fewer" or ("+ %d more quests"):format(e.n)) .. "|r")
-      r.bar:SetColorTexture(0, 0, 0, 0)
-      r.bg:SetColorTexture(0, 0, 0, 0)
-    else
-      local open = (i == 1) and not e.gray
-      r.text:SetText(entryText(e, open))
-      if open then
-        r.bar:SetColorTexture(1, 0.82, 0, 0.9)
-        r.bg:SetColorTexture(1, 0.82, 0, 0.07)
-      elseif e.complete then
-        r.bar:SetColorTexture(0.2, 1, 0.4, 0.8)
-        r.bg:SetColorTexture(0, 0, 0, 0)
-      else
+    if not combat or i <= #rows then
+      r.item = it
+      local h = HEIGHT[it.kind] or 14
+      local fs = it.kind == "quest" and 12 or it.kind == "section" and 12 or 11
+      local path = r.text:GetFont()
+      if path then r.text:SetFont(path, fs, "") end
+      r.text:SetText(it.text)
+      r.right:SetText(it.right or "")
+      r.pt = it.pt
+      r.arrow:SetShown(it.pt ~= nil)
+      -- the current quest: red band and bar
+      if it.cur then
+        r.bg:SetColorTexture(0.85, 0.1, 0.1, it.kind == "quest" and 0.28 or 0.16)
+        r.bar:SetColorTexture(1, 0.2, 0.2, 1)
+      elseif it.kind == "section" then
+        r.bg:SetColorTexture(0.12, 0.15, 0.21, 0.6)
         r.bar:SetColorTexture(0, 0, 0, 0)
+      elseif it.e and it.e.complete then
         r.bg:SetColorTexture(0, 0, 0, 0)
+        r.bar:SetColorTexture(0.2, 1, 0.4, 0.8)
+      else
+        r.bg:SetColorTexture(0, 0, 0, 0)
+        r.bar:SetColorTexture(0, 0, 0, 0)
       end
+      if relayout then
+        r:SetHeight(h)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, y)
+        r:Show()
+        if it.item then
+          nItem = nItem + 1
+          local b = itemButton(nItem)
+          b.itemID = it.item
+          b:SetAttribute("item", "item:" .. it.item)
+          b.icon:SetTexture(GetItemIcon and GetItemIcon(it.item) or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(it.item)))
+          b:ClearAllPoints()
+          b:SetPoint("RIGHT", r, "LEFT", -3, 0)
+          b:Show()
+        end
+      end
+      y = y - h - 1
     end
-    local h = math.max(14, (r.text:GetStringHeight() or 12) + 5)
-    r:SetHeight(h)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, y)
-    r:Show()
-    y = y - h - 2
   end
-  for i = #shown + 1, #rows do rows[i]:Hide() rows[i].entry = nil end
-  if #list == 0 then
-    local r = rows[1] or newRow(1)
-    r.entry = nil
-    r.text:SetText(DIM .. "No quests in your log.|r")
-    r:SetHeight(16)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, y)
-    r:Show()
-    y = y - 18
+  if relayout then
+    for i = #items + 1, #rows do rows[i]:Hide() rows[i].item = nil end
+    for i = nItem + 1, #itemBtns do itemBtns[i]:Hide() end
+    if #items == 0 then
+      local r = rows[1] or newRow(1)
+      r.item = nil
+      r.text:SetText(DIM .. "No quests in your log.|r")
+      r.right:SetText("")
+      r.arrow:Hide()
+      r.bg:SetColorTexture(0, 0, 0, 0)
+      r.bar:SetColorTexture(0, 0, 0, 0)
+      r:SetHeight(16)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, y)
+      r:Show()
+      y = y - 18
+    end
+    frame:SetHeight(-y + 5)
+    layoutSig, pendingLayout = sig, false
   end
-  frame:SetHeight(-y + 4)
   frame:Show()
+end
+
+-- The little arrows turn with you.
+local function turnArrows()
+  if not frame or not frame:IsShown() then return end
+  local pos = (NS.Core.LivePos and NS.Core.LivePos()) or NS.Core.state.pos
+  for _, r in ipairs(rows) do
+    if r:IsShown() and r.pt then
+      local a = turnTo(r.pt, pos)
+      if a then r.arrow:SetRotation(a) r.arrow:SetAlpha(0.9) else r.arrow:SetAlpha(0) end
+    end
+  end
 end
 
 function T.MarkDirty() dirty = true end
@@ -475,13 +725,14 @@ function T.Apply()
     T.Refresh(true)
   else
     if frame then frame:Hide() end
+    for _, b in ipairs(itemBtns) do if not InCombatLockdown() then b:Hide() end end
     showOther()
   end
   T.SyncQuestie(true)
 end
 
--- Keep it current: after every replan and quest log change, at most once a second (and right
--- away when the current quest changes).
+-- Keep it current: after every replan and quest log change, at most once a second, distances
+-- every two seconds as you move, arrows ten times a second.
 local lastCur
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
@@ -489,6 +740,7 @@ ev:RegisterEvent("QUEST_LOG_UPDATE")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("ADDON_LOADED")
+ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 ev:SetScript("OnEvent", function(_, event, name)
   if event == "PLAYER_LOGIN" then
     -- 2.7.5: ours replaces Questie's tracker (turn it off in Settings, Screen & maps)
@@ -504,18 +756,21 @@ ev:SetScript("OnEvent", function(_, event, name)
     hideOther()
     T.Refresh(true)
   else
+    if event == "QUEST_LOG_UPDATE" then wipe(ptsCache) end
     dirty = true
   end
 end)
-local acc = 0
+local acc, accMove = 0, 0
 ev:SetScript("OnUpdate", function(_, el)
-  acc = acc + el
-  if acc < 0.25 then return end
+  acc, accMove = acc + el, accMove + el
+  if acc < 0.1 then return end
   acc = 0
   if not enabled() then return end
+  turnArrows()
   local cur = NS.Core and NS.Core.current and NS.Core.current.id
   if cur ~= lastCur then lastCur = cur dirty = true T.Refresh(true) return end
+  if accMove >= 2 then accMove = 0 dirty = true end
   if dirty then T.Refresh() end
 end)
 
-T._collect, T._entryText = collect, entryText
+T._collect, T._items = collect, function() return items end

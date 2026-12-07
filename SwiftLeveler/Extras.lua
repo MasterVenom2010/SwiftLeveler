@@ -330,6 +330,8 @@ local function findQuestItem(step)
   return nil
 end
 
+E.FindQuestItem = findQuestItem
+
 local function createItemButton()
   itemBtn = CreateFrame("Button", "SwiftLevelerItemButton", UIParent, "SecureActionButtonTemplate")
   itemBtn:SetSize(40, 40)
