@@ -133,6 +133,8 @@ local function npcPoints(id)
   local out = {}
   local name = get(NDB, id, "name")
   spawnPoints(get(NDB, id, "spawns"), out, name)
+  -- remember whose spawn each point is, so its height can be looked up (Paths.GoalZ)
+  for i, e in ipairs(out) do local q = e.pt out[i] = { pt = { c = q.c, x = q.x, y = q.y, m = q.m, mx = q.mx, my = q.my, hk = "n", hid = id }, label = e.label } end
   if #out == 0 then
     -- Walking NPCs may only have a path; use its points.
     local wps = get(NDB, id, "waypoints")
@@ -153,6 +155,7 @@ local function objectPoints(id)
   if entityPointCache[key] then return entityPointCache[key] end
   local out = {}
   spawnPoints(get(ODB, id, "spawns"), out, get(ODB, id, "name"))
+  for i, e in ipairs(out) do local q = e.pt out[i] = { pt = { c = q.c, x = q.x, y = q.y, m = q.m, mx = q.mx, my = q.my, hk = "o", hid = id }, label = e.label } end
   entityPointCache[key] = out
   return out
 end

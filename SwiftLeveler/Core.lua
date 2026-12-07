@@ -598,7 +598,7 @@ local function checkPickupArrival()
   local d = P.dist(state.pos, cur.target.pt)
   -- Map spots are rough (and a spot over a cave counts only once you're down in it).
   local under = NS.Paths and NS.Paths.Underground and NS.Paths.Underground(cur.target.pt)
-  local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
   local onTop = under and uz and uz > under + 15
   if d and d < 15 and not onTop then
     if arrivedFor ~= cur.id then arrivedAt, arrivedFor = GetTime(), cur.id end

@@ -864,6 +864,10 @@ end
 ---------------------------------------------------------------------------------------------
 
 X.NEWS = {
+  ["2.7.4"] = {
+    "The arrow knows which floor you're on (Forever doesn't tell addons your height, so it follows the ground under you as you walk) and which floor the quest giver or object is on, so walks in caves, buildings and cities end on the right floor.",
+    "The arrow follows the walking route much more steadily: it slides round corners, looks ahead to where you can walk straight, catches up when a new route arrives late, and never aims at your feet.",
+  },
   ["2.7.3"] = {
     "A steadier arrow: it slides along the walking route instead of hopping from corner to corner, looks ahead to the furthest point you can walk to in a straight line, straightens the route's zigzags, and keeps to your own floor (caves under you, bridges over you).",
     "Caves without their own map (like the Wailing Caverns' outer cave): a spot down in the cave under a hill is reached through the cave's mouth, not on top of the hill.",

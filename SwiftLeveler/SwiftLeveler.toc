@@ -2,7 +2,7 @@
 ## Title: Swift Leveler
 ## Notes: Smart leveling guide for WoW Forever. Picks your next quest by XP per minute, with a ground line, glowing enemy markers, travel planner, dungeon, class, reputation and profession guides, Lookup and rares.
 ## Author: soul3ater_
-## Version: 2.7.3
+## Version: 2.7.4
 ## IconTexture: Interface\AddOns\SwiftLeveler\media\logo
 ## AddonCompartmentFunc: SwiftLeveler_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: SwiftLeveler_OnAddonCompartmentEnter
@@ -22,6 +22,7 @@ MapPins.lua
 GroundLine.lua
 Dungeons.lua
 Travel.lua
+Heights.lua
 Paths.lua
 ProfData.lua
 MapExtras.lua

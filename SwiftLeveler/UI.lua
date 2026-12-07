@@ -802,7 +802,7 @@ function UI.Update()
     notes[#notes + 1] = ("|cff66ccffIt's inside a cave (%s): the arrow takes you to the entrance first.|r"):format(cave.caveName or cave.name or "cave")
   elseif not cave and NS.Paths and NS.Paths.Underground and cur.target and cur.target.pt then
     local under = NS.Paths.Underground(cur.target.pt)
-    local _, _, uz; if UnitPosition then _, _, uz = UnitPosition("player") end
+    local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
     if under and not (uz and uz < under + 15) then
       notes[#notes + 1] = "|cff66ccffIt's down in the cave under the hill: the line takes you in through the cave's mouth.|r"
     end
