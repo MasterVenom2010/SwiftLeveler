@@ -44,76 +44,37 @@ local builders = {}
 function builders.guides()
   local st = state()
   local Pl = P()
-  items[#items + 1] = { header = L("Leveling") }
-  items[#items + 1] = { text = GOLD .. L("Best route") .. "|r  " .. GRAY .. "(the XP-per-minute planner)|r",
-    onClick = function() NS.Core.ClearFocus() end }
-  if NS.Routes then
-    items[#items + 1] = { header = L("Swift routes"), right = GRAY .. "worked out for your race and class|r" }
-    for _, r in ipairs(NS.Routes.List()) do
-      local key
-      for k, x in pairs(SwiftLevelerDB.routes or {}) do if x == r then key = k end end
-      items[#items + 1] = { text = r.name, right = ("%d steps  ·  ~%.0fh"):format(#r.steps, r.hours or 0),
-        onClick = function() NS.Core.SetRoute(key) end, tip = "Follow this route step by step, like a written guide. It starts at the first step you haven't done." }
-    end
-    if NS.Routes.building then
-      local b = NS.Routes.building
-      items[#items + 1] = { text = GRAY .. ("Working out a route... way %d of %d, level %d, %d steps|r"):format(b.variant or 1, b.of or 1, b.level, b.steps) }
-    else
-      items[#items + 1] = { text = GOLD .. "Work out a full route for my race (1-60)|r", onClick = function() NS.Routes.Build(false, 60, function() if hub and hub:IsShown() then H.Refresh() end end) H.Refresh() end,
-        tip = "The planner plays through leveling on the real map and saves every step. Takes a minute or two in the background." }
-      items[#items + 1] = { text = GOLD .. "Work out a route from here (next 10 levels)|r", onClick = function() NS.Routes.Build(true, math.min(60, UnitLevel("player") + 10), function() if hub and hub:IsShown() then H.Refresh() end end) H.Refresh() end }
-    end
-  end
-  if NS.Plus and NS.Plus.RecordedGuidesInto then pcall(NS.Plus.RecordedGuidesInto, items) end
+  local cdb = SwiftLevelerCharDB or {}
+  local className = UnitClass("player") or "Class"
+  local classGuide = className .. " " .. L("quests")
+  local following = NS.Core.guideName
+  local onSpeed = not following and not cdb.route and not cdb.dungeon and not cdb.focus and not cdb.point
+  local ON = GREEN .. "following|r"
+
+  items[#items + 1] = { header = L("Guides") }
+  -- The speed-leveling guide: the planner in hub loops (most XP per minute from where you are).
+  items[#items + 1] = { text = GOLD .. "Speed leveling guide|r",
+    right = onSpeed and ON or (GRAY .. "fastest XP, hub by hub|r"),
+    tip = "The fastest way to level from where you are: take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub.",
+    onClick = function()
+      SwiftLevelerDB.hubLoops = true
+      NS.Core.guideName = nil
+      NS.Core.ClearFocus()
+      NS.Core.Replan(true)
+      H.Refresh()
+    end }
+  -- The class guide: every quest for your class you can still do.
   local classIds = Pl.ClassQuests()
-  if #classIds > 0 then
-    local _, className = UnitClass("player")
-    items[#items + 1] = { header = L("Class quests") }
-    local open = 0
-    for _, id in ipairs(classIds) do if not st.done[id] then open = open + 1 end end
-    items[#items + 1] = { text = (UnitClass("player")) .. " " .. L("quests"), right = ("%d left"):format(open),
-      onClick = function() NS.Core.SetGuide((UnitClass("player")) .. " " .. L("quests"), classIds) end,
-      tip = "Every quest for your class you can still do, nearest first." }
-  end
-  local att = Pl.Attunements()
-  if #att > 0 then
-    items[#items + 1] = { header = L("Attunements and keys") }
-    for _, a in ipairs(att) do
-      local left = 0
-      for _, id in ipairs(a.quests) do if not st.done[id] then left = left + 1 end end
-      items[#items + 1] = { text = a.name, right = left == 0 and (GREEN .. "Done|r") or ("%d quest%s left"):format(left, left == 1 and "" or "s"),
-        onClick = function() NS.Core.SetGuide(a.name, a.quests) end }
-    end
-  end
-  local packs = NS.CommunityGuides or {}
-  if #packs > 0 then
-    items[#items + 1] = { header = L("Community guides") }
-    for _, g in ipairs(packs) do
-      items[#items + 1] = { text = g.name .. (g.author and (GRAY .. "  by " .. g.author .. "|r") or ""), right = g.category or "",
-        tip = g.description, onClick = function()
-          if g.quests then NS.Core.SetGuide(g.name, g.quests)
-          elseif g.points then NS.Core.GoToPoints(g.name, g.points) end
-        end }
-    end
-  end
-  local reps = Pl.RepQuests()
-  local list = {}
-  for fid, ids in pairs(reps) do
-    local name = NS.API.GetFactionName(fid)
-    if name then
-      local left = 0
-      for _, id in ipairs(ids) do if not st.done[id] then left = left + 1 end end
-      if left > 0 then list[#list + 1] = { fid = fid, name = name, ids = ids, left = left } end
-    end
-  end
-  table.sort(list, function(a, b) return a.left > b.left end)
-  if #list > 0 then
-    items[#items + 1] = { header = L("Reputation") }
-    for _, r in ipairs(list) do
-      items[#items + 1] = { text = r.name, right = ("%d quest%s"):format(r.left, r.left == 1 and "" or "s"),
-        onClick = function() NS.Core.SetGuide(r.name .. " " .. L("reputation"), r.ids) end }
-    end
-  end
+  local open = 0
+  for _, id in ipairs(classIds) do if not st.done[id] then open = open + 1 end end
+  items[#items + 1] = { text = GOLD .. className .. " class guide|r",
+    right = (following == classGuide) and ON or (#classIds > 0 and ("%d quests left"):format(open) or (GRAY .. "no class quests found|r")),
+    tip = "Every quest for your class you can still do, nearest first: spells, items and class mounts or pets.",
+    onClick = function()
+      if #classIds == 0 then return end
+      NS.Core.SetGuide(classGuide, classIds)
+      H.Refresh()
+    end }
 end
 
 local KINDLABEL = { quest = "Quest", npc = "NPC", object = "Object", item = "Item" }
