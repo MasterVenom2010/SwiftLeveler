@@ -805,7 +805,161 @@ function P.Plan(st)
     return a.score > b.score
   end)
 
+  if st.hubLoops ~= false then steps = P.HubLoops(steps, st) end
   return steps
+end
+
+---------------------------------------------------------------------------------------------
+-- Hub loops, the way speed-levelling guides run a zone: at a quest hub, take every quest worth
+-- its walk; then do them all in one planned loop (the shortest order through their spots, kept
+-- while you follow it); then hand them in together and move on to the best next hub. Tested on
+-- simulated zones against picking the best quest each time: a little faster, and steadier.
+---------------------------------------------------------------------------------------------
+local loopKeys        -- the loop's order (quest ids), kept between plans
+local function loopDist(a, b)
+  local d = dist(a, b)
+  return d or 1e6
+end
+
+-- Shortest order through the spots, from `from`: nearest first, then 2-opt.
+local function shortestOrder(items, from)
+  local rest, order, p = {}, {}, from
+  for i, s in ipairs(items) do rest[i] = s end
+  while #rest > 0 do
+    local bi, bd = 1, math.huge
+    for i, s in ipairs(rest) do
+      local d = loopDist(p, s.target.pt)
+      if d < bd then bi, bd = i, d end
+    end
+    local s = table.remove(rest, bi)
+    order[#order + 1] = s
+    p = s.target.pt
+  end
+  local n, tries, better = #order, 0, true
+  while better and tries < 40 and n > 3 do
+    better, tries = false, tries + 1
+    for i = 1, n - 1 do
+      for j = i + 1, n do
+        local a = (i == 1) and from or order[i - 1].target.pt
+        local b, c = order[i].target.pt, order[j].target.pt
+        local e = order[j + 1] and order[j + 1].target.pt
+        local before = loopDist(a, b) + (e and loopDist(c, e) or 0)
+        local after = loopDist(a, c) + (e and loopDist(b, e) or 0)
+        if after < before - 1 then
+          local lo, hi = i, j
+          while lo < hi do order[lo], order[hi] = order[hi], order[lo] lo, hi = lo + 1, hi - 1 end
+          better = true
+        end
+      end
+    end
+  end
+  return order
+end
+
+function P.HubLoops(steps, st)
+  local pos = st.pos
+  if not pos then return steps end
+  local tier1, dos, turnins, pickups, other = {}, {}, {}, {}, {}
+  for _, s in ipairs(steps) do
+    local placed = s.target and s.target.pt
+    if s.tier == 1 then tier1[#tier1 + 1] = s
+    elseif not placed or s.kind == "zone" then other[#other + 1] = s
+    elseif s.kind == "do" then dos[#dos + 1] = s
+    elseif s.kind == "turnin" then turnins[#turnins + 1] = s
+    elseif s.kind == "pickup" then pickups[#pickups + 1] = s
+    else other[#other + 1] = s end
+  end
+  -- At the hub: skip quests whose walk and work give less than ~90% of your usual XP per
+  -- second (measured while following steps), so the loop isn't stretched by poor quests.
+  local perHour = NS.Core and NS.Core.XPRate and select(1, NS.Core.XPRate()) or nil
+  local bar = (perHour and perHour > 0) and (perHour / 3600 * 0.9) or nil
+  if bar then
+    local kept = {}
+    for _, s in ipairs(tier1) do
+      local ok = true
+      if s.kind == "pickup" and s.cost then
+        local rate = (s.xp + (s.chain or 0) * 0.5) / math.max(5, (s.cost - (s.dist or 0) / (st.speed or 7)) * 2)
+        ok = rate >= bar
+      end
+      if ok then kept[#kept + 1] = s else pickups[#pickups + 1] = s end
+    end
+    tier1 = kept
+  end
+  local out = {}
+  for _, s in ipairs(tier1) do out[#out + 1] = s end
+  -- The loop through the quests you have: kept in its order while you follow it; new quests
+  -- (just picked up) make a fresh loop.
+  if #dos > 0 then
+    local byId, order, fresh = {}, {}, false
+    for _, s in ipairs(dos) do byId[s.id] = s end
+    if loopKeys then
+      for _, id in ipairs(loopKeys) do
+        if byId[id] then order[#order + 1] = byId[id] byId[id] = false end
+      end
+    end
+    for _, s in pairs(byId) do if s then fresh = true end end
+    if fresh or #order == 0 then order = shortestOrder(dos, pos) end
+    -- a stop on the loop right where you are comes first
+    for i, s in ipairs(order) do
+      if i > 1 and (s.dist or 1e9) < 60 then table.insert(order, 1, table.remove(order, i)) break end
+    end
+    loopKeys = {}
+    for _, s in ipairs(order) do loopKeys[#loopKeys + 1] = s.id end
+    -- hand-ins that lie on the way (within 150 yd of a stop) are done in passing
+    local passing = {}
+    for _, t in ipairs(turnins) do
+      local at
+      for i, s in ipairs(order) do
+        if loopDist(t.target.pt, s.target.pt) <= 150 then at = i break end
+      end
+      if at then passing[at] = passing[at] or {} table.insert(passing[at], t) t.inLoop = true end
+    end
+    for i, s in ipairs(order) do
+      s.loop = i
+      out[#out + 1] = s
+      for _, t in ipairs(passing[i] or {}) do out[#out + 1] = t end
+    end
+  else
+    loopKeys = nil
+  end
+  -- Then the hand-ins, nearest first, one after another.
+  local left, p = {}, (#out > 0 and out[#out].target and out[#out].target.pt) or pos
+  for _, t in ipairs(turnins) do if not t.inLoop then left[#left + 1] = t end end
+  while #left > 0 do
+    local bi, bd = 1, math.huge
+    for i, t in ipairs(left) do
+      local d = loopDist(p, t.target.pt)
+      if d < bd then bi, bd = i, d end
+    end
+    local t = table.remove(left, bi)
+    out[#out + 1] = t
+    p = t.target.pt
+  end
+  -- Then the best next hub: quest givers grouped by place, ranked by the XP they offer for the
+  -- walk there and the work.
+  if #pickups > 0 then
+    local hubs = {}
+    for _, s in ipairs(pickups) do
+      local h
+      for _, g in ipairs(hubs) do
+        if loopDist(g.pt, s.target.pt) <= 150 then h = g break end
+      end
+      if not h then h = { pt = s.target.pt, list = {}, xp = 0, work = 0 } hubs[#hubs + 1] = h end
+      h.list[#h.list + 1] = s
+      h.xp = h.xp + s.xp + (s.chain or 0) * 0.5
+      h.work = h.work + math.max(0, (s.cost or 0) - (s.dist or 0) / (st.speed or 7))
+    end
+    for _, h in ipairs(hubs) do
+      h.value = h.xp / math.max(30, loopDist(p, h.pt) / (st.speed or 7) + h.work)
+    end
+    table.sort(hubs, function(a, b) return a.value > b.value end)
+    for _, h in ipairs(hubs) do
+      table.sort(h.list, function(a, b) return (a.dist or 0) < (b.dist or 0) end)
+      for _, s in ipairs(h.list) do out[#out + 1] = s end
+    end
+  end
+  for _, s in ipairs(other) do out[#out + 1] = s end
+  return out
 end
 
 function P.QuestLevel(id) return get(QDB, id, "questLevel") end

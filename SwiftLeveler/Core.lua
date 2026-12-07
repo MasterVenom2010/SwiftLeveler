@@ -200,6 +200,7 @@ local function readPlayer()
   state.notOffered = SwiftLevelerCharDB.notOffered
   state.worthyOnly = SwiftLevelerDB.worthyOnly
   state.minXPPct = (SwiftLevelerDB.minXPPct or 5) / 100
+  state.hubLoops = SwiftLevelerDB.hubLoops ~= false
   state.xpMax = UnitXPMax("player")
   state.speed = 7
   if IsMounted and IsMounted() then state.speed = 10.5 end

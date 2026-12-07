@@ -39,6 +39,7 @@ local OPTIONS = {
   { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
+  { key = "hubLoops", text = "Quest in hub loops (like speed-levelling guides)", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
   { key = "markTracker", text = "Mark the quest I'm on in the Questie Tracker", tip = "A gold band and bar behind the current quest in Questie's quest tracker." },
   { key = "objectiveFlash", text = "Say what to do when I reach a quest area", tip = "A big line in the middle of the screen: what to kill, loot or use there and how many are left." },
   { key = "acceptOnGuide", text = "Auto accept only quests on the guide", tip = "Auto accept takes only the quests the guide picked for the fastest leveling. Others you can still accept yourself. Off: every quest that isn't gray." },
