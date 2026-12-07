@@ -251,6 +251,18 @@ local function travelStep(step)
 end
 
 -- Player position as a planner point, or nil (for example inside a dungeon).
+-- Where you are right now (state.pos is only refreshed when the plan is, every few seconds):
+-- read once a frame, for the arrow, the line and the route follower.
+local liveAt, livePos
+function Core.LivePos()
+  local now = GetTime()
+  if now ~= liveAt then
+    liveAt = now
+    livePos = Core.PlayerPoint() or state.pos
+  end
+  return livePos
+end
+
 function Core.PlayerPoint()
   local mapID = C_Map.GetBestMapForUnit("player")
   if not mapID then return nil end

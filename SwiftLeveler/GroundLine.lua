@@ -299,8 +299,8 @@ function G.Update(elapsedTotal)
     local ok = pcall(calibrate, elapsedTotal, facing, zoom, w, h)
     -- the marker sits on the route ahead: 20 yd or more away, moved on when you near it
     local mark = aim ~= cur.target.pt and aim or cur.target.pt
-    local md = NS.Planner.dist(NS.Core.state.pos, mark) or 0
-    local pd = cal.placed and NS.Planner.dist(NS.Core.state.pos, cal.placed) or 0
+    local md = NS.Planner.dist((NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos), mark) or 0
+    local pd = cal.placed and NS.Planner.dist((NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos), cal.placed) or 0
     if md >= 20 and (not cal.placed or pd < 15 or pd > 90 or (NS.Planner.dist(cal.placed, mark) or 0) > 25) then
       pcall(placeMarker, mark, elapsedTotal)
     end
@@ -334,7 +334,7 @@ function G.Update(elapsedTotal)
   -- corner you've passed or drops to a cave floor under you.
   local ahead = NS.Paths and NS.Paths.RouteAhead
   local route = NS.Paths and (ahead and ahead(cur.target.pt) or NS.Paths.Route(cur.target.pt))
-  local here = NS.Core.state.pos
+  local here = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if route and here then
     local poly = { { 0, 1.4 } }
     local nearestI, nearestD = 1, math.huge

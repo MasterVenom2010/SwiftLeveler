@@ -383,7 +383,7 @@ function W.ForgetFloor() fl.z, fl.cands, fl.x = nil, nil, nil end
 
 -- Settle the floor from a known height near you (a quest giver's spawn, a landing).
 function W.SeedFloor(z)
-  local pos = NS.Core.state.pos
+  local pos = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if not z or not pos then return end
   local n = readSurfaces(pos.c, pos.x, pos.y)
   if not n or n == 0 then fl.z, fl.cands = z, nil return end
@@ -401,7 +401,7 @@ function W.PlayerZ()
     local _, _, z = UnitPosition("player")
     if type(z) == "number" and z ~= 0 then return z end      -- a client that does say
   end
-  local pos = NS.Core.state.pos
+  local pos = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if not pos or not pos.x then return nil end
   local now = GetTime()
   local moved = fl.x and fl.c == pos.c and (dist(pos, { c = fl.c, x = fl.x, y = fl.y }) or 0) or math.huge
@@ -735,6 +735,26 @@ local function project(from, uz, out)
       end
     end
   end
+  -- Ahead of your place on the route (a shortcut, a fast mount, a late route): when the nearest
+  -- piece in the window is more than BODY yd away, look along the rest of the route, forward
+  -- only and on your floor, and catch up to the nearest piece there.
+  if not fo.fresh and (not bestD or bestD > BODY) then
+    local cd, ci, ct
+    for i = startI + 1, n do
+      local a, b = route[i - 1], route[i]
+      local dx, dy = b.x - a.x, b.y - a.y
+      local L2 = dx * dx + dy * dy
+      local t = L2 > 0 and (((from.x - a.x) * dx + (from.y - a.y) * dy) / L2) or 0
+      t = t < 0 and 0 or (t > 1 and 1 or t)
+      local zc = (a.z and b.z) and (a.z + (b.z - a.z) * t) or nil
+      if not (uz and zc and math.abs(uz - zc) > 10) then
+        local ex, ey = a.x + dx * t - from.x, a.y + dy * t - from.y
+        local d = math.sqrt(ex * ex + ey * ey)
+        if not cd or d < cd then cd, ci, ct = d, i, t end
+      end
+    end
+    if cd and (not bestD or cd < bestD - HYST) then bestI, bestD, bestT = ci, cd, ct end
+  end
   if fo.fresh then
     -- a route that landed late: start from your place on it, if you're near it
     if not bestD or bestD > STRAY then bestI, bestT, bestD = 2, 0, dist(from, route[1]) or 0 end
@@ -968,7 +988,7 @@ end
 -- Yards left along the route from where you are (nil when there is no route).
 function W.RouteYards(to)
   local route = W.Route(to)
-  local from = NS.Core.state.pos
+  local from = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if not route or not from or #route < 2 then return end
   local _, i = offRoute(route, from)
   local total = dist(from, route[i + 1])
@@ -980,7 +1000,7 @@ end
 -- path or zone pass, or `to` itself.
 function W.Steer(to)
   if not to or SwiftLevelerDB.usePaths == false then return to end
-  local from = NS.Core.state.pos
+  local from = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if not from or from.c ~= to.c then return to end
   local straight = dist(from, to)
   local cave = W.CaveEntrance(to)
@@ -1101,7 +1121,7 @@ function W.Init()
     if not (H and ok and type(guid) == "string") or (issecretvalue and issecretvalue(guid)) then return end
     local kind, _, _, _, _, id = strsplit("-", guid)
     local list = (kind == "Creature" and H.n or kind == "GameObject" and H.o or {})[tonumber(id or "")]
-    local pos = NS.Core.state.pos
+    local pos = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
     if not list or not pos then return end
     local q = toEngine({ x = pos.x, y = pos.y })
     local z = nearestSpawn(list, pos.c, q.x, q.y, 12)

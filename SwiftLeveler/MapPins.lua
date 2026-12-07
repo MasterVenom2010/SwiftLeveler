@@ -351,7 +351,7 @@ function MP.UpdateTrail(elapsed)
   local pts = { { 0, 0 } }
   local aim = NS.Paths and NS.Paths.Steer(cur.target.pt)
   local route = NS.Paths and NS.Paths.Route(cur.target.pt)
-  local here = NS.Core.state.pos
+  local here = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if route and here then
     -- The whole walking route, from the point nearest you.
     local nearestI, nearestD = 1, math.huge
