@@ -249,6 +249,74 @@ local function progressOn(marks, pos, prevI)
   return best, math.sqrt(bestD)
 end
 
+-- Heights along a line, smoothed: the walking maps give a height per cell, and next to each other
+-- they can step up and down by a yard or so. Right in front of you that would draw as a zigzag,
+-- so gaps are filled in from the neighbours, then a median of 5 takes out single spikes, an average
+-- of 3 rounds it off, and no step climbs faster than a steep stair (about 1 yd per yd).
+-- zs[i] (a height or nil) for points `gap` yards apart; returns the smoothed list, or nil when
+-- none was known.
+local function smoothHeights(zs, n, gap)
+  local known = false
+  for i = 1, n do if zs[i] then known = true break end end
+  if not known then return nil end
+  local f = {}
+  local lastI
+  for i = 1, n do
+    if zs[i] then
+      if lastI and i - lastI > 1 then
+        for j = lastI + 1, i - 1 do
+          local t = (j - lastI) / (i - lastI)
+          f[j] = zs[lastI] + (zs[i] - zs[lastI]) * t
+        end
+      elseif not lastI then
+        for j = 1, i - 1 do f[j] = zs[i] end
+      end
+      f[i] = zs[i]
+      lastI = i
+    end
+  end
+  for j = lastI + 1, n do f[j] = zs[lastI] end
+  local med = {}
+  local win = {}
+  for i = 1, n do
+    local c = 0
+    for j = math.max(1, i - 2), math.min(n, i + 2) do c = c + 1 win[c] = f[j] end
+    for a = 2, c do                                  -- tiny insertion sort
+      local v, b = win[a], a - 1
+      while b >= 1 and win[b] > v do win[b + 1] = win[b] b = b - 1 end
+      win[b + 1] = v
+    end
+    med[i] = win[math.floor((c + 1) / 2)]
+  end
+  local out = {}
+  for i = 1, n do
+    local a, b, c = med[math.max(1, i - 1)], med[i], med[math.min(n, i + 1)]
+    out[i] = (a + 2 * b + c) / 4
+  end
+  local rise = 1.0 * gap
+  for i = 2, n do out[i] = math.max(out[i - 1] - rise, math.min(out[i - 1] + rise, out[i])) end
+  for i = n - 1, 1, -1 do out[i] = math.max(out[i + 1] - rise, math.min(out[i + 1] + rise, out[i])) end
+  return out
+end
+G._smoothHeights = smoothHeights
+
+-- Your own height, eased: the floor reading under you steps when you cross a cell, and the whole
+-- line would hop with it.
+local uzEased, uzAt
+local function easedPlayerZ()
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  if not uz then uzEased = nil return nil end
+  local now = GetTime and GetTime() or 0
+  if not uzEased or math.abs(uz - uzEased) > 6 then uzEased = uz
+  else
+    local dt = math.max(0, math.min(0.2, now - (uzAt or now)))
+    uzEased = uzEased + (uz - uzEased) * math.min(1, dt * 10)
+  end
+  uzAt = now
+  return uzEased
+end
+G.EasedPlayerZ = easedPlayerZ
+
 -- Draw a static style. Returns the screen spot of the farthest mark shown (for the label), or nil.
 local axesOk = true      -- world x = north, y = west (checked against the map each frame)
 local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, t, tdx, tdy)
@@ -292,7 +360,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   local m0 = marks[pi_]
   if ((here.x - m0.x) * m0.dx + (here.y - m0.y) * m0.dy) > 0 then prog = prog + math.min(spec.gap, offBy) end
 
-  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  local uz = easedPlayerZ()
   local ch, sh = math.cos(facing), math.sin(facing)
   -- Check the world axes against the map's own offset to the stop; if they ever disagree, ask
   -- the map for every mark (slower, always right).
@@ -324,22 +392,51 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   local lastShown
   local used, usedL = 0, 0
   local waveAt = prog + (calm and -100 or ((t * 22) % 45))
-  local scr = {}
-  local chainZ = uz
-  for i = math.max(1, pi_ - 2), #marks do
+  -- Off the route (you walked beside it): a short link from your feet joins the line ahead,
+  -- at about 45 degrees, instead of the line starting off to one side.
+  local joinS = (offBy > 3) and (prog + math.max(4, math.min(25, offBy))) or nil
+  local pts = {}
+  local first = math.max(1, pi_ - 2)
+  for i = first, #marks do
     local m = marks[i]
     if m.s > prog + AHEAD then break end
-    local a = alphaAt(m.s)
-    -- the ground right under the mark (the route only knows heights at its corners), going on
-    -- from the last mark's so stairs and floors are followed, not jumped
+    if (not joinS or m.s >= joinS) and m.c == here.c then pts[#pts + 1] = { m = m, s = m.s } end
+  end
+  if joinS and pts[1] then
+    local j = pts[1].m
+    local D = math.sqrt((j.x - here.x) ^ 2 + (j.y - here.y) ^ 2)
+    local n = math.ceil(D / spec.gap)
+    local link = {}
+    for k = 1, n - 1 do
+      local f = k / n
+      local p = { c = here.c, x = here.x + (j.x - here.x) * f, y = here.y + (j.y - here.y) * f, z = nil,
+        dx = (j.x - here.x) / D, dy = (j.y - here.y) / D }
+      link[#link + 1] = { m = p, s = j.s - D * (1 - f), link = D * f }
+    end
+    for k = #link, 1, -1 do table.insert(pts, 1, link[k]) end
+  end
+  -- the ground under each point, going on from the last one's (stairs and floors followed, not
+  -- jumped), then smoothed along the line
+  local zs, chainZ = {}, uz
+  for i, q in ipairs(pts) do
+    local m = q.m
     local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(m.c, m.x, m.y, m.z or chainZ)
-    if gz then chainZ = gz elseif m.z then chainZ = m.z end
-    if a > 0.01 and m.c == here.c then
+    if gz then chainZ = gz end
+    zs[i] = gz
+  end
+  local sm = uz and smoothHeights(zs, #pts, spec.gap)
+  local scr = {}
+  for i, q in ipairs(pts) do
+    local m = q.m
+    local a
+    if q.link then a = 0.8 * math.min(1, q.link / 2.5)        -- the link fades in from your feet
+    else a = alphaAt(q.s) end
+    if a > 0.01 then
       local x, z, ground = relOf(m)
-      if gz and uz then ground = math.max(-12, math.min(12, gz - uz)) end
+      if sm then ground = math.max(-12, math.min(12, sm[i] - uz)) end
       local sx, sy, scale = project(x, z, camBack, camUp, w, h, ground)
       if sx and sx > -80 and sx < w + 80 and sy > -80 and sy < h + 80 then
-        scr[#scr + 1] = { sx, sy, scale, a, m }
+        scr[#scr + 1] = { sx, sy, scale, a, m, q.s }
       end
     end
   end
@@ -347,7 +444,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     -- one solid line: segments from mark to mark, a soft glow under a bright core
     for i = 1, #scr - 1 do
       local p, q = scr[i], scr[i + 1]
-      if q[5].s - p[5].s <= spec.gap * 1.5 and usedL < SMAX then
+      if q[6] - p[6] <= spec.gap * 1.5 and usedL < SMAX then
         usedL = usedL + 1
         local l, g = sLine(usedL)
         local sc = (p[3] + q[3]) / 2
@@ -390,7 +487,8 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
         glow:SetSize(size * 1.8, size)
         glowA = 0.15
       else -- wave: fixed arrows pointing along the walk; a light runs along them
-        local wv = (m.s > prog) and math.exp(-((m.s - waveAt) / 2.2) ^ 2) or 0
+        local ms = p[6] or m.s or prog
+        local wv = (ms > prog) and math.exp(-((ms - waveAt) / 2.2) ^ 2) or 0
         size = math.max(10 * k, math.min(56 * k, scale * 0.6)) * (1 + 0.25 * wv)
         col = { mix(c[1], 1, wv * 0.8), mix(c[2], 1, wv * 0.8), mix(c[3], 0.85, wv * 0.8) }
         a = a * (0.6 + 0.4 * wv)
@@ -1197,10 +1295,11 @@ function G.Update(elapsedTotal)
   end
   -- The ground under each arrow, from the walking maps: from your own height on, point by point.
   local here1 = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
-  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  local uz = easedPlayerZ()
   if uz and here1 and here1.x and NS.Paths.GroundAt and G.axesOk ~= false then
     local chainZ = uz
     local ch, sh = math.cos(facing), math.sin(facing)
+    local zs, n = {}, 0
     for i = 1, N + 1 do
       local p = pts[i]
       if not p then break end
@@ -1210,7 +1309,14 @@ function G.Update(elapsedTotal)
       local wy = here1.y + p[2] * sh + left * ch
       local gz = NS.Paths.GroundAt(here1.c, wx, wy, chainZ)
       if gz then chainZ = gz end
-      p[4] = math.max(-12, math.min(12, chainZ - uz))
+      n = i
+      zs[i] = gz
+    end
+    -- the ground right under your feet starts the line (the arrows begin there)
+    table.insert(zs, 1, uz)
+    local sm = smoothHeights(zs, n + 1, STEP)
+    if sm then
+      for i = 1, n do pts[i][4] = math.max(-12, math.min(12, sm[i + 1] - uz)) end
     end
   end
   for i = 1, N do
@@ -1269,7 +1375,7 @@ function G.Update(elapsedTotal)
       -- the stop itself (the static line runs all the way there), at its own height
       local r = math.atan2(-tdx, -tdy) - facing
       ex, ez = -math.sin(r) * realDist, math.cos(r) * realDist
-      local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+      local uz = easedPlayerZ()
       local tp = cur.target.pt
       local tz = (NS.Paths.GroundAt and NS.Paths.GroundAt(tp.c, tp.x, tp.y, tp.z or uz)) or tp.z
       if uz and tz then eg = math.max(-12, math.min(12, tz - uz)) end
