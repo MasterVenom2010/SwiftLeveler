@@ -13,6 +13,7 @@
 - The **!** report and /sl why say whether the exact line is reading the game's marker and how far off the line was.
 - Ground heights are smoothed along the line (no more zigzag where the walking maps step up and down a little), and your own height is eased so the line doesn't hop.
 - Static styles: when you're off to the side of the route, a short link runs from your feet to the line ahead instead of the line starting off to one side.
+- Static styles: no more doubling back. They wait for the real walk (a straight line meanwhile, not the rough first guess), and out-and-back loops in the walk are cut where the walking maps say the straight way is walkable.
 - The camera height follows your race (a Tauren's camera sits higher than a Gnome's) and goes up on a mount, so the line lines up with the ground for every character.
 - The static styles reach 60 yd only while the game's marker shows the line is accurate; 45 yd once you've calibrated it; otherwise 30 yd, so the far end is never visibly off.
 

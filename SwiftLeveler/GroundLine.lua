@@ -328,6 +328,12 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   -- The walk: the walking route when there is one, else a straight line from where you were
   -- when this stop came up (laid again if you wander far off it).
   local route = NS.Paths and NS.Paths.Route and NS.Paths.Route(to)
+  -- the rough first line (while the walk is still worked out) can head off sideways: lay the
+  -- marks on the real walk only, a straight line meanwhile
+  if route and NS.Paths.RouteKind and NS.Paths.RouteKind(to) == "rough" then route = nil end
+  -- and without out-and-back loops (where the walking maps say the straight way is walkable)
+  if route and NS.Paths.Untangle then route = NS.Paths.Untangle(route) end
+  G.staticRoute = route and (#route .. " points") or "straight line"
   if not route or #route < 2 then
     local st = laid.straight
     local off = 0
@@ -830,10 +836,11 @@ function G.CalReport()
   local function n(v, f) return v and (f or "%d"):format(v) or "-" end
   local bh, lh, rs = G.Body()
   if G.Ahead then G.Ahead() end
-  return ("Exact camera: %s. Reads %d; off by %s px now, %s px on average (near %s, far %s). Tilt %s deg, turn %s deg, camera distance x%s. Manual: tilt %s, distance x%s. Body x%s, pivot %.1f yd. Static line %d yd ahead."):format(
+  return ("Exact camera: %s. Reads %d; off by %s px now, %s px on average (near %s, far %s). Tilt %s deg, turn %s deg, camera distance x%s. Manual: tilt %s, distance x%s. Body x%s, pivot %.1f yd. Static line %d yd ahead on %s (%s loops cut)."):format(
     state, cal.reads or 0, n(cal.lastErr), n(cal.err), n(cal.errNear), n(cal.errFar),
     n(cal.pitch and math.deg(cal.pitch)), n(cal.yaw and math.deg(cal.yaw)), n(cal.zs, "%.2f"),
-    tostring(db.lineTilt or 0), ("%.2f"):format(manualDist()), rs and ("%.2f"):format(rs) or "?", bh or 0, aheadNow)
+    tostring(db.lineTilt or 0), ("%.2f"):format(manualDist()), rs and ("%.2f"):format(rs) or "?", bh or 0, aheadNow,
+    G.staticRoute or "-", tostring(NS.Paths and NS.Paths.untangleCut or 0))
 end
 
 local orbit = { on = false, x = nil, y = nil }

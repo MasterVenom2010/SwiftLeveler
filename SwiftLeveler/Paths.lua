@@ -1208,6 +1208,56 @@ function W.Route(to)
   if type(nav.coarse) == "table" then return nav.coarse end
 end
 
+-- "full" once the walk is worked out, "rough" while only the first rough line (entrance graph)
+-- is known, nil when there is no walk to `to`.
+function W.RouteKind(to)
+  if nav.target ~= to then return nil end
+  if type(nav.path) == "table" then return "full" end
+  if type(nav.coarse) == "table" then return "rough" end
+end
+
+-- The walk without its out-and-back loops: where the route wanders off and comes back close to a
+-- point it already passed (3 times the walking for the distance gained, or worse), and the
+-- walking maps say the straight line between is walkable (no wall, cliff, water or floor change),
+-- the loop is cut. Same floor only, so spiral stairs stay. Worked out once per route.
+local untangled = setmetatable({}, { __mode = "k" })
+W.untangleCut = 0
+function W.Untangle(route)
+  if type(route) ~= "table" then return route end
+  local done = untangled[route]
+  if done then return done end
+  local n = #route
+  local c = route[1] and route[1].c
+  local sight = c and sightCheck(c, true)
+  if n < 4 or not sight then untangled[route] = route return route end
+  local cum = { 0 }
+  for k = 2, n do cum[k] = cum[k - 1] + (dist(route[k - 1], route[k]) or 0) end
+  local out, cut, checks = {}, 0, 0
+  local i = 1
+  while i <= n do
+    out[#out + 1] = route[i]
+    local a, jump = route[i], nil
+    if a.x then
+      for j = n, i + 2, -1 do                          -- the farthest return first
+        local len = cum[j] - cum[i]
+        if len <= 120 and len > 12 then
+          local b = route[j]
+          local d = b.x and dist(a, b)
+          if d and d < len * 0.35 and (not (a.z and b.z) or math.abs(a.z - b.z) < 3) then
+            if checks >= 24 then break end
+            checks = checks + 1
+            if sight(a, a.z, b) == true then jump = j break end
+          end
+        end
+      end
+    end
+    if jump then cut = cut + 1 i = jump else i = i + 1 end
+  end
+  W.untangleCut = cut
+  untangled[route] = out
+  return out
+end
+
 -- Forget the current walk so the next frame searches it again (after a setting changes).
 function W.ResetRoute()
   nav.target, nav.path, nav.coarse, nav.asked = nil, nil, nil, 0
