@@ -1093,6 +1093,16 @@ local function create()
   local wordSub = St.Font(panel, 10, St.FAINT)
   wordSub:SetPoint("TOPLEFT", word, "BOTTOMLEFT", 0, -2)
   wordSub:SetText("Settings")
+  -- opened from the Guides menu: a way back, in the same place
+  local back = St.Button(panel, "Guides", 104, 28, "ghost")
+  back:SetPoint("TOPLEFT", 14, -18)
+  local bi = St.Icon(back, "chevron-left", 11, St.DIM)
+  bi:SetPoint("LEFT", 12, 0)
+  back.text:ClearAllPoints()
+  back.text:SetPoint("LEFT", 30, 0)
+  back:SetScript("OnClick", function() S.BackToGuides() end)
+  back:Hide()
+  panel.back, panel.logo, panel.word, panel.wordSub = back, logo, word, wordSub
 
   -- header: search, Changed, Undo, Reload, Peek, ···
   local search = St.Search(panel, "SwiftLevelerSettingsSearch", 240, "Search settings")
@@ -1327,6 +1337,11 @@ function S.Refresh()
   S.Relayout()
 end
 
+local function showBack(on)
+  panel.back:SetShown(on)
+  panel.logo:SetShown(not on) panel.word:SetShown(not on) panel.wordSub:SetShown(not on)
+end
+
 -- Open on a page ("basics", "quests", "route", "cards", "line", "screen", "classic", "items",
 -- "group", "profiles", "bindings", "integrations", "about"). Old names still work.
 local OLD = { look = "cards" }
@@ -1335,12 +1350,40 @@ function S.Toggle(which)
   which = which and (OLD[which] or which)
   if which and PAGE_INFO[which] then page, view = which, "page" end
   if panel:IsShown() and not which then panel:Hide() else
+    if not panel:IsShown() and NS.Hub and NS.Hub.IsShown() then return S.OpenFrom(NS.Hub.Frame(), which) end
     if panel.search then panel.search:SetText("") end
     if panel.peek then setFolded(false) end
+    if not (NS.Hub and NS.Hub.IsShown()) then panel.cameFrom = nil showBack(false) end
     relayout()
     S.Refresh() NS.FitToScreen(panel) panel:Show()
   end
 end
+-- From the Guides menu: Settings takes its place instead of opening beside it.
+function S.OpenFrom(from, which)
+  if not panel then create() end
+  which = which and (OLD[which] or which)
+  if which and PAGE_INFO[which] then page, view = which, "page" end
+  if panel.search then panel.search:SetText("") end
+  if panel.peek then setFolded(false) end
+  panel.cameFrom = from
+  showBack(true)
+  relayout()
+  S.Refresh()
+  if from and from:IsShown() then St.Transition(from, panel, 1) else NS.FitToScreen(panel) panel:Show() end
+end
+
+function S.IsShown() return panel and panel:IsShown() end
+function S.Frame() return panel end
+
+function S.BackToGuides()
+  local H = NS.Hub
+  local hf = H.Ensure()
+  panel.cameFrom = nil
+  showBack(false)
+  H.Refresh()
+  St.Transition(panel, hf, -1)
+end
+
 S.Specs = function() if not next(specs) then buildSpecs() end return specs end
 S.Layout = LAYOUT
 S.PageInfo = PAGE_INFO

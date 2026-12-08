@@ -741,3 +741,38 @@ function S.Prompt(title, text, default, onOK)
   prompt.edit:SetFocus()
   prompt.edit:HighlightText()
 end
+
+-- Move from one window to another in the same place: the first fades out and slides away,
+-- the second fades in sliding from the other side. dir 1: forward, -1: back.
+local driver
+function S.Transition(from, to, dir)
+  dir = dir or 1
+  local cx, cy = from:GetCenter()
+  if not cx then to:Show() from:Hide() return end
+  local k = (from:GetEffectiveScale() or 1) / (to:GetEffectiveScale() or 1)
+  local tx, ty = cx * k, cy * k
+  local function placeTo(off)
+    to:ClearAllPoints()
+    to:SetPoint("CENTER", UIParent, "BOTTOMLEFT", tx + off, ty)
+  end
+  to:SetAlpha(0)
+  placeTo(28 * dir)
+  to:Show()
+  if not driver then driver = CreateFrame("Frame") end
+  local t = 0
+  driver:SetScript("OnUpdate", function(self, dt)
+    t = t + math.min(dt or 0, 0.05)
+    local p = math.min(1, t / 0.22)
+    local e = p * p * (3 - 2 * p)
+    from:SetAlpha(1 - e)
+    to:SetAlpha(e)
+    placeTo((1 - e) * 28 * dir)
+    if p >= 1 then
+      self:SetScript("OnUpdate", nil)
+      from:Hide()
+      from:SetAlpha(1)
+      to:SetAlpha(1)
+      placeTo(0)
+    end
+  end)
+end

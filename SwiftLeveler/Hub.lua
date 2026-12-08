@@ -747,7 +747,7 @@ local function create()
   -- Settings, one click away
   local settings = St.Button(hub, L("Settings"), 86, 26, "ghost")
   settings:SetPoint("TOPRIGHT", -46, -20)
-  settings:SetScript("OnClick", function() if NS.Settings then NS.Settings.Toggle("basics") end end)
+  settings:SetScript("OnClick", function() if NS.Settings then NS.Settings.OpenFrom(hub, "basics") end end)
   settings.tip = { "Settings", "All of Swift Leveler's options, page by page." }
 
   -- The pages, in three groups with a heading each: levelling, the world around you, your character.
@@ -969,6 +969,11 @@ function H.Toggle(which)
   if not hub then create() end
   if which then section = which dungeonView = nil end
   if hub:IsShown() and not which then hub:Hide() return end
+  -- from Settings: the Guides menu takes its place
+  if not hub:IsShown() and NS.Settings and NS.Settings.IsShown and NS.Settings.IsShown() then
+    NS.Settings.BackToGuides()
+    return
+  end
   NS.FitToScreen(hub)
   hub:Show()
   sel = nil
@@ -980,5 +985,6 @@ function H.Toggle(which)
 end
 
 function H.IsShown() return hub and hub:IsShown() end
+function H.Ensure() if not hub then create() end return hub end
 function H.Frame() return hub end
 function H.Items() return items end
