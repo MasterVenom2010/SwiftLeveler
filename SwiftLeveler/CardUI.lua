@@ -1,18 +1,30 @@
 -- Swift Leveler: the card layout.
--- One window: the section you're in, a big card for what to do now (with a progress ring),
--- the next few steps as small cards, and the rest of your quest log below.
--- It replaces the main window and the quest tracker when Settings > Look > Layout is "Cards".
+-- The section you're in, a big card for what to do now (with a progress ring), the next steps
+-- as small cards, and the rest of your quest log, quiet, underneath. When a step is done its
+-- card slides away and the next one rises into its place. Buttons show when the mouse is over it.
+-- Settings > Look > Layout switches back to the classic window and tracker.
 -- Copyright (C) 2026 MasterVenom2010. GPL-3.0-or-later.
 local _, NS = ...
 local C = {}
 NS.Cards = C
 
-local W = 320
-local PAD = 10
-local WHITE = "Interface\\Buttons\\WHITE8x8"
-local DIM = { 0.55, 0.6, 0.68 }
-local LOG_ROWS = 10
-local RING_DOTS = 24
+local W = 300
+local GAP = 6
+local BIG_H = 84
+local SMALL_H = 40
+local HEAD_H = 36
+local RING = 44
+local DOTS = 72
+local LOG_ROWS = 6
+local MEDIA = "Interface\\AddOns\\SwiftLeveler\\media\\"
+local ROUND = MEDIA .. "round"
+local RINGTEX = MEDIA .. "ring"
+local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+
+local GOLD = { 1, 0.82, 0.3 }
+local GREEN = { 0.35, 0.95, 0.55 }
+local DIM = { 0.7, 0.74, 0.8 }
+local CARD_BG = { 0.07, 0.08, 0.12, 0.88 }
 
 local frame
 
@@ -20,54 +32,143 @@ function C.On()
   return SwiftLevelerDB ~= nil and (SwiftLevelerDB.layout or "cards") == "cards"
 end
 
-local function fill(f, r, g, b, a)
-  local t = f:CreateTexture(nil, "BACKGROUND")
-  t:SetAllPoints()
-  t:SetColorTexture(r, g, b, a)
-  return t
-end
+local function ease(t) t = math.max(0, math.min(1, t)) return t * t * (3 - 2 * t) end
+local function hexOf(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
+local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
-local function text(parent, template, justify)
+local function font(parent, template, size, col, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+  if size and fs.GetFont then
+    local f, _, flags = fs:GetFont()
+    if f then fs:SetFont(f, size, flags) end
+  end
+  if col then fs:SetTextColor(col[1], col[2], col[3], col[4] or 1) end
   fs:SetJustifyH(justify or "LEFT")
+  fs:SetShadowOffset(1, -1)
+  fs:SetShadowColor(0, 0, 0, 0.8)
   return fs
 end
 
--- A card: dark panel with a coloured edge on the left.
-local function card(parent)
+-- A rounded panel: four quarter circles for the corners, plain fills between them.
+local function rounded(f, r, col)
+  local parts = {}
+  local function tex()
+    local t = f:CreateTexture(nil, "BACKGROUND")
+    parts[#parts + 1] = t
+    return t
+  end
+  local corners = { { "TOPLEFT", 0, 0.5, 0, 0.5 }, { "TOPRIGHT", 0.5, 1, 0, 0.5 }, { "BOTTOMLEFT", 0, 0.5, 0.5, 1 }, { "BOTTOMRIGHT", 0.5, 1, 0.5, 1 } }
+  for _, c in ipairs(corners) do
+    local t = tex()
+    t:SetTexture(ROUND)
+    t:SetTexCoord(c[2], c[3], c[4], c[5])
+    t:SetSize(r, r)
+    t:SetPoint(c[1])
+  end
+  local mid = tex()
+  mid:SetPoint("TOPLEFT", r, 0) mid:SetPoint("BOTTOMRIGHT", -r, 0)
+  mid:SetTexture("Interface\\Buttons\\WHITE8x8")
+  local left = tex()
+  left:SetPoint("TOPLEFT", 0, -r) left:SetPoint("BOTTOMLEFT", 0, r) left:SetWidth(r)
+  left:SetTexture("Interface\\Buttons\\WHITE8x8")
+  local right = tex()
+  right:SetPoint("TOPRIGHT", 0, -r) right:SetPoint("BOTTOMRIGHT", 0, r) right:SetWidth(r)
+  right:SetTexture("Interface\\Buttons\\WHITE8x8")
+  function f:SetPanelColor(r2, g, b, a) for _, t in ipairs(parts) do t:SetVertexColor(r2, g, b, a) end end
+  f:SetPanelColor(col[1], col[2], col[3], col[4])
+end
+
+-- Progress ring: a faint full ring, and the done part drawn over it in the step's colour.
+local function ring(parent)
   local f = CreateFrame("Frame", nil, parent)
-  f.bg = fill(f, 0.09, 0.11, 0.15, 0.92)
-  f.edge = f:CreateTexture(nil, "ARTWORK")
-  f.edge:SetPoint("TOPLEFT") f.edge:SetPoint("BOTTOMLEFT")
-  f.edge:SetWidth(3)
-  f.edge:SetColorTexture(1, 1, 1, 1)
+  f:SetSize(RING, RING)
+  local bg = f:CreateTexture(nil, "ARTWORK")
+  bg:SetTexture(RINGTEX)
+  bg:SetAllPoints()
+  bg:SetVertexColor(1, 1, 1, 0.15)
+  local thick = RING * 0.12 * 2
+  local rad = RING / 2 - 0.5 - RING * 0.12
+  f.dots = {}
+  for i = 1, DOTS do
+    local a = math.pi / 2 - (i - 0.5) / DOTS * 2 * math.pi
+    local d = f:CreateTexture(nil, "OVERLAY")
+    d:SetTexture(ROUND)
+    d:SetSize(thick, thick)
+    d:SetPoint("CENTER", f, "CENTER", math.cos(a) * rad, math.sin(a) * rad)
+    d:Hide()
+    f.dots[i] = d
+  end
+  f.label = font(f, "GameFontHighlight", 12, nil, "CENTER")
+  f.label:SetPoint("CENTER", 0, 0)
+  f.check = f:CreateTexture(nil, "OVERLAY")
+  f.check:SetTexture(CHECK)
+  f.check:SetSize(22, 22)
+  f.check:SetPoint("CENTER")
+  f.check:Hide()
+  f.shown = 0
+  function f:Draw(share, col)
+    local lit = math.floor(share * DOTS + 0.5)
+    for i, d in ipairs(self.dots) do
+      if i <= lit then d:SetVertexColor(col[1], col[2], col[3], 1) d:Show() else d:Hide() end
+    end
+  end
   return f
 end
 
--- Progress ring: dots around a circle, lit up to the share done.
-local function ring(parent, size)
-  local f = CreateFrame("Frame", nil, parent)
-  f:SetSize(size, size)
-  f.dots = {}
-  local r = size / 2 - 3
-  for i = 1, RING_DOTS do
-    local a = math.pi / 2 - (i - 1) / RING_DOTS * 2 * math.pi
-    local d = f:CreateTexture(nil, "ARTWORK")
-    d:SetTexture(WHITE)
-    d:SetSize(4, 4)
-    d:SetPoint("CENTER", f, "CENTER", math.cos(a) * r, math.sin(a) * r)
-    f.dots[i] = d
-  end
-  f.pct = text(f, "GameFontNormalSmall", "CENTER")
-  f.pct:SetPoint("CENTER")
-  function f:Set(share, col)
-    local lit = math.floor(share * RING_DOTS + 0.5)
-    for i, d in ipairs(self.dots) do
-      if i <= lit then d:SetVertexColor(col[1], col[2], col[3], 1) else d:SetVertexColor(0.25, 0.28, 0.34, 0.8) end
-    end
-    self.pct:SetText(("%d%%"):format(math.floor(share * 100 + 0.5)))
-  end
+-- The big card: ring on the left; kind, quest, what to do, where.
+local function bigCard(parent)
+  local f = CreateFrame("Button", nil, parent)
+  f:SetSize(W, BIG_H)
+  f:RegisterForClicks("LeftButtonUp")
+  rounded(f, 8, CARD_BG)
+  f.edge = f:CreateTexture(nil, "BORDER")
+  f.edge:SetTexture(ROUND)
+  f.edge:SetPoint("TOPLEFT", 0, -3) f.edge:SetPoint("BOTTOMLEFT", 0, 3)
+  f.edge:SetWidth(4)
+  f.ring = ring(f)
+  f.ring:SetPoint("LEFT", 12, 0)
+  f.kind = font(f, "GameFontNormalSmall", 10)
+  f.kind:SetPoint("TOPLEFT", 66, -12)
+  f.title = font(f, "GameFontHighlightLarge", 15, { 1, 1, 1 })
+  f.title:SetPoint("TOPLEFT", f.kind, "BOTTOMLEFT", 0, -3)
+  f.title:SetPoint("RIGHT", -10, 0)
+  f.title:SetWordWrap(false)
+  f.line = font(f, "GameFontNormal", 12, { 1, 0.88, 0.4 })
+  f.line:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
+  f.line:SetPoint("RIGHT", -10, 0)
+  f.line:SetWordWrap(true)
+  f.detail = font(f, "GameFontHighlightSmall", 10, DIM)
+  f.detail:SetPoint("TOPLEFT", f.line, "BOTTOMLEFT", 0, -3)
+  f.detail:SetPoint("RIGHT", -10, 0)
+  f.detail:SetWordWrap(false)
   return f
+end
+
+local function smallCard(parent)
+  local f = CreateFrame("Button", nil, parent)
+  f:SetSize(W, SMALL_H)
+  f:RegisterForClicks("LeftButtonUp")
+  rounded(f, 7, CARD_BG)
+  f.edge = f:CreateTexture(nil, "BORDER")
+  f.edge:SetTexture(ROUND)
+  f.edge:SetPoint("TOPLEFT", 0, -3) f.edge:SetPoint("BOTTOMLEFT", 0, 3)
+  f.edge:SetWidth(4)
+  f.kind = font(f, "GameFontNormalSmall", 9)
+  f.kind:SetPoint("TOPLEFT", 14, -7)
+  f.dist = font(f, "GameFontHighlightSmall", 10, DIM, "RIGHT")
+  f.dist:SetPoint("BOTTOMRIGHT", -12, 8)
+  f.title = font(f, "GameFontHighlight", 12, { 1, 1, 1, 0.9 })
+  f.title:SetPoint("BOTTOMLEFT", 14, 7)
+  f.title:SetPoint("RIGHT", f.dist, "LEFT", -6, 0)
+  f.title:SetWordWrap(false)
+  return f
+end
+
+local function hoverButton(parent, label, width, col)
+  local b = NS.UI.FlatButton(parent, label, width, col)
+  b:SetHeight(18)
+  b:SetAlpha(0)
+  return b
 end
 
 local function savePos()
@@ -80,6 +181,8 @@ local function placeDefault()
   frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60, -190)
 end
 
+local update -- below
+
 local function create()
   local UI = NS.UI
   frame = CreateFrame("Frame", "SwiftLevelerCards", UIParent)
@@ -87,112 +190,109 @@ local function create()
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
-  frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(self) if not SwiftLevelerDB.locked then self:StartMoving() end end)
-  frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() savePos() end)
   local pos = SwiftLevelerDB.cardsPos
   if pos then frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else placeDefault() end
   if NS.KeepOnScreen then NS.KeepOnScreen(frame, function() SwiftLevelerDB.cardsPos = nil placeDefault() end) end
 
-  -- header: where you are in the route, and the buttons
+  -- header: route name over the section; drag it to move the window
   local head = CreateFrame("Frame", nil, frame)
   head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT")
-  head:SetHeight(26)
-  fill(head, 0.06, 0.07, 0.1, 0.92)
+  head:SetHeight(HEAD_H)
+  head:EnableMouse(true)
+  head:RegisterForDrag("LeftButton")
+  head:SetScript("OnDragStart", function() if not SwiftLevelerDB.locked then frame:StartMoving() end end)
+  head:SetScript("OnDragStop", function() frame:StopMovingOrSizing() savePos() end)
   frame.head = head
-  local close = CreateFrame("Button", nil, head)
-  close:SetSize(18, 18)
-  close:SetPoint("RIGHT", -4, 0)
-  local cx = text(close, "GameFontNormal", "CENTER")
-  cx:SetPoint("CENTER")
-  cx:SetText("|cff8899aax|r")
+  frame.route = font(head, "GameFontNormalSmall", 10, GOLD)
+  frame.route:SetPoint("TOPLEFT", 4, -4)
+  frame.section = font(head, "GameFontHighlight", 14, { 1, 1, 1, 0.92 })
+  frame.section:SetPoint("TOPLEFT", frame.route, "BOTTOMLEFT", 0, -2)
+  frame.section:SetPoint("RIGHT", -4, 0)
+  frame.section:SetWordWrap(false)
+
+  -- buttons, shown while the mouse is over the window
+  local close = hoverButton(head, "x", 18, { 0.7, 0.74, 0.8 })
+  close:SetPoint("TOPRIGHT", 0, -2)
   close:SetScript("OnClick", function()
     SwiftLevelerCharDB.hidden = true
     UI.ApplyVisibility()
     NS.Core.msg("Hidden. Type |cffffd100/sl|r to show it again.")
   end)
-  local guides = UI.FlatButton(head, UI.L("Guides"), 58, { 0.8, 0.55, 1 })
+  local guides = hoverButton(head, UI.L("Guides"), 54, { 0.8, 0.55, 1 })
   guides:SetPoint("RIGHT", close, "LEFT", -4, 0)
   guides:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() elseif NS.Dungeons then NS.Dungeons.Toggle() end end)
-  local bug = UI.FlatButton(head, "!", 18, { 1, 0.5, 0.4 })
+  local bug = hoverButton(head, "!", 18, { 1, 0.5, 0.4 })
   bug:SetPoint("RIGHT", guides, "LEFT", -4, 0)
   bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
   bug.tip = { "Report a problem", "Copy what Swift Leveler sees, to send with a bug report." }
-  frame.section = text(head, "GameFontNormalSmall")
-  frame.section:SetPoint("LEFT", PAD, 0)
-  frame.section:SetPoint("RIGHT", bug, "LEFT", -6, 0)
-  frame.section:SetWordWrap(false)
+  frame.buttons = { close, guides, bug }
 
-  -- the card for now
-  local now = card(frame)
-  now:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
-  now:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
-  frame.now = now
-  now.ring = ring(now, 46)
-  now.ring:SetPoint("TOPLEFT", 10, -10)
-  now.kind = text(now, "GameFontNormalSmall")
-  now.kind:SetPoint("TOPLEFT", now.ring, "TOPRIGHT", 10, 0)
-  now.xp = text(now, "GameFontNormalSmall", "RIGHT")
-  now.xp:SetPoint("TOPRIGHT", -PAD, -10)
-  now.name = text(now, "GameFontNormalLarge")
-  now.name:SetPoint("TOPLEFT", now.kind, "BOTTOMLEFT", 0, -3)
-  now.name:SetPoint("RIGHT", -PAD, 0)
-  now.name:SetWordWrap(true)
-  now.where = text(now, "GameFontDisableSmall")
-  now.where:SetPoint("TOPLEFT", now.name, "BOTTOMLEFT", 0, -3)
-  now.where:SetPoint("RIGHT", -PAD, 0)
-  now.body = text(now, "GameFontHighlightSmall")
-  now.body:SetPoint("LEFT", PAD + 4, 0)
-  now.body:SetPoint("RIGHT", -PAD, 0)
-  now.body:SetSpacing(2)
-  now.skip = UI.FlatButton(now, UI.L("Skip"), 56, { 0.6, 0.65, 0.72 })
-  now.skip:SetPoint("BOTTOMRIGHT", -PAD, 8)
-  now.skip:SetScript("OnClick", function() NS.Core.SkipCurrent() end)
-  now.best = UI.FlatButton(now, UI.L("Best route"), 80, { 0.3, 1, 0.45 })
-  now.best:SetPoint("RIGHT", now.skip, "LEFT", -6, 0)
-  now.best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
+  -- cards: the one leaving, the one now, and the ones after
+  frame.ghost = bigCard(frame)
+  frame.ghost:EnableMouse(false)
+  frame.ghost:Hide()
+  frame.now = bigCard(frame)
+  frame.now.skip = hoverButton(frame.now, UI.L("Skip"), 44, { 0.7, 0.74, 0.8 })
+  frame.now.skip:SetPoint("TOPRIGHT", -8, -8)
+  frame.now.skip:SetScript("OnClick", function() NS.Core.SkipCurrent() end)
+  frame.now.best = hoverButton(frame.now, UI.L("Best route"), 70, GREEN)
+  frame.now.best:SetPoint("RIGHT", frame.now.skip, "LEFT", -4, 0)
+  frame.now.best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
+  frame.buttons[#frame.buttons + 1] = frame.now.skip
+  frame.buttons[#frame.buttons + 1] = frame.now.best
+  frame.now:SetScript("OnClick", function()
+    local info = UI.cardInfo
+    local cur = NS.Core.current
+    if cur and cur.target and cur.target.pt and NS.Tracker and NS.Tracker.ShowOnMap then
+      local p = { pt = cur.target.pt, label = cur.target.label }
+      NS.Tracker.ShowOnMap(p, { p }, (info and info.title) or cur.name or "There")
+    end
+  end)
+  frame.now:SetScript("OnEnter", function(self)
+    self:SetPanelColor(0.1, 0.12, 0.17, 0.92)
+    local info = UI.cardInfo
+    if not info then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(plain(info.name))
+    if info.instr then GameTooltip:AddLine(plain(info.instr), 1, 0.88, 0.4, true) end
+    for _, l in ipairs(info.objectives or {}) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+    for _, n in ipairs(info.notes or {}) do GameTooltip:AddLine(n, 0.7, 0.74, 0.8, true) end
+    GameTooltip:AddLine("Click: show it on the map", 0.55, 0.6, 0.68)
+    GameTooltip:Show()
+  end)
+  frame.now:SetScript("OnLeave", function(self) self:SetPanelColor(unpack(CARD_BG)) GameTooltip_Hide() end)
 
-  -- the next steps, small
   frame.next = {}
   for i = 1, 3 do
-    local n = card(frame)
-    n:SetHeight(24)
-    n.bg:SetColorTexture(0.08, 0.1, 0.13, 0.85)
-    n.kind = text(n, "GameFontNormalSmall")
-    n.kind:SetPoint("LEFT", 10, 0)
-    n.kind:SetWidth(58)
-    n.right = text(n, "GameFontDisableSmall", "RIGHT")
-    n.right:SetPoint("RIGHT", -PAD, 0)
-    n.name = text(n, "GameFontHighlightSmall")
-    n.name:SetPoint("LEFT", n.kind, "RIGHT", 4, 0)
-    n.name:SetPoint("RIGHT", n.right, "LEFT", -4, 0)
-    n.name:SetWordWrap(false)
+    local n = smallCard(frame)
+    n:SetScript("OnClick", function(self)
+      if self.u and self.u.id then NS.Core.Focus(self.u.id) end
+    end)
+    n:SetScript("OnEnter", function(self)
+      self:SetPanelColor(0.1, 0.12, 0.17, 0.92)
+      if not self.u then return end
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:SetText(plain(self.u.name))
+      if self.u.id then GameTooltip:AddLine("Click: do this one now", 0.55, 0.6, 0.68) end
+      GameTooltip:Show()
+    end)
+    n:SetScript("OnLeave", function(self) self:SetPanelColor(unpack(CARD_BG)) GameTooltip_Hide() end)
     frame.next[i] = n
   end
 
-  -- your quest log
-  local logHead = CreateFrame("Frame", nil, frame)
-  logHead:SetHeight(20)
-  frame.logHead = logHead
-  frame.logTitle = text(logHead, "GameFontNormalSmall")
-  frame.logTitle:SetPoint("LEFT", 2, 0)
-  local line = logHead:CreateTexture(nil, "ARTWORK")
-  line:SetHeight(1)
-  line:SetPoint("LEFT", frame.logTitle, "RIGHT", 6, 0)
-  line:SetPoint("RIGHT")
-  line:SetColorTexture(0.3, 0.34, 0.42, 0.7)
+  -- your quest log, quiet, under the route
+  frame.logTitle = font(frame, "GameFontNormalSmall", 10, DIM)
   frame.log = {}
   for i = 1, LOG_ROWS do
     local b = CreateFrame("Button", nil, frame)
-    b:SetHeight(18)
+    b:SetHeight(17)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.06)
-    b.right = text(b, "GameFontNormalSmall", "RIGHT")
+    b.right = font(b, "GameFontHighlightSmall", 11, DIM, "RIGHT")
     b.right:SetPoint("RIGHT", -4, 0)
-    b.left = text(b, "GameFontHighlightSmall")
+    b.left = font(b, "GameFontHighlightSmall", 11, DIM)
     b.left:SetPoint("LEFT", 4, 0)
     b.left:SetPoint("RIGHT", b.right, "LEFT", -6, 0)
     b.left:SetWordWrap(false)
@@ -207,6 +307,7 @@ local function create()
     b:SetScript("OnEnter", function(self)
       local e = self.e
       if not e then return end
+      self.left:SetTextColor(1, 1, 1) self.right:SetTextColor(1, 1, 1)
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:SetText(e.name)
       if e.complete then GameTooltip:AddLine("Ready to hand in" .. (e.best and e.best.label and (" to " .. e.best.label) or ""), 0.4, 1, 0.4)
@@ -217,37 +318,90 @@ local function create()
       GameTooltip:AddLine("Click: go there  ·  Shift-click: link  ·  Right-click: more", 0.55, 0.6, 0.68)
       GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip_Hide() end)
+    b:SetScript("OnLeave", function(self)
+      self.left:SetTextColor(DIM[1], DIM[2], DIM[3]) self.right:SetTextColor(DIM[1], DIM[2], DIM[3])
+      GameTooltip_Hide()
+    end)
     frame.log[i] = b
   end
-  frame.more = text(frame, "GameFontDisableSmall")
+  frame.more = font(frame, "GameFontHighlightSmall", 10, { 0.55, 0.6, 0.68 })
 
-  -- level and pace
-  frame.foot = text(frame, "GameFontDisableSmall")
-  frame.foot:SetPoint("LEFT", PAD, 0)
-  frame.foot:SetPoint("RIGHT", -PAD, 0)
+  -- level line and a thin XP bar
+  frame.foot = font(frame, "GameFontHighlightSmall", 10, DIM)
   frame.foot:SetWordWrap(true)
+  frame.xpBg = frame:CreateTexture(nil, "BACKGROUND")
+  frame.xpBg:SetHeight(3)
+  frame.xpBg:SetColorTexture(1, 1, 1, 0.12)
+  frame.xp = frame:CreateTexture(nil, "ARTWORK")
+  frame.xp:SetHeight(3)
+  frame.xp:SetColorTexture(0.6, 0.4, 1, 0.95)
 
-  -- a status line for when there is nothing to show
-  frame.status = text(frame, "GameFontHighlightSmall")
-  frame.status:SetPoint("TOPLEFT", head, "BOTTOMLEFT", PAD, -10)
-  frame.status:SetPoint("RIGHT", -PAD, 0)
-  frame.status:SetWordWrap(true)
-
+  frame.anim = 1
+  frame.hover = 0
+  frame.upcoming = {}
+  frame:SetScript("OnUpdate", function(self, dt) update(self, math.min(dt or 0, 0.1)) end)
   if UI.WindowScale then pcall(function() frame:SetScale(UI.WindowScale()) end) end
 end
 
-local function h(fs) local v = fs:GetStringHeight() or 0 if v < 1 then v = 12 end return v end
-
-local function questLines(info)
-  local out = {}
-  if info.instr then out[#out + 1] = "|cffffd100»|r " .. info.instr end
-  for _, l in ipairs(info.objectives or {}) do out[#out + 1] = l end
-  for i, n in ipairs(info.notes or {}) do
-    if i > 3 then break end
-    out[#out + 1] = "|cffaab4c0" .. n .. "|r"
+-- What goes on the big card for a step.
+local function fillBig(card, info)
+  local col = info.col or DIM
+  card.edge:SetVertexColor(col[1], col[2], col[3], 1)
+  card.kind:SetText(hexOf(col) .. (info.kind or "") .. "|r")
+  local title = info.title or plain(info.name)
+  if info.level then title = title .. ("  |cff8899aa%d|r"):format(info.level) end
+  card.title:SetText(title)
+  local line = info.instr and plain(info.instr):gsub("%.$", "") or ""
+  card.line:SetText(line)
+  local where = {}
+  if info.label and info.label ~= "" and not line:find(info.label, 1, true) then where[#where + 1] = info.label end
+  if info.zone then where[#where + 1] = info.zone end
+  if info.dist then where[#where + 1] = info.dist end
+  card.detail:SetText(table.concat(where, "  ·  "))
+  local r = card.ring
+  r.check:Hide()
+  r.label:SetText("")
+  local done = info.kindKey == "do" and (info.need or 0) > 0 and (info.have or 0) >= info.need
+  if done then
+    r.check:Show()
+    r.col = GREEN
+  elseif info.kindKey == "turnin" then
+    r.label:SetText(hexOf(GREEN) .. "?|r")
+    r.col = GREEN
+  elseif info.kindKey == "pickup" then
+    r.label:SetText(hexOf(GOLD) .. "!|r")
+    r.col = GOLD
+  elseif (info.need or 0) > 0 then
+    r.label:SetText(("%d/%d"):format(info.have or 0, info.need))
+    r.col = col
+  else
+    r.col = col
   end
-  return table.concat(out, "\n")
+  local target = 0
+  if done or info.kindKey == "turnin" then target = 1
+  elseif (info.need or 0) > 0 then target = math.min(1, (info.have or 0) / info.need) end
+  r.target = target
+  -- one or two lines of instruction
+  local lineH = line ~= "" and (card.line:GetStringHeight() or 0) or 0
+  if lineH < 1 and line ~= "" then lineH = 14 end
+  card.h = math.max(BIG_H, 12 + 12 + 3 + 17 + 4 + lineH + 3 + 12 + 12)
+  card:SetHeight(card.h)
+end
+
+-- copy the big card's look onto the ghost that slides away
+local function copyBig(from, to)
+  to.edge:SetVertexColor(from.edge:GetVertexColor())
+  to.kind:SetText(from.kind:GetText() or "")
+  to.title:SetText(from.title:GetText() or "")
+  to.line:SetText(from.line:GetText() or "")
+  to.detail:SetText(from.detail:GetText() or "")
+  to.ring.label:SetText(from.ring.label:GetText() or "")
+  to.ring.check:SetShown(from.ring.check:IsShown())
+  to.ring.col = from.ring.col
+  to.ring.shown = from.ring.shown
+  to.ring:Draw(to.ring.shown or 0, to.ring.col or DIM)
+  to.h = from.h or BIG_H
+  to:SetHeight(to.h)
 end
 
 local function logEntries()
@@ -257,7 +411,6 @@ local function logEntries()
   if not ok or type(list) ~= "table" then return {} end
   local out = {}
   for _, e in ipairs(list) do if not e.current then out[#out + 1] = e end end
-  -- ready to hand in first, then nearest
   table.sort(out, function(a, b)
     if (a.complete and true or false) ~= (b.complete and true or false) then return a.complete and true or false end
     return (a.dist or 1e9) < (b.dist or 1e9)
@@ -266,22 +419,30 @@ local function logEntries()
 end
 
 local function progressText(e)
-  if e.complete then return "|cff33ff66Done|r" end
+  if e.complete then return hexOf(GREEN) .. "Done|r" end
   local have, need = 0, 0
   for _, o in ipairs(e.objs or {}) do have, need = have + math.min(o.have or 0, o.need or 1), need + math.max(1, o.need or 1) end
-  if need > 0 then return ("|cffffd100%d/%d|r"):format(have, need) end
+  if need > 0 then return ("%d/%d"):format(have, need) end
   return ""
 end
 
-local function levelHex(lvl)
-  if lvl and GetQuestDifficultyColor then
-    local ok, c = pcall(GetQuestDifficultyColor, lvl)
-    if ok and c then return ("|cff%02x%02x%02x"):format(math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255)) end
+-- Route name over the section: "Speed route · Hillsbrad (24-26)" -> SPEED ROUTE / Hillsbrad (24-26)
+local function headerText()
+  local name = NS.Core.guideName
+  local cdb = SwiftLevelerCharDB or {}
+  local zone = GetZoneText and GetZoneText() or ""
+  if NS.Core.dungeon then return "DUNGEON", NS.Core.dungeon.name end
+  if cdb.point then return "GOING TO", cdb.point.label or "" end
+  if name then
+    local a, b = name:match("^(.-)%s*·%s*(.+)$")
+    if a then return a:upper(), b end
+    return "GUIDE", name
   end
-  return "|cffffffff"
+  if NS.Core.current and NS.Core.current.focused then return "YOUR PICK", zone end
+  return "LEVEL " .. (UnitLevel("player") or 1), zone
 end
 
--- Lay it all out from what the main window worked out this update.
+-- Fill everything in from the main window's latest update.
 function C.Refresh()
   if not C.On() then if frame then frame:Hide() end return end
   if not frame then create() end
@@ -289,121 +450,162 @@ function C.Refresh()
   frame:Show()
   local UI = NS.UI
   local info = UI.cardInfo
-  local y = 26
   local status = UI.statusText
+  local top, sec = headerText()
+  frame.route:SetText(top)
+  frame.section:SetText(sec or "")
 
+  local now = frame.now
   if status or not info then
-    frame.section:SetText("|cffffd100SWIFT LEVELER|r")
-    frame.status:SetText(status or "Looking for your next quest...")
-    frame.status:Show()
-    frame.now:Hide()
-    for _, n in ipairs(frame.next) do n:Hide() end
-    y = y + 10 + h(frame.status) + 6
+    fillBig(now, { kind = "WAITING", col = DIM, title = "Nothing to do here", instr = status or "Looking for your next quest..." })
+    frame.key = nil
+    frame.upcoming = {}
+    now.best.wanted = false
   else
-    frame.status:Hide()
-    local section = info.mode ~= "" and info.mode or ("LEVEL " .. (UnitLevel("player") or 1))
-    frame.section:SetText("|cffffd100" .. section .. "|r")
-
-    local now = frame.now
-    local col = info.col or DIM
-    now:Show()
-    now.edge:SetColorTexture(col[1], col[2], col[3], 1)
-    now.kind:SetText(("|cff%02x%02x%02x%s|r"):format(math.floor(col[1] * 255), math.floor(col[2] * 255), math.floor(col[3] * 255), info.kind or ""))
-    now.xp:SetText(info.xp ~= "" and ("|cff8899aa" .. info.xp .. "|r") or "")
-    now.name:SetText(info.name or "")
-    now.where:SetText(info.where or "")
-    local share = (info.need or 0) > 0 and math.min(1, (info.have or 0) / info.need) or 0
-    now.ring:Set(share, col)
-    now.ring:SetShown((info.need or 0) > 0)
-    if not now.ring:IsShown() then
-      now.kind:ClearAllPoints() now.kind:SetPoint("TOPLEFT", 12, -10)
-    else
-      now.kind:ClearAllPoints() now.kind:SetPoint("TOPLEFT", now.ring, "TOPRIGHT", 10, 0)
+    -- a new step: the old card slides away and the next one rises into its place
+    if frame.key and info.key ~= frame.key and frame.anim >= 1 then
+      copyBig(now, frame.ghost)
+      frame.anim = 0
+      now.ring.shown = 0
     end
-    now.body:SetText(questLines(info))
-    local top = 10 + h(now.kind) + 3 + h(now.name) + 3 + h(now.where)
-    if now.ring:IsShown() then top = math.max(top, 10 + 46) end
-    now.body:ClearAllPoints()
-    now.body:SetPoint("TOPLEFT", now, "TOPLEFT", PAD + 4, -(top + 8))
-    now.body:SetPoint("RIGHT", -PAD, 0)
-    local bodyH = (now.body:GetText() or "") ~= "" and h(now.body) or 0
-    now.best:SetShown(info.showBest == true)
-    local cardH = top + 8 + bodyH + 8 + 20 + 8
-    now:SetHeight(cardH)
-    y = y + 6 + cardH
-
-    for i, n in ipairs(frame.next) do
-      local u = info.upcoming and info.upcoming[i]
-      if u and not SwiftLevelerDB.compact then
-        n:Show()
-        n:ClearAllPoints()
-        n:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(y + 4))
-        n:SetPoint("RIGHT", frame, "RIGHT")
-        n.edge:SetColorTexture(u.col[1], u.col[2], u.col[3], 0.9)
-        n.kind:SetText(("|cff%02x%02x%02x%s|r"):format(math.floor(u.col[1] * 255), math.floor(u.col[2] * 255), math.floor(u.col[3] * 255), u.kind))
-        n.name:SetText(u.name)
-        n.right:SetText(u.right or "")
-        n:SetAlpha(1 - (i - 1) * 0.18)
-        y = y + 4 + 24
-      else
-        n:Hide()
-      end
+    frame.key = info.key
+    fillBig(now, info)
+    now.best.wanted = info.showBest == true
+    frame.upcoming = (not SwiftLevelerDB.compact) and info.upcoming or {}
+  end
+  for _, n in ipairs(frame.next) do n.u = nil end
+  for i, n in ipairs(frame.next) do
+    local u = frame.upcoming[i]
+    n.u = u
+    if u then
+      n.edge:SetVertexColor(u.col[1], u.col[2], u.col[3], 1)
+      n.kind:SetText(hexOf(u.col) .. u.kind .. "|r")
+      n.title:SetText(u.title or plain(u.name))
+      n.dist:SetText(u.dist or "")
     end
   end
 
-  -- your quest log, under the route
+  -- quest log
   local entries = logEntries()
   local st = NS.Core.state or {}
-  if #entries > 0 then
-    frame.logHead:Show()
-    frame.logHead:ClearAllPoints()
-    frame.logHead:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD - 2, -(y + 8))
-    frame.logHead:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
-    frame.logTitle:SetText(("|cff8899aaIN YOUR LOG  ·  %d/%d|r"):format(st.logCount or (#entries + 1), st.logMax or 20))
-    y = y + 8 + 20
-  else
-    frame.logHead:Hide()
-  end
-  local shown = 0
+  frame.nLog = math.min(#entries, LOG_ROWS)
+  frame.logTitle:SetText(("IN YOUR LOG  ·  %d/%d"):format(st.logCount or #entries, st.logMax or 20))
   for i, b in ipairs(frame.log) do
     local e = entries[i]
+    b.e = e
     if e then
-      shown = shown + 1
-      b.e = e
+      b.left:SetText(("%d  %s"):format(e.level or 0, e.name or ""))
+      b.right:SetText(progressText(e))
+    end
+  end
+  frame.extra = #entries - frame.nLog
+  frame.more:SetText(frame.extra > 0 and ("+%d more"):format(frame.extra) or "")
+  frame.foot:SetText(info and info.rate or ("Level %d"):format(UnitLevel("player") or 1))
+  frame.dirty = true
+end
+
+-- Positions every frame, so the cards can move.
+function update(self, dt)
+  -- hover: buttons fade in
+  local over = self:IsMouseOver(4, -4, -4, 4)
+  self.hover = self.hover + ((over and 1 or 0) - self.hover) * math.min(1, dt * 10)
+  for _, b in ipairs(self.buttons) do
+    local a = self.hover
+    if b == self.now.best and not b.wanted then a = 0 end
+    b:SetAlpha(a)
+    b:SetShown(a > 0.05)
+  end
+  -- the ring fills smoothly
+  local r = self.now.ring
+  local tgt = r.target or 0
+  if math.abs(tgt - r.shown) > 0.002 or self.dirty then
+    r.shown = r.shown + (tgt - r.shown) * math.min(1, dt * 8)
+    if math.abs(tgt - r.shown) < 0.002 then r.shown = tgt end
+    r:Draw(r.shown, r.col or DIM)
+  end
+  if self.anim < 1 then self.anim = math.min(1, self.anim + dt / 0.45) self.dirty = true end
+  if not self.dirty then return end
+  self.dirty = self.anim < 1
+
+  local sw = ease(self.anim)
+  local y = HEAD_H + 4
+  local now = self.now
+  local nowH = now.h or BIG_H
+  -- the card leaving slides off to the left
+  if self.anim < 1 then
+    local g = self.ghost
+    g:Show()
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", self, "TOPLEFT", -sw * (W + 40), -y)
+    g:SetAlpha(1 - sw)
+  else
+    self.ghost:Hide()
+  end
+  -- the card now rises from where the first small card was
+  local rise = (1 - sw) * (nowH + GAP)
+  now:ClearAllPoints()
+  now:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + rise))
+  now:SetAlpha(0.5 + 0.5 * sw)
+  y = y + nowH + GAP
+  local nUp = #self.upcoming
+  for i, n in ipairs(self.next) do
+    if n.u then
+      n:Show()
+      n:ClearAllPoints()
+      n:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + (1 - sw) * (SMALL_H + GAP)))
+      n:SetAlpha((0.95 - (i - 1) * 0.2) * ((i == nUp) and sw or 1))
+      y = y + SMALL_H + GAP
+    else
+      n:Hide()
+    end
+  end
+  -- quest log
+  if (self.nLog or 0) > 0 then
+    y = y + 6
+    self.logTitle:Show()
+    self.logTitle:ClearAllPoints()
+    self.logTitle:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -y)
+    y = y + 16
+  else
+    self.logTitle:Hide()
+  end
+  for i, b in ipairs(self.log) do
+    if i <= (self.nLog or 0) then
       b:Show()
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD - 4, -y)
-      b:SetPoint("RIGHT", frame, "RIGHT", -PAD + 4, 0)
-      b.left:SetText(("%s[%d]|r %s%s|r"):format(levelHex(e.level), e.level or 0, e.complete and "|cff66dd66" or "|cffe8e8e8", e.name or ""))
-      b.right:SetText(progressText(e))
-      y = y + 18
+      b:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
+      b:SetPoint("RIGHT", self, "RIGHT")
+      y = y + 17
     else
-      b.e = nil
       b:Hide()
     end
   end
-  if #entries > shown then
-    frame.more:Show()
-    frame.more:ClearAllPoints()
-    frame.more:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(y + 2))
-    frame.more:SetText(("+%d more  ·  /sl tracker for all"):format(#entries - shown))
-    y = y + 2 + h(frame.more)
+  if (self.extra or 0) > 0 then
+    self.more:Show()
+    self.more:ClearAllPoints()
+    self.more:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -(y + 1))
+    y = y + 15
   else
-    frame.more:Hide()
+    self.more:Hide()
   end
-
-  local rate = info and info.rate
-  if rate and rate ~= "" then
-    frame.foot:Show()
-    frame.foot:SetText(rate)
-    frame.foot:ClearAllPoints()
-    frame.foot:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(y + 10))
-    frame.foot:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
-    y = y + 10 + h(frame.foot)
-  else
-    frame.foot:Hide()
-  end
-  frame:SetHeight(y + 8)
+  -- level and XP
+  y = y + 8
+  self.foot:ClearAllPoints()
+  self.foot:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -y)
+  self.foot:SetPoint("RIGHT", self, "RIGHT", -4, 0)
+  local fh = self.foot:GetStringHeight() or 0
+  if fh < 1 then fh = 12 end
+  y = y + fh + 4
+  self.xpBg:ClearAllPoints()
+  self.xpBg:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -y)
+  self.xpBg:SetPoint("RIGHT", self, "RIGHT", -4, 0)
+  local mx = UnitXPMax and UnitXPMax("player") or 0
+  local share = mx > 0 and math.min(1, (UnitXP("player") or 0) / mx) or 0
+  self.xp:ClearAllPoints()
+  self.xp:SetPoint("TOPLEFT", self.xpBg, "TOPLEFT")
+  self.xp:SetWidth(math.max(1, (W - 8) * share))
+  y = y + 3
+  self:SetHeight(y + 4)
 end
 
 function C.Visibility(hidden)

@@ -1042,13 +1042,17 @@ function UI.Update()
         seen[key] = true
         local kc = KINDCOL[s.kind] or DIM
         up[#up + 1] = { kind = UI.L(KINDTXT[s.kind] or s.kind), col = kc, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
+          title = stepTitle(s, function(x) return x.name or "" end), id = s.id, key = key, dist = s.dist and fmtDist(s.dist) or "",
           right = (s.xp and (fmtXP(s.xp) .. "  ") or "") .. (s.dist and fmtDist(s.dist) or "") }
         if #up >= 3 then break end
       end
     end
     local objLines = (cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete) and UI.ObjectiveLines(cur.id) or {}
     UI.cardInfo = {
-      mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind), col = col,
+      mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind), col = col, kindKey = cur.kind,
+      key = cur.kind .. (cur.id or cur.name or ""), id = cur.id, level = cur.id and NS.Planner.QuestLevel(cur.id),
+      title = stepTitle(cur, function(x) return x.name or "" end), label = cur.target and cur.target.label,
+      dist = cur.dist and fmtDist(cur.dist) or nil, zone = cur.target and cur.target.pt and C_Map.GetMapInfo(cur.target.pt.m) and C_Map.GetMapInfo(cur.target.pt.m).name,
       xp = cur.xp and fmtXP(cur.xp) or "", name = stepTitle(cur, questTitle), where = whereStr,
       instr = okI and instr or nil, objectives = objLines, notes = notes, have = have, need = need,
       upcoming = up, rate = rateText, showBest = frame.best:IsShown(),
