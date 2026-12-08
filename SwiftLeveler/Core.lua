@@ -714,8 +714,18 @@ end
 ---------------------------------------------------------------------------------------------
 
 local function autoOK(setting)
-  return SwiftLevelerDB[setting] and not IsShiftKeyDown()
+  return SwiftLevelerDB[setting] and not IsShiftKeyDown() and not SwiftLevelerCharDB.paused
 end
+
+-- Pause: the line, the arrow and quest automation stop until you go on. The window stays.
+function Core.TogglePause(on)
+  if on == nil then on = not SwiftLevelerCharDB.paused end
+  SwiftLevelerCharDB.paused = on or nil
+  msg(on and "Paused: no line, arrow or automation until you go on (/sl pause again)." or "Going on.")
+  if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end
+  if NS.Cards and NS.Cards.Refresh then NS.Cards.Refresh() end
+end
+Core.DEFAULTS = defaults
 
 local function isIgnored(id) return id and SwiftLevelerCharDB.ignored[id] end
 
@@ -1294,6 +1304,8 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "lock" or cmd == "unlock" then
     db.locked = cmd == "lock"
     msg(db.locked and "Windows locked." or "Windows unlocked. Drag them where you want.")
+  elseif cmd == "pause" or cmd == "resume" then
+    Core.TogglePause(cmd == "pause" and true or (cmd == "resume" and false or nil))
   elseif cmd == "cleanup" or cmd == "drop" then
     if NS.Plus and NS.Plus.CheckDrops then NS.Plus.CheckDrops(true) end
   elseif cmd == "check" or cmd == "setup" then

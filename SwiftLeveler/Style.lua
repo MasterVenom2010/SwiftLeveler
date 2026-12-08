@@ -268,3 +268,476 @@ function S.Search(parent, name, w, hint)
   e.SyncHint = sync
   return e
 end
+
+---------------------------------------------------------------------------------------------
+-- Icons (media/icons/*.tga, white, tinted with SetVertexColor)
+---------------------------------------------------------------------------------------------
+local ICONS = MEDIA .. "icons\\"
+function S.IconPath(name) return ICONS .. name end
+function S.Icon(parent, name, size, col, layer)
+  local t = parent:CreateTexture(nil, layer or "OVERLAY")
+  t:SetTexture(ICONS .. name)
+  t:SetSize(size or 14, size or 14)
+  col = col or S.DIM
+  t:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
+  return t
+end
+-- "|T...|t" for an icon inside text
+function S.InlineIcon(name, size) return ("|T%s:%d:%d:0:0:32:32:0:32:0:32:255:210:77|t"):format(ICONS .. name, size or 12, size or 12) end
+
+-- A small pill: NEW, In use, Changed...
+function S.Badge(parent, text, col)
+  local f = CreateFrame("Frame", nil, parent)
+  col = col or S.GOLD
+  local fs = S.Font(f, 9, { 0.08, 0.07, 0.04 }, "CENTER", "GameFontNormalSmall")
+  fs:SetText(text)
+  fs:SetPoint("CENTER", 0, 0)
+  local w = math.max(28, (fs:GetStringWidth() or 20) + 12)
+  f:SetSize(w, 14)
+  S.Rounded(f, 7, { col[1], col[2], col[3], 1 }, "ARTWORK")
+  f.text = fs
+  return f
+end
+
+---------------------------------------------------------------------------------------------
+-- Popup menu: S.Menu(anchor, items). An item: { text, icon, checked, disabled, danger,
+-- confirm = "question", tip, onClick, submenu = function() return items end, header = true,
+-- right = "text" }. One menu at a time; a click outside or Escape closes it.
+---------------------------------------------------------------------------------------------
+local menu, catcher
+local MENU_W, ITEM_H = 240, 26
+
+local function closeMenu() if menu then menu:Hide() end if catcher then catcher:Hide() end end
+S.CloseMenu = closeMenu
+
+local function buildMenu()
+  catcher = CreateFrame("Button", nil, UIParent)
+  catcher:SetAllPoints(UIParent)
+  catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+  catcher:RegisterForClicks("AnyUp")
+  catcher:SetScript("OnClick", closeMenu)
+  catcher:Hide()
+  menu = CreateFrame("Frame", "SwiftLevelerMenu", UIParent)
+  menu:SetFrameStrata("FULLSCREEN_DIALOG")
+  menu:SetFrameLevel(catcher:GetFrameLevel() + 5)
+  menu:SetClampedToScreen(true)
+  menu:EnableMouse(true)
+  S.Rounded(menu, 10, { 1, 1, 1, 0.1 })
+  S.Rounded(menu, 9, { 0.07, 0.08, 0.11, 0.99 }, "BACKGROUND", 1, 1)
+  menu.rows = {}
+  if UISpecialFrames then tinsert(UISpecialFrames, "SwiftLevelerMenu") end
+  menu:SetScript("OnHide", function() if catcher then catcher:Hide() end end)
+end
+
+local function menuRow(i)
+  local r = menu.rows[i]
+  if r then return r end
+  r = CreateFrame("Button", nil, menu)
+  r:SetHeight(ITEM_H)
+  r.bg = S.Rounded(r, 6, { 1, 1, 1, 0 })
+  r.icon = S.Icon(r, "dots", 14)
+  r.icon:SetPoint("LEFT", 10, 0)
+  r.text = S.Font(r, 12, { 1, 1, 1, 0.95 })
+  r.text:SetPoint("LEFT", 32, 0)
+  r.text:SetWordWrap(false)
+  r.right = S.Font(r, 11, S.FAINT, "RIGHT")
+  r.right:SetPoint("RIGHT", -10, 0)
+  r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+  r.check = S.Icon(r, "check", 12, S.GOLD)
+  r.check:SetPoint("RIGHT", -10, 0)
+  r:SetScript("OnEnter", function(self)
+    if self.it and not self.it.disabled and not self.it.header then self.bg:SetColor(1, 1, 1, 0.07) end
+    if self.it and self.it.tip then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.it.text, 1, 1, 1)
+      GameTooltip:AddLine(self.it.tip, nil, nil, nil, true)
+      GameTooltip:Show()
+    end
+  end)
+  r:SetScript("OnLeave", function(self) self.bg:SetColor(1, 1, 1, 0) GameTooltip_Hide() end)
+  r:SetScript("OnClick", function(self)
+    local it = self.it
+    if not it or it.disabled or it.header then return end
+    if it.submenu then
+      local sub = it.submenu()
+      local parentItems, anchor = menu.items, menu.anchor
+      table.insert(sub, 1, { text = "Back", icon = "chevron-left", onClick = function() S.Menu(anchor, parentItems) end, keepOpen = true })
+      S.Menu(menu.anchor, sub)
+      return
+    end
+    local function run() if it.onClick then local ok, err = pcall(it.onClick) if not ok and NS.Core then NS.Core.msg("That didn't work: " .. tostring(err)) end end end
+    if not it.keepOpen then closeMenu() end
+    if it.confirm then S.Confirm(it.text, it.confirm, it.confirmButton or it.text, run, it.danger) else run() end
+  end)
+  menu.rows[i] = r
+  return r
+end
+
+function S.Menu(anchor, items, where)
+  if not menu then buildMenu() end
+  menu.anchor, menu.items = anchor, items
+  local y = 6
+  for i, it in ipairs(items) do
+    local r = menuRow(i)
+    r.it = it
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 6, -y)
+    r:SetPoint("RIGHT", menu, "RIGHT", -6, 0)
+    local h = it.header and 22 or (it.divider and 9 or ITEM_H)
+    r:SetHeight(h)
+    r.bg:SetColor(1, 1, 1, 0)
+    if it.divider then
+      r.text:SetText("") r.icon:Hide() r.check:Hide() r.right:SetText("")
+      if not r.line then r.line = r:CreateTexture(nil, "ARTWORK") r.line:SetHeight(1) r.line:SetPoint("LEFT", 8, 0) r.line:SetPoint("RIGHT", -8, 0) r.line:SetColorTexture(1, 1, 1, 0.08) end
+      r.line:Show()
+    else
+      if r.line then r.line:Hide() end
+      local col = it.header and S.FAINT or (it.danger and { 1, 0.45, 0.4 } or { 1, 1, 1, it.disabled and 0.4 or 0.95 })
+      r.text:SetText(it.header and tostring(it.text or ""):upper() or (it.text or ""))
+      r.text:SetTextColor(col[1], col[2], col[3], col[4] or 1)
+      r.text:ClearAllPoints()
+      r.text:SetPoint("LEFT", (it.icon and not it.header) and 32 or 10, 0)
+      r.text:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+      if it.icon and not it.header then
+        r.icon:SetTexture(ICONS .. it.icon) r.icon:Show()
+        local ic = it.danger and { 1, 0.45, 0.4 } or (it.disabled and { 0.5, 0.5, 0.5 } or S.DIM)
+        r.icon:SetVertexColor(ic[1], ic[2], ic[3], 1)
+      else r.icon:Hide() end
+      r.check:SetShown(it.checked == true)
+      r.right:SetText(it.submenu and "›" or (it.right or ""))
+      if it.checked ~= nil then r.right:SetText("") end
+    end
+    r:Show()
+    y = y + h
+  end
+  for i = #items + 1, #menu.rows do menu.rows[i]:Hide() end
+  menu:SetSize(MENU_W, y + 6)
+  menu:ClearAllPoints()
+  if where == "right" then menu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 6, 0)
+  else menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4) end
+  catcher:Show()
+  menu:Show()
+  return menu
+end
+
+---------------------------------------------------------------------------------------------
+-- Confirm dialog
+---------------------------------------------------------------------------------------------
+local dialog
+function S.Confirm(title, text, yesText, onYes, danger)
+  if not dialog then
+    dialog = S.Window("SwiftLevelerConfirm", 380, 170, "SWIFT LEVELER", "")
+    dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+    dialog:SetFrameLevel(200)
+    dialog.body = S.Font(dialog, 12, S.DIM)
+    dialog.body:SetPoint("TOPLEFT", 18, -62)
+    dialog.body:SetPoint("RIGHT", -18, 0)
+    dialog.body:SetWordWrap(true)
+    dialog.no = S.Button(dialog, "Cancel", 96, 28, "ghost")
+    dialog.no:SetPoint("BOTTOMRIGHT", -18, 16)
+    dialog.no:SetScript("OnClick", function() dialog:Hide() end)
+    dialog.yes = S.Button(dialog, "OK", 120, 28, "primary")
+    dialog.yes:SetPoint("RIGHT", dialog.no, "LEFT", -8, 0)
+  end
+  dialog.title:SetText(title or "")
+  dialog.body:SetText(text or "")
+  dialog.yes:SetLabel(yesText or "OK")
+  dialog.yes:SetScript("OnClick", function() dialog:Hide() if onYes then onYes() end end)
+  local h = 62 + math.max(20, dialog.body:GetStringHeight() or 20) + 64
+  dialog:SetHeight(h)
+  dialog:ClearAllPoints()
+  dialog:SetPoint("CENTER", 0, 80)
+  dialog:Show()
+end
+
+---------------------------------------------------------------------------------------------
+-- Slider: opts = { min, max, step, get, set, fmt = function(v) return text end }
+---------------------------------------------------------------------------------------------
+function S.Slider(parent, opts, width)
+  local f = CreateFrame("Frame", nil, parent)
+  width = width or 200
+  f:SetSize(width, 22)
+  local trackW = width - 52
+  local track = CreateFrame("Button", nil, f)
+  track:SetSize(trackW, 16)
+  track:SetPoint("LEFT")
+  S.Rounded(track, 3, S.TRACK, "ARTWORK", 5)
+  local fill = track:CreateTexture(nil, "ARTWORK", nil, 2)
+  fill:SetTexture(WHITE)
+  fill:SetVertexColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1)
+  fill:SetHeight(6)
+  fill:SetPoint("LEFT", 0, 0)
+  local knob = track:CreateTexture(nil, "OVERLAY")
+  knob:SetTexture(ROUND)
+  knob:SetSize(14, 14)
+  f.value = S.Font(f, 11, { 1, 1, 1, 0.9 }, "RIGHT")
+  f.value:SetPoint("RIGHT", 0, 0)
+  f.value:SetWidth(46)
+  local function clampStep(v)
+    v = math.max(opts.min, math.min(opts.max, v))
+    local s = opts.step or 1
+    v = opts.min + math.floor((v - opts.min) / s + 0.5) * s
+    return tonumber(("%.4f"):format(v))
+  end
+  function f:Sync()
+    local v = opts.get() or opts.min
+    local p = (v - opts.min) / math.max(1e-9, opts.max - opts.min)
+    p = math.max(0, math.min(1, p))
+    fill:SetWidth(math.max(1, p * trackW))
+    knob:ClearAllPoints()
+    knob:SetPoint("CENTER", track, "LEFT", p * trackW, 0)
+    self.value:SetText(opts.fmt and opts.fmt(v) or tostring(v))
+  end
+  local function fromCursor()
+    local x = GetCursorPosition() / (track:GetEffectiveScale() or 1)
+    local left = track:GetLeft() or 0
+    return clampStep(opts.min + (x - left) / trackW * (opts.max - opts.min))
+  end
+  track:SetScript("OnMouseDown", function(self)
+    self.dragging = true
+    local v = fromCursor() if v ~= opts.get() then opts.set(v) end f:Sync()
+  end)
+  track:SetScript("OnMouseUp", function(self) self.dragging = false if opts.done then opts.done(opts.get()) end end)
+  track:SetScript("OnUpdate", function(self)
+    if self.dragging then local v = fromCursor() if v ~= opts.get() then opts.set(v) f:Sync() end end
+  end)
+  f:EnableMouseWheel(true)
+  f:SetScript("OnMouseWheel", function(_, d)
+    opts.set(clampStep((opts.get() or opts.min) + d * (opts.step or 1))) f:Sync()
+    if opts.done then opts.done(opts.get()) end
+  end)
+  f:Sync()
+  return f
+end
+
+---------------------------------------------------------------------------------------------
+-- Dropdown: a pill with the current choice; opens a menu of the choices.
+---------------------------------------------------------------------------------------------
+function S.Dropdown(parent, choices, get, set, width)
+  local b = S.Button(parent, "", width or 180, 26, "ghost")
+  b.text:ClearAllPoints()
+  b.text:SetPoint("LEFT", 12, 0)
+  b.text:SetPoint("RIGHT", -26, 0)
+  b.text:SetJustifyH("LEFT")
+  local chev = S.Icon(b, "chevron-down", 10, S.DIM)
+  chev:SetPoint("RIGHT", -10, 0)
+  function b:Sync()
+    local cur = get()
+    for _, ch in ipairs(choices) do if ch[1] == cur then self.text:SetText(ch[2]) return end end
+    self.text:SetText(tostring(cur or ""))
+  end
+  b:SetScript("OnClick", function(self)
+    local items, cur = {}, get()
+    for _, ch in ipairs(choices) do
+      items[#items + 1] = { text = ch[2], checked = ch[1] == cur, onClick = function() set(ch[1]) self:Sync() end }
+    end
+    local m = S.Menu(self, items)
+    m:SetWidth(math.max(self:GetWidth(), 160))
+  end)
+  b:Sync()
+  return b
+end
+
+---------------------------------------------------------------------------------------------
+-- Colour swatch: click picks a colour, right-click puts the default back.
+---------------------------------------------------------------------------------------------
+function S.Swatch(parent, get, set, default)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(64, 24)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  S.Rounded(b, 12, S.TRACK, "ARTWORK")
+  local chip = b:CreateTexture(nil, "OVERLAY")
+  chip:SetTexture(ROUND)
+  chip:SetSize(16, 16)
+  chip:SetPoint("LEFT", 5, 0)
+  b.hex = S.Font(b, 10, S.DIM)
+  b.hex:SetPoint("LEFT", chip, "RIGHT", 5, 0)
+  function b:Sync()
+    local c = get() or default
+    chip:SetVertexColor(c[1], c[2], c[3], 1)
+    self.hex:SetText(("%02X%02X%02X"):format(c[1] * 255, c[2] * 255, c[3] * 255))
+  end
+  b:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then set(nil) self:Sync() return end
+    local c = get() or default
+    local old = { c[1], c[2], c[3] }
+    local function apply()
+      local r, g, bl = ColorPickerFrame:GetColorRGB()
+      set({ r, g, bl }) self:Sync()
+    end
+    local function cancel() set(old) self:Sync() end
+    if ColorPickerFrame.SetupColorPickerAndShow then
+      ColorPickerFrame:SetupColorPickerAndShow({ r = c[1], g = c[2], b = c[3], hasOpacity = false,
+        swatchFunc = apply, cancelFunc = cancel })
+    else
+      ColorPickerFrame.func, ColorPickerFrame.cancelFunc, ColorPickerFrame.hasOpacity = apply, cancel, false
+      ColorPickerFrame:SetColorRGB(c[1], c[2], c[3])
+      ColorPickerFrame:Show()
+    end
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Click: pick a colour", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: back to the default", 0.7, 0.74, 0.8)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip_Hide() end)
+  b:Sync()
+  return b
+end
+
+---------------------------------------------------------------------------------------------
+-- Key binding: shows the key; click, then press a key (Escape cancels); right-click clears.
+---------------------------------------------------------------------------------------------
+function S.Binding(parent, action, width)
+  local b = S.Button(parent, "", width or 130, 26, "ghost")
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  function b:Sync()
+    local k = GetBindingKey and GetBindingKey(action)
+    self.text:SetText(self.waiting and "Press a key..." or (k and GetBindingText and GetBindingText(k) or k or "Not bound"))
+    if k or self.waiting then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(S.FAINT[1], S.FAINT[2], S.FAINT[3]) end
+  end
+  local function save()
+    if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+  end
+  b:SetScript("OnKeyDown", function(self, key)
+    if not self.waiting then return end
+    if key == "ESCAPE" then self.waiting = false self:EnableKeyboard(false) self:Sync() return end
+    if key:find("SHIFT") or key:find("CTRL") or key:find("ALT") then return end
+    local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+    if InCombatLockdown() then return end
+    local old = GetBindingKey(action)
+    while old do SetBinding(old) old = GetBindingKey(action) end
+    SetBinding(combo, action)
+    save()
+    self.waiting = false
+    self:EnableKeyboard(false)
+    self:Sync()
+  end)
+  b:SetScript("OnClick", function(self, button)
+    if InCombatLockdown() then return end
+    if button == "RightButton" then
+      local old = GetBindingKey(action)
+      while old do SetBinding(old) old = GetBindingKey(action) end
+      save() self:Sync() return
+    end
+    self.waiting = true
+    self:EnableKeyboard(true)
+    self:Sync()
+  end)
+  b:Sync()
+  return b
+end
+
+---------------------------------------------------------------------------------------------
+-- Picture cards: cards = { { value, label, draw = function(art) end, note }, ... }
+---------------------------------------------------------------------------------------------
+function S.Cards(parent, cards, get, set, cw, ch)
+  local f = CreateFrame("Frame", nil, parent)
+  cw, ch = cw or 120, ch or 96
+  f:SetSize(#cards * (cw + 8) - 8, ch)
+  f.cards = {}
+  for i, c in ipairs(cards) do
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(cw, ch)
+    b:SetPoint("LEFT", (i - 1) * (cw + 8), 0)
+    b.edge = S.Rounded(b, 10, { 1, 1, 1, 0.08 })
+    b.inner = S.Rounded(b, 9, S.CARD, "BACKGROUND", 2, 1)
+    b.art = CreateFrame("Frame", nil, b)
+    b.art:SetPoint("TOPLEFT", 8, -8)
+    b.art:SetPoint("BOTTOMRIGHT", -8, 24)
+    if c.draw then pcall(c.draw, b.art) end
+    b.label = S.Font(b, 11, { 1, 1, 1, 0.92 }, "CENTER")
+    b.label:SetPoint("BOTTOM", 0, 8)
+    b.label:SetText(c.label)
+    b.value = c.value
+    b:SetScript("OnClick", function() set(c.value) f:Sync() end)
+    b:SetScript("OnEnter", function(self)
+      if not self.on then self.edge:SetColor(1, 1, 1, 0.2) end
+      if c.note then GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:SetText(c.label, 1, 1, 1) GameTooltip:AddLine(c.note, nil, nil, nil, true) GameTooltip:Show() end
+    end)
+    b:SetScript("OnLeave", function(self) f:Sync() GameTooltip_Hide() end)
+    f.cards[i] = b
+  end
+  function f:Sync()
+    local cur = get()
+    for _, b in ipairs(self.cards) do
+      b.on = cur == b.value
+      if b.on then b.edge:SetColor(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1) else b.edge:SetColor(1, 1, 1, 0.08) end
+    end
+  end
+  f:Sync()
+  return f
+end
+
+---------------------------------------------------------------------------------------------
+-- A text box that scrolls (for sharing profiles and the like)
+---------------------------------------------------------------------------------------------
+function S.TextBox(parent, w, h)
+  local holder = CreateFrame("Frame", nil, parent)
+  holder:SetSize(w, h)
+  S.Rounded(holder, 8, S.TRACK, "BACKGROUND")
+  local sf = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
+  sf:SetPoint("TOPLEFT", 8, -8)
+  sf:SetPoint("BOTTOMRIGHT", -28, 8)
+  local e = CreateFrame("EditBox", nil, sf)
+  e:SetMultiLine(true)
+  e:SetAutoFocus(false)
+  e:SetFontObject("GameFontHighlightSmall")
+  e:SetWidth(w - 40)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  sf:SetScrollChild(e)
+  holder:EnableMouse(true)
+  holder:SetScript("OnMouseDown", function() e:SetFocus() end)
+  holder.edit = e
+  return holder
+end
+
+-- The accent colour (Settings > Card window): gold unless the player picked another.
+S.DEFAULT_GOLD = { S.GOLD[1], S.GOLD[2], S.GOLD[3] }
+function S.ApplyAccent()
+  local c = SwiftLevelerDB and SwiftLevelerDB.accent or S.DEFAULT_GOLD
+  S.GOLD[1], S.GOLD[2], S.GOLD[3] = c[1], c[2], c[3]
+end
+local accentEv = CreateFrame("Frame")
+accentEv:RegisterEvent("ADDON_LOADED")
+accentEv:SetScript("OnEvent", function(self, _, name)
+  if name == "SwiftLeveler" then S.ApplyAccent() self:UnregisterAllEvents() end
+end)
+
+-- Ask for a short text (a name): S.Prompt(title, text, default, onOK(text))
+local prompt
+function S.Prompt(title, text, default, onOK)
+  if not prompt then
+    prompt = S.Window("SwiftLevelerPrompt", 380, 190, "SWIFT LEVELER", "")
+    prompt:SetFrameStrata("FULLSCREEN_DIALOG")
+    prompt:SetFrameLevel(210)
+    prompt.body = S.Font(prompt, 12, S.DIM)
+    prompt.body:SetPoint("TOPLEFT", 18, -62)
+    prompt.body:SetPoint("RIGHT", -18, 0)
+    prompt.body:SetWordWrap(true)
+    prompt.edit = S.Search(prompt, "SwiftLevelerPromptEdit", 344, "")
+    prompt.edit.holder:SetPoint("TOPLEFT", 18, -96)
+    prompt.no = S.Button(prompt, "Cancel", 96, 28, "ghost")
+    prompt.no:SetPoint("BOTTOMRIGHT", -18, 16)
+    prompt.no:SetScript("OnClick", function() prompt:Hide() end)
+    prompt.yes = S.Button(prompt, "OK", 110, 28, "primary")
+    prompt.yes:SetPoint("RIGHT", prompt.no, "LEFT", -8, 0)
+  end
+  prompt.title:SetText(title or "")
+  prompt.body:SetText(text or "")
+  prompt.edit:SetText(default or "")
+  local function ok()
+    local t = (prompt.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if t == "" then return end
+    prompt:Hide()
+    onOK(t)
+  end
+  prompt.yes:SetScript("OnClick", ok)
+  prompt.edit:SetScript("OnEnterPressed", ok)
+  prompt:ClearAllPoints()
+  prompt:SetPoint("CENTER", 0, 80)
+  prompt:Show()
+  prompt.edit:SetFocus()
+  prompt.edit:HighlightText()
+end

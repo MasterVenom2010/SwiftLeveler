@@ -7,6 +7,23 @@
 - The quest item button sits beside the card window.
 - Settings > Look > Layout switches back to the classic window and tracker.
 
+### Menus and settings, all new
+- Settings: pages in four groups that fold (Guiding, Look, Quality of life, Setup), each page with a count of what you changed. Sections on every page, with a Reset when something in it is changed.
+- Sliders, colours, dropdowns and key bindings in Settings, not just switches. A switch's own options show under it only while it's on.
+- Live previews on the Card window and Line & arrow pages. Presets for the card window as picture cards.
+- Search that drops a list as you type: go straight to a page or a setting (it lights up), "See all results", or "Did you mean" when nothing matches.
+- Changed: every setting you changed, page by page, each with its Reset. Undo takes back the last change. Reset this page, Reset all.
+- The window can be resized from its corner, has its own size, a Reload UI button, and Peek to fold it out of the way. NEW marks on new settings.
+- Profiles page: profiles as cards, Use / Copy / Rename / Delete, use one for this character or for every character of your class. Share a profile as a line of text with the parts you tick; paste someone's to see what it changes, then use it or save it as a new profile, with Undo.
+- Move frames: a box over every Swift Leveler window, with a grid, snapping to the screen's middle and to each other, Shift-drag on one line, arrow keys to nudge, Revert and Reset all.
+- Integrations page with only the addons you have. Key bindings page. About page with What's new, setup, report and commands.
+- Guides menu: a Home page with a Continue card (your guide, the step you're on, progress), guides suggested for you with why, favourites (right-click a guide) and recent guides. Icons and counts beside the pages.
+- The ··· menu (card window, minimap right-click, floating button): Compact, Transparent, Lock, Pause the guide, All steps, Hand in finished quests (n), Clean up quest log (n), Nearby services, Reopen closed tab, Quick settings, Move frames, Report, Reset guide progress.
+- Quick settings: lock, card background, the way, auto accept and turn in, map pins, in a small window.
+- Guide tabs as pills on the card window, and a card when another open tab's place is close by.
+- Pause: no line, arrow or quest automation until you go on (/sl pause).
+- Setup in six steps for a new character, a What's new window after updates, a floating button (off by default), a Swift Leveler button in the game menu (Esc), and a command box for the gamepad.
+- Our own icon set throughout.
 ### New Guides menu and Settings
 - Both windows use the card look: rounded dark panels, gold accents, a sidebar with the selected page marked.
 - Settings: every option is a row with a short explanation and a switch; choices are side-by-side buttons. Essentials has the few things most players change.

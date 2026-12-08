@@ -7,10 +7,14 @@ local H = {}
 NS.Hub = H
 
 local ROWS, ROW_H = 13, 31
+local CARD_H = 104
+local NAV_ICON = { home = "home", guides = "book", zones = "map", dungeons = "dungeon", talents = "talent", gear = "trophy",
+  grind = "sword", lookup = "search", rares = "skull", explore = "explore", travel = "fly", collect = "paw",
+  professions = "hammer", shopping = "coin", alts = "users", stats = "clock" }
 local TOP, NAV_W = 66, 150
 local LIST_X = NAV_W + 30
 local hub, rows, offset, items = nil, {}, 0, {}
-local section = "guides"
+local section = "home"
 local dungeonView, searchText = nil, ""
 
 local function L(t) return NS.UI.L(t) end
@@ -522,12 +526,80 @@ function builders.stats()
   items[#items + 1] = { text = GRAY .. "The planner uses these times for your next characters.|r", small = true }
 end
 
+
+---------------------------------------------------------------------------------------------
+-- Home: carry on where you were, guides suggested for you (with why), favourites and recent.
+---------------------------------------------------------------------------------------------
+local function tabRow(t, why)
+  local TB = NS.Tabs
+  local fav = TB.IsFavourite(t)
+  return { text = (fav and (NS.Style.InlineIcon("star", 12) .. " ") or "") .. t.name, right = why or "",
+    tip = "Click: follow it. Right-click: " .. (fav and "take it out of favourites." or "add it to favourites."),
+    onClick = function() TB.Activate(t) H.Refresh() end,
+    onRightClick = function() TB.ToggleFavourite(t) H.Refresh() end }
+end
+
+function builders.home()
+  local TB = NS.Tabs
+  local st = state()
+  local Pl = P()
+  local lvl = UnitLevel("player") or 1
+  local cdb = SwiftLevelerCharDB or {}
+  -- suggestions, each with why
+  items[#items + 1] = { header = L("Suggested for you") }
+  local race = select(3, UnitRace("player"))
+  local speedKey = race and ("speed:" .. race)
+  local speed = speedKey and SwiftLevelerDB.routes and SwiftLevelerDB.routes[speedKey]
+  local following = cdb.route and cdb.route.key
+  if speed and following ~= speedKey then
+    items[#items + 1] = { text = GOLD .. "Speed route|r", right = GRAY .. ("fastest 1-60 for your race, from level %d|r"):format(lvl),
+      tip = "A planned route through the whole game for your race. It starts at the part for your level.",
+      onClick = function() NS.SpeedRoutes.Follow(speedKey) H.Refresh() end,
+      onRightClick = function() TB.ToggleFavourite({ kind = "route", key = speedKey, name = "Speed route" }) H.Refresh() end }
+  end
+  local classIds = Pl.ClassQuests and Pl.ClassQuests() or {}
+  local open = 0
+  for _, id in ipairs(classIds) do if not st.done[id] then open = open + 1 end end
+  if open > 0 then
+    local className = UnitClass("player") or "Class"
+    items[#items + 1] = { text = GOLD .. className .. " class quests|r", right = GRAY .. ("%d still open for you|r"):format(open),
+      onClick = function() NS.Core.SetGuide(className .. " " .. L("quests"), classIds) H.Refresh() end }
+  end
+  local ds = Pl.BuildDungeons and Pl.BuildDungeons() or {}
+  local fits = {}
+  for _, d in ipairs(ds) do
+    if d.minLvl and d.maxLvl and lvl >= d.minLvl - 1 and lvl <= d.maxLvl then fits[#fits + 1] = d end
+  end
+  table.sort(fits, function(a, b) return (a.minLvl or 0) > (b.minLvl or 0) end)
+  for i = 1, math.min(2, #fits) do
+    local d = fits[i]
+    items[#items + 1] = { text = d.name, right = GRAY .. "dungeon for your level|r  " .. levelText(d.minLvl, d.maxLvl),
+      onClick = function() dungeonView = d section = "dungeons" H.Refresh() end }
+  end
+  local ready = NS.Menus and NS.Menus.ReadyQuests and NS.Menus.ReadyQuests() or {}
+  if #ready > 0 then
+    items[#items + 1] = { text = GREEN .. ("Hand in %d finished quest%s|r"):format(#ready, #ready == 1 and "" or "s"), right = GRAY .. "XP waiting in your log|r",
+      onClick = function() NS.Core.Focus(ready[1].id) end }
+  end
+  local favs = TB.Favourites()
+  if #favs > 0 then
+    items[#items + 1] = { header = L("Favourites") }
+    for _, t in ipairs(favs) do items[#items + 1] = tabRow(t, GRAY .. "favourite|r") end
+  end
+  local recent = TB.Recent()
+  if #recent > 0 then
+    items[#items + 1] = { header = L("Recent") }
+    for i = 1, math.min(6, #recent) do items[#items + 1] = tabRow(recent[i]) end
+  end
+  items[#items + 1] = { text = GRAY .. "Right-click a guide to add it to favourites.|r", small = true }
+end
+
 ---------------------------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------------------------
 
 local SECTIONS = {
-  { "guides", "Guides" }, { "lookup", "Lookup" }, { "dungeons", "Dungeons" }, { "rares", "Rares" },
+  { "home", "Home" }, { "guides", "Guides" }, { "lookup", "Lookup" }, { "dungeons", "Dungeons" }, { "rares", "Rares" },
   { "professions", "Professions" }, { "talents", "Talents" }, { "collect", "Mounts & pets" }, { "explore", "Explore" }, { "stats", "Stats" },
 }
 
@@ -545,12 +617,46 @@ local function padOn()
   return C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
 end
 
+local function shownRows() return section == "home" and ROWS - 4 or ROWS end
+
+-- Home's top card: carry on with what you're following.
+local function fillResume()
+  local c = hub.resume
+  local St = NS.Style
+  local cur = NS.Core.current
+  local cdb = SwiftLevelerCharDB or {}
+  local name = NS.Core.guideName or (NS.Core.dungeon and NS.Core.dungeon.name) or "Best route"
+  c.title:SetText(name)
+  if cur then
+    local col = NS.UI.KINDCOL[cur.kind] or St.DIM
+    c.step:SetText(("%s%s|r  %s"):format(St.Hex(col), NS.UI.L(NS.UI.KINDTXT[cur.kind] or cur.kind), cur.name or ""))
+  else
+    c.step:SetText(GRAY .. "Nothing to do here right now.|r")
+  end
+  local share, note = 0, ""
+  local r = cdb.route and SwiftLevelerDB.routes and SwiftLevelerDB.routes[cdb.route.key]
+  if r and r.steps and #r.steps > 0 then
+    share = math.min(1, (cdb.route.i or 1) / #r.steps)
+    note = ("step %d of %d"):format(cdb.route.i or 1, #r.steps)
+  else
+    local mx = UnitXPMax("player") or 0
+    share = mx > 0 and (UnitXP("player") or 0) / mx or 0
+    note = ("level %d  ·  %d%% to %d"):format(UnitLevel("player") or 1, share * 100, (UnitLevel("player") or 1) + 1)
+  end
+  c.bar:SetWidth(math.max(1, (c:GetWidth() - 28) * share))
+  c.note:SetText(note)
+  local mapID = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local hasArt = mapID and NS.Plus and NS.Plus.ZoneArt and NS.Plus.ZoneArt(c.art, mapID)
+  c.shade:SetShown(hasArt and true or false)
+end
+
 local function updateRows()
+  local ROWS = shownRows()
   local maxOffset = math.max(0, #items - ROWS)
   if offset > maxOffset then offset = maxOffset end
   local St = NS.Style
-  for i = 1, ROWS do
-    local row, it = rows[i], items[i + offset]
+  for i = 1, #rows do
+    local row, it = rows[i], i <= ROWS and items[i + offset] or nil
     if it then
       row.item = it
       row.left:ClearAllPoints()
@@ -600,7 +706,30 @@ function H.Refresh()
   hub.search.hint:SetText(section == "guides" and L("Search imported guides: name, zone or level") or L("Search quests, NPCs, items, objects"))
   hub.search.SyncHint()
   hub.listTop:ClearAllPoints()
-  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", LIST_X, searching and -(TOP + 34) or -TOP)
+  local top = searching and (TOP + 34) or TOP
+  hub.resume:SetShown(section == "home")
+  if section == "home" then
+    hub.resume:ClearAllPoints()
+    hub.resume:SetPoint("TOPLEFT", hub, "TOPLEFT", LIST_X, -top)
+    hub.resume:SetPoint("RIGHT", hub, "RIGHT", -22, 0)
+    fillResume()
+    top = top + CARD_H + 10
+  end
+  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", LIST_X, -top)
+  -- counts beside the pages
+  for _, b in ipairs(hub.tabs) do
+    local n
+    if b.key == "home" then n = NS.Menus and NS.Menus.ReadyQuests and #NS.Menus.ReadyQuests() or 0
+    elseif b.key == "talents" then n = UnitCharacterPoints and UnitCharacterPoints("player") or 0
+    elseif b.key == "dungeons" then
+      n = 0
+      local lvl = UnitLevel("player") or 1
+      for _, d in ipairs(P().BuildDungeons and P().BuildDungeons() or {}) do
+        if d.minLvl and d.maxLvl and lvl >= d.minLvl - 1 and lvl <= d.maxLvl then n = n + 1 end
+      end
+    end
+    if b.count then b.count:SetText(n and n > 0 and tostring(n) or "") end
+  end
   if hub.sectionTitle then
     local name = section
     for _, x in ipairs(SECTIONS) do if x[1] == section then name = L(x[2]) end end
@@ -623,7 +752,7 @@ local function create()
 
   -- The pages, in three groups with a heading each: levelling, the world around you, your character.
   local GROUPS = {
-    { "Leveling", { "guides", "zones", "dungeons", "talents", "gear", "grind" } },
+    { "Leveling", { "home", "guides", "zones", "dungeons", "talents", "gear", "grind" } },
     { "World", { "lookup", "rares", "explore", "travel" } },
     { "Character", { "collect", "professions", "shopping", "alts", "stats" } },
   }
@@ -649,6 +778,13 @@ local function create()
       for _, k in ipairs(g.keys) do
         local b = St.Nav(hub, L(label[k]), NAV_W - 8)
         b:SetHeight(25)
+        b.icon = St.Icon(b, NAV_ICON[k] or "dots", 12, St.DIM)
+        b.icon:SetPoint("LEFT", 12, 0)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("LEFT", 30, 0)
+        b.text:SetPoint("RIGHT", -24, 0)
+        b.count = St.Font(b, 10, St.GOLD, "RIGHT")
+        b.count:SetPoint("RIGHT", -8, 0)
         b:SetPoint("TOPLEFT", 14, y)
         b.key = k
         b:SetScript("OnClick", function() section = k offset = 0 dungeonView = nil H.Refresh() end)
@@ -689,6 +825,45 @@ local function create()
 
   hub.listTop = CreateFrame("Frame", nil, hub)
   hub.listTop:SetSize(1, 1)
+
+  local rc = CreateFrame("Frame", nil, hub)
+  rc:SetHeight(CARD_H)
+  St.Rounded(rc, 10, St.CARD)
+  rc.art = CreateFrame("Frame", nil, rc)
+  rc.art:SetPoint("TOPLEFT", 2, -2) rc.art:SetPoint("BOTTOMRIGHT", -2, 2)
+  rc.shade = rc.art:CreateTexture(nil, "BACKGROUND", nil, 3)
+  rc.shade:SetAllPoints()
+  rc.shade:SetColorTexture(0.05, 0.06, 0.09, 0.55)
+  rc.kicker = St.Font(rc, 10, St.GOLD, "LEFT", "GameFontNormalSmall")
+  rc.kicker:SetPoint("TOPLEFT", 14, -12)
+  rc.kicker:SetText("CONTINUE")
+  rc.title = St.Font(rc, 17, { 1, 1, 1 })
+  rc.title:SetPoint("TOPLEFT", rc.kicker, "BOTTOMLEFT", 0, -3)
+  rc.title:SetPoint("RIGHT", -150, 0)
+  rc.title:SetWordWrap(false)
+  rc.step = St.Font(rc, 12, St.DIM)
+  rc.step:SetPoint("TOPLEFT", rc.title, "BOTTOMLEFT", 0, -4)
+  rc.step:SetPoint("RIGHT", -150, 0)
+  rc.step:SetWordWrap(false)
+  rc.barBg = rc:CreateTexture(nil, "ARTWORK")
+  rc.barBg:SetColorTexture(1, 1, 1, 0.12)
+  rc.barBg:SetHeight(4)
+  rc.barBg:SetPoint("BOTTOMLEFT", 14, 14) rc.barBg:SetPoint("BOTTOMRIGHT", -14, 14)
+  rc.bar = rc:CreateTexture(nil, "OVERLAY")
+  rc.bar:SetColorTexture(St.GOLD[1], St.GOLD[2], St.GOLD[3], 1)
+  rc.bar:SetHeight(4)
+  rc.bar:SetPoint("BOTTOMLEFT", 14, 14)
+  rc.note = St.Font(rc, 10, St.FAINT, "RIGHT")
+  rc.note:SetPoint("BOTTOMRIGHT", -14, 22)
+  rc.go = St.Button(rc, "Continue", 110, 28, "primary")
+  rc.go:SetPoint("TOPRIGHT", -14, -14)
+  rc.go:SetScript("OnClick", function() hub:Hide() if SwiftLevelerCharDB.hidden then SwiftLevelerCharDB.hidden = false NS.UI.ApplyVisibility() end end)
+  rc.more = St.Button(rc, "", 30, 28, "ghost")
+  rc.more:SetPoint("RIGHT", rc.go, "LEFT", -6, 0)
+  local mi = St.Icon(rc.more, "dots", 13, St.DIM) mi:SetPoint("CENTER")
+  rc.more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
+  rc:Hide()
+  hub.resume = rc
   for i = 1, ROWS do
     local row = CreateFrame("Button", nil, hub)
     row:SetHeight(ROW_H - 4)
@@ -765,7 +940,7 @@ local function create()
         while items[i] and not clickable(i) do i = i + dir end
         if items[i] then
           sel = i
-          if sel > offset + ROWS then offset = sel - ROWS elseif sel <= offset then offset = sel - 1 end
+          if sel > offset + shownRows() then offset = sel - shownRows() elseif sel <= offset then offset = sel - 1 end
           updateRows()
         end
       elseif button == "PAD1" then

@@ -186,159 +186,723 @@ local function onChange(o)
   if o.after then o.after() end
 end
 
--- Rarely changed settings: kept under "Advanced" on their page (search still finds them).
-local ADV = {}
-for _, k in ipairs({ "tomtom", "learnPaths", "usePaths", "usePolestarNav", "avoidEnemyTowns", "transitAlerts", "exactLine",
-  "markTracker", "useSPF", "hideLineInArea", "questStage", "localNames", "autoRoute", "recordJourney", "guildRepair",
-  "disenchantButton", "markQuestMobs", "followEUI", "revealMap", "showBorder", "showHeader", "mapRares", "mapTreasure",
-  "mapServices", "miniMarkers", "mapCoords", "far", "hideErrors", "recorder", "bgRelease", "declineGuild", "declineDuels",
-  "declineInvites", "trackerHideCombat", "tracker", "guideTabs", "gameOnFlights", "zoneArt", "partyPanel", "craftHelper",
-  "fastLoot", "lineEta", "acceptOnGuide", "autoDrop", "xpBarMark", "miniTrail", "flightTimer", "extraButtons",
-  "skin", "scheme", "opacity", "windowStyle", "frameWidth", "font", "trackerSize", "lineTilt", "lineFit" }) do ADV[k] = true end
--- Choices on Essentials, taken from their own pages.
-local ESSENTIAL_CHOICES = { "guide", "layout", "lineStyle" }
-local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", layout = "cards",
-  windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest", trackerSize = "normal" }
-
+---------------------------------------------------------------------------------------------
+-- The settings window: groups of pages in the sidebar, sections of rows on each page, live
+-- previews on the look pages, a search that jumps to the setting, a Changed view with resets
+-- and Undo, Advanced rows folded away. Profiles and About are pages of their own.
+---------------------------------------------------------------------------------------------
 local St = NS.Style
-local WIN_W, WIN_H, NAV_W, TOP = 740, 540, 160, 66
-local CW = WIN_W - NAV_W - 30 - 24
-local page = "basics"
-local openAdv = {}
+local WIN_W, WIN_H, NAV_W, TOP = 820, 600, 186, 70
+local MIN_W, MIN_H = 720, 440
 
-local function pageOf(o, head)
-  return MOVE[o.key] or HEAD_PAGE[head] or "basics"
+local GROUPS = {
+  { "Guiding", { "basics", "quests", "route" } },
+  { "Look", { "cards", "line", "screen", "classic" } },
+  { "Quality of life", { "items", "group" } },
+  { "Setup", { "profiles", "bindings", "integrations", "about" } },
+}
+local PAGE_INFO = {
+  basics = { "Essentials", "The few things most players change.", "star" },
+  quests = { "Quests", "Accepting, handing in and choosing quests.", "exclaim" },
+  route = { "Route", "How the guide gets you there.", "compass" },
+  cards = { "Card window", "The guide window: size, colours and what it shows.", "window" },
+  line = { "Line & arrow", "The line on the ground and how it fits your view.", "fly" },
+  screen = { "Maps & markers", "Markers, map icons and alerts.", "map" },
+  classic = { "Classic window", "The old window and quest tracker, for the Classic layout.", "layers" },
+  items = { "Items & vendors", "Selling, repairing, bags and gear.", "bag" },
+  group = { "Group & social", "Party, friends, strangers and recording.", "users" },
+  profiles = { "Profiles", "Save your settings, switch between them and share them.", "share" },
+  bindings = { "Key bindings", "Keys for the things you do most.", "keyboard" },
+  integrations = { "Integrations", "Settings for other addons you have installed.", "sliders" },
+  about = { "About", "Version, what's new and help.", "info" },
+}
+
+-- Settings that are not plain switches or choices.
+local function replan() if NS.Core then NS.Core.Replan(true) end end
+local function cardsRefresh() if NS.Cards and NS.Cards.Restyle then NS.Cards.Restyle() end end
+local EXTRA = {
+  minXPPct = { kind = "slider", label = "Least XP for a worthy quest", tip = "A quest has to give at least this share of a level to be worth it.", min = 0, max = 20, step = 1, fmt = function(v) return ("%d%%"):format(v) end, after = replan },
+  markerScale = { kind = "slider", label = "Marker size", min = 0.5, max = 2, step = 0.1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() if NS.Markers then NS.Markers.RefreshAll() end end },
+  scale = { kind = "slider", label = "Window size", tip = "The card window and the arrow. Settings has its own size in its ··· menu.", min = 0.6, max = 2, step = 0.05, default = 1,
+    fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end,
+    get = function() return NS.UI.WindowScale() end,
+    after = function() SwiftLevelerDB.scaleSet = true NS.UI.ApplyScale() cardsRefresh() end },
+  cardOpacity = { kind = "slider", label = "Card background", tip = "How solid the cards are.", min = 0.2, max = 1, step = 0.05, default = 0.88, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = cardsRefresh, new = true },
+  cardNext = { kind = "slider", label = "Next steps shown", min = 0, max = 3, step = 1, default = 3, after = cardsRefresh, new = true },
+  cardLogRows = { kind = "slider", label = "Quests from your log shown", min = 0, max = 12, step = 1, default = 6, after = cardsRefresh, new = true },
+  accent = { kind = "color", label = "Accent colour", tip = "Headers, switches, the selected page and the progress ring's default. All of it changes after /reload.", default = { 1, 0.82, 0.3 }, after = function() St.ApplyAccent() cardsRefresh() end, new = true },
+  lineTilt = { kind = "slider", label = "Line height", tip = "Raise or lower the line if it floats or sinks into the ground.", min = -16, max = 24, step = 2, default = 0 },
+  lineDist = { kind = "slider", label = "Line distance", tip = "How far ahead the line's points sit. Lower if the line runs ahead of where you walk.", min = 0.3, max = 1.6, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end },
+  opacity = { kind = "slider", label = "Opacity", min = 0.3, max = 1, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() NS.UI.UserPickedLook() end },
+  frameWidth = { kind = "slider", label = "Width", min = 280, max = 480, step = 20, default = 340, after = function() NS.UI.ApplyStyle() NS.UI.Update() end },
+  launcher = { kind = "toggle", label = "Floating button", tip = "A small Swift Leveler button you can put anywhere on the screen. Click: show or hide. Right-click: the menu.", default = false, after = function() if NS.Launcher then NS.Launcher.Apply() end end, new = true },
+  gameMenuButton = { kind = "toggle", label = "Button in the game menu (Esc)", tip = "A Swift Leveler button in the menu Escape opens: it opens the Guides menu.", default = true, new = true },
+  moveFrames = { kind = "action", label = "Move frames", tip = "Shows a box over every Swift Leveler window: drag them where you want, with a grid and snapping.", buttons = { { "Move frames", function() if NS.Movers then NS.Movers.Start() end end } } },
+  resetPositions = { kind = "action", label = "Window positions", buttons = { { "Reset all", function() NS.UI.ResetPositions() end, "Put every window back where it started?" } } },
+  lineFit = { kind = "action", label = "Line fit", tip = "Calibrate the line to your camera, or show where the line thinks the game's marker is.", buttons = {
+    { "Calibrate...", function() if NS.GroundLine then NS.GroundLine.OpenCalibrate() end end },
+    { "Check", function() if NS.GroundLine then NS.GroundLine.ToggleCheck() end end } } },
+}
+-- Choices with more than four values show as a dropdown.
+local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", lineStyle = "arrows", layout = "cards",
+  windowStyle = "standard", font = "game", routeStyle = "fastest", trackerSize = "normal" }
+
+-- Where everything sits: page -> sections -> settings, in the order a player meets them.
+local LAYOUT = {
+  basics = { { "Guide", { "guide", "layout", "lineStyle", "speedAuto", "hubLoops" } },
+    { "Automation", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip", "instantText" } },
+    { "Every day", { "useFlights", "useHearth", "sellJunk", "autoRepair", "mapPins", "minimapButton", "locked" } } },
+  quests = { { "Accepting and handing in", { "autoAccept", "acceptOnGuide", "autoTurnIn", "autoReward", "skipGossip", "instantText", "fastLoot" } },
+    { "Which quests", { "worthyOnly", "minXPPct", "skipElite", "avoidDanger", "hubLoops", "talentAdvice", "craftHelper" } },
+    { "Your quest log", { "suggestDrop", "autoDrop" } },
+    { "On screen", { "objectiveFlash", "questStage", "giverMarker" } } },
+  route = { { "Following", { "speedAuto", "guide", "suggestZones", "getFlightPaths", "trainReminder", "repairReminder", "deathHelper" } },
+    { "Travel", { "useFlights", "useBoats", "useHearth", "useTeleports", "transitAlerts" } },
+    { "Walking", { "usePolestarNav", "avoidEnemyTowns", "routeStyle", "learnPaths", "usePaths" } } },
+  cards = { { "Presets", { "cardPresets" } },
+    { "Window", { "layout", "scale", "cardOpacity", "accent", "compact", "locked", "moveFrames", "resetPositions" } },
+    { "What it shows", { "cardNext", "cardLogRows", "itemButton", "extraButtons", "guideTabs" } },
+    { "Ways to open it", { "minimapButton", "launcher", "gameMenuButton" } } },
+  line = { { "Line", { "lineStyle", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
+    { "Fit", { "lineTilt", "lineDist", "lineFit", "exactLine" } },
+    { "Map and minimap", { "mapPins", "miniTrail" } } },
+  screen = { { "Markers", { "markers", "markerScale", "far", "markQuestMobs", "bagGlow" } },
+    { "Maps", { "questMarkers", "miniMarkers", "mapServices", "mapRares", "mapTreasure", "mapCoords", "revealMap" } },
+    { "Alerts", { "rareAlerts", "zoneBanner", "zoneArt", "flightTimer", "hideErrors", "gameOnFlights" } } },
+  classic = { { "Classic window", { "skin", "scheme", "opacity", "windowStyle", "frameWidth", "font", "showBorder", "showHeader" } },
+    { "Quest tracker", { "tracker", "trackerHideCombat", "trackerSize" } } },
+  items = { { "Vendors", { "sellJunk", "autoRepair", "guildRepair", "restock" } },
+    { "Gear and bags", { "equipOffer", "gearAdvice", "tooltips", "xpBarMark", "disenchantButton", "bagWarning" } } },
+  group = { { "Party", { "partySync", "partyPanel" } },
+    { "Friends and strangers", { "acceptSummons", "acceptRes", "acceptInvites", "declineInvites", "declineDuels", "declineGuild", "bgRelease" } },
+    { "Recording", { "recorder", "recordJourney", "autoRoute", "localNames" } } },
+  bindings = { { "Keys", { "bind:SWIFTLEVELER_TOGGLE", "bind:SWIFTLEVELER_HUB", "bind:SWIFTLEVELER_SKIP", "bind:SWIFTLEVELER_BEST", "bind:SWIFTLEVELER_SETTINGS", "bind:SWIFTLEVELER_PAD" } } },
+  integrations = {},
+}
+local INTEGRATIONS = {
+  { "Questie", { "markTracker" } }, { "TomTom", { "tomtom" } }, { "EllesmereUI", { "followEUI" } },
+  { "ShortestPathForever", { "useSPF" }, "Shortest Path Forever" }, { "Leatrix_Maps", { "revealMap" }, "Leatrix Maps" },
+}
+local BIND_LABEL = { SWIFTLEVELER_TOGGLE = "Show or hide the guide", SWIFTLEVELER_HUB = "Open the Guides menu", SWIFTLEVELER_SKIP = "Skip the current step",
+  SWIFTLEVELER_BEST = "Back to the best route", SWIFTLEVELER_SETTINGS = "Open Settings", SWIFTLEVELER_PAD = "Gamepad: focus the guide" }
+-- A switch's options show under it, only while it is on.
+local CHILDREN = { autoAccept = { "acceptOnGuide" }, worthyOnly = { "minXPPct" }, suggestDrop = { "autoDrop" },
+  usePolestarNav = { "avoidEnemyTowns" }, learnPaths = { "usePaths" }, markers = { "markerScale", "far" }, questMarkers = { "miniMarkers" },
+  autoRepair = { "guildRepair" }, tracker = { "trackerHideCombat", "trackerSize" }, zoneBanner = { "zoneArt" } }
+local PARENT = {}
+for p, kids in pairs(CHILDREN) do for _, k in ipairs(kids) do PARENT[k] = p end end
+-- Folded under Advanced at the bottom of their page; search still finds them.
+local ADV = {}
+for _, k in ipairs({ "learnPaths", "usePaths", "avoidEnemyTowns", "transitAlerts", "exactLine", "hideLineInArea", "questStage",
+  "localNames", "autoRoute", "recordJourney", "guildRepair", "disenchantButton", "markQuestMobs", "mapRares", "mapTreasure",
+  "mapServices", "miniMarkers", "mapCoords", "far", "hideErrors", "recorder", "bgRelease", "declineGuild", "declineDuels",
+  "declineInvites", "guideTabs", "gameOnFlights", "zoneArt", "craftHelper", "fastLoot", "lineEta", "acceptOnGuide", "autoDrop",
+  "xpBarMark", "miniTrail", "extraButtons", "lineTilt", "lineDist", "lineFit", "resetPositions", "revealMap" }) do ADV[k] = true end
+local NEW_KEYS = { layout = true, speedAuto = true, edgePointer = true, cardPresets = true }
+
+-- Presets for the card window: picture cards that set a few settings at once.
+local PRESETS = {
+  { "swift", "Swift", {}, "The defaults." },
+  { "minimal", "Minimal", { cardNext = 1, cardLogRows = 0, cardOpacity = 0.6 }, "Just the step you're on and the next one." },
+  { "full", "Everything", { cardNext = 3, cardLogRows = 12, cardOpacity = 0.95 }, "Every next step and your whole quest log." },
+  { "big", "Big and clear", { scale = 1.3, cardOpacity = 0.95 }, "Larger cards, solid backgrounds." },
+}
+local PRESET_KEYS = { cardNext = true, cardLogRows = true, cardOpacity = true, scale = true }
+
+-------------------------------------------------------------------------------------------
+-- Values, defaults, changes and Undo
+-------------------------------------------------------------------------------------------
+local specs, homeRow = {}, {}   -- key -> spec; key -> the row on its own page (for search and jumps)
+local undo = {}
+local panel
+
+local function copyv(v) if type(v) == "table" then local t = {} for k, x in pairs(v) do t[k] = x end return t end return v end
+local function defaultOf(key)
+  local sp = specs[key]
+  local D = NS.Core.DEFAULTS or {}
+  if sp and sp.default ~= nil then return sp.default end
+  if D[key] ~= nil then return D[key] end
+  if CHOICE_DEFAULT[key] ~= nil then return CHOICE_DEFAULT[key] end
+  if sp and sp.kind == "toggle" then return sp.o and sp.o.default ~= false or true end
+  return nil
+end
+local function valueOf(key)
+  local sp = specs[key]
+  if sp and sp.get then return sp.get() end
+  local v = SwiftLevelerDB[key]
+  if v == nil then v = defaultOf(key) end
+  if sp and sp.kind == "toggle" then return v ~= false and v ~= nil end
+  return v
+end
+local function same(a, b)
+  if type(a) == "table" and type(b) == "table" then
+    for i = 1, 3 do if math.abs((a[i] or 0) - (b[i] or 0)) > 0.002 then return false end end
+    return true
+  end
+  if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 1e-6 end
+  return a == b
+end
+local function isChanged(key)
+  local sp = specs[key]
+  if not sp or sp.kind == "action" or sp.kind == "binding" or sp.kind == "cards" then return false end
+  local v = SwiftLevelerDB[key]
+  if v == nil then return false end
+  return not same(v, defaultOf(key))
 end
 
-local function cardRow(h)
-  local r = CreateFrame("Button", nil, panel.body)
-  r:SetSize(CW, h)
+local function runAfter(key, v)
+  local sp = specs[key]
+  if not sp then return end
+  if sp.o then onChange(sp.o) end
+  if sp.choiceAfter then pcall(sp.choiceAfter, v) end
+  if sp.after then pcall(sp.after, v) end
+end
+
+-- Every change goes through here, so Undo can take it back.
+local function setValue(key, v, noUndo)
+  if not noUndo then
+    undo[#undo + 1] = { key = key, old = copyv(SwiftLevelerDB[key]) }
+    if #undo > 30 then table.remove(undo, 1) end
+  end
+  SwiftLevelerDB[key] = copyv(v)
+  runAfter(key, v)
+  S.Refresh()
+end
+
+local function resetKeys(keys)
+  local batch = {}
+  for _, k in ipairs(keys) do
+    if isChanged(k) then
+      batch[#batch + 1] = { key = k, old = copyv(SwiftLevelerDB[k]) }
+      SwiftLevelerDB[k] = copyv(defaultOf(k))
+      runAfter(k, SwiftLevelerDB[k])
+    end
+  end
+  if #batch > 0 then undo[#undo + 1] = { batch = batch } end
+  S.Refresh()
+end
+
+function S.Undo()
+  local u = table.remove(undo)
+  if not u then return end
+  for _, c in ipairs(u.batch or { u }) do
+    SwiftLevelerDB[c.key] = copyv(c.old)
+    runAfter(c.key, valueOf(c.key))
+  end
+  S.Refresh()
+end
+
+-------------------------------------------------------------------------------------------
+-- Rows
+-------------------------------------------------------------------------------------------
+local function cardRow(parent, h)
+  local r = CreateFrame("Button", nil, parent)
+  r:SetHeight(h)
   r.bg = St.Rounded(r, 9, St.CARD)
+  r.flash = r:CreateTexture(nil, "BORDER")
+  r.flash:SetAllPoints()
+  r.flash:SetColorTexture(St.GOLD[1], St.GOLD[2], St.GOLD[3], 0)
   r:SetScript("OnLeave", function(self) self.bg:SetColor(unpack(St.CARD)) GameTooltip_Hide() end)
   return r
 end
 
--- A setting with a switch: the whole row toggles it.
-local function toggleRow(o)
-  local r = cardRow(o.tip and 48 or 38)
+local function titleTip(r, sp, rightPad)
+  local indent = sp.child and 22 or 14
   r.title = St.Font(r, 13, { 1, 1, 1, 0.95 })
-  r.title:SetPoint(o.tip and "TOPLEFT" or "LEFT", 14, o.tip and -9 or 0)
-  r.title:SetPoint("RIGHT", -64, 0)
+  r.title:SetPoint(sp.tip and "TOPLEFT" or "LEFT", indent, sp.tip and -9 or 0)
   r.title:SetWordWrap(false)
-  r.title:SetText(o.text)
-  if o.tip then
+  r.title:SetText(sp.label)
+  if sp.child then
+    local bar = r:CreateTexture(nil, "ARTWORK")
+    bar:SetColorTexture(1, 1, 1, 0.12)
+    bar:SetWidth(2)
+    bar:SetPoint("TOPLEFT", 10, -8) bar:SetPoint("BOTTOMLEFT", 10, 8)
+  end
+  if sp.new then
+    r.badge = St.Badge(r, "NEW")
+    r.badge:SetPoint("LEFT", r.title, "RIGHT", 6, 0)
+  end
+  if sp.tip then
     r.tip = St.Font(r, 11, St.FAINT)
     r.tip:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -4)
-    r.tip:SetPoint("RIGHT", -64, 0)
+    r.tip:SetPoint("RIGHT", -rightPad, 0)
     r.tip:SetWordWrap(false)
-    r.tip:SetText(o.tip)
+    r.tip:SetText(sp.tip)
   end
-  r.switch = St.Switch(r, function() return isOn(o) end, function(v)
-    SwiftLevelerDB[o.key] = v and true or false
-    onChange(o)
-    S.Refresh()
-  end)
-  r.switch:SetPoint("RIGHT", -14, 0)
-  r.Activate = function() r.switch:Toggle() end
-  r:SetScript("OnClick", r.Activate)
+  r.title:SetPoint("RIGHT", -rightPad - (sp.new and 40 or 0), 0)
   r:SetScript("OnEnter", function(self)
     self.bg:SetColor(unpack(St.CARD_HOVER))
-    if o.tip then
+    if sp.tip then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(o.text, 1, 1, 1)
-      GameTooltip:AddLine(o.tip, nil, nil, nil, true)
+      GameTooltip:SetText(sp.label, 1, 1, 1)
+      GameTooltip:AddLine(sp.tip, nil, nil, nil, true)
+      if isChanged(sp.key) then GameTooltip:AddLine("Changed from the default.", St.GOLD[1], St.GOLD[2], St.GOLD[3]) end
       GameTooltip:Show()
     end
   end)
-  r.opt, r.key, r.search = o, o.key, (o.text .. " " .. (o.tip or "")):lower()
-  return r
 end
 
--- A setting with a few choices, side by side.
-local function choiceRow(c)
-  local label, key, choices, after, action = c[2], c[3], c[4], c[5], c[6]
-  local r = cardRow(46)
-  r.title = St.Font(r, 13, { 1, 1, 1, 0.95 })
-  r.title:SetPoint("LEFT", 14, 0)
-  r.title:SetText(label)
-  local w = math.min(#choices * 86, CW - 150)
-  r.seg = St.Segmented(r, choices, function()
-    local v = SwiftLevelerDB[key]
-    if v == nil then v = CHOICE_DEFAULT[key] end
-    return v
-  end, function(v)
-    if not action then SwiftLevelerDB[key] = v end
-    if after then after(v) end
-    S.Refresh()
-  end, w, action)
-  r.seg:SetPoint("RIGHT", -10, 0)
-  r.Activate = function() if not action then r.seg:Next() end end
-  r:SetScript("OnEnter", function(self) self.bg:SetColor(unpack(St.CARD_HOVER)) end)
-  r.key, r.search = key, label:lower()
-  return r
-end
-
-local function advRow(pg)
-  local r = CreateFrame("Button", nil, panel.body)
-  r:SetSize(CW, 30)
-  r.text = St.Font(r, 12, St.GOLD)
-  r.text:SetPoint("LEFT", 4, 0)
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetHeight(1)
-  r.line:SetPoint("LEFT", r.text, "RIGHT", 10, 0)
-  r.line:SetPoint("RIGHT")
-  r.line:SetColorTexture(1, 1, 1, 0.08)
-  r.Activate = function() openAdv[pg] = not openAdv[pg] S.Relayout() end
-  r:SetScript("OnClick", r.Activate)
-  r:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 0.92, 0.6) end)
-  r:SetScript("OnLeave", function(self) self.text:SetTextColor(St.GOLD[1], St.GOLD[2], St.GOLD[3]) end)
-  return r
-end
-
--- Lay out the current page (or, while searching, every match).
-local function relayout()
-  local filter = (panel.search:GetText() or ""):lower()
-  local searching = filter ~= ""
-  for _, w in ipairs(panel.all) do w:Hide() end
-  for _, n in ipairs(panel.navs) do n:SetSelected(not searching and n.key == page) end
-  local list, seen = {}, {}
-  if searching then
-    for _, pg in ipairs(PAGES) do
-      for _, r in ipairs(panel.pageRows[pg[1]] or {}) do
-        if r.search and not seen[r.key] and r.search:find(filter, 1, true) then seen[r.key] = true list[#list + 1] = r end
-      end
+local function makeRow(parent, sp)
+  local h = sp.tip and 50 or 40
+  local r
+  if sp.kind == "toggle" then
+    r = cardRow(parent, h)
+    titleTip(r, sp, 66)
+    r.control = St.Switch(r, function() return valueOf(sp.key) end, function(v) setValue(sp.key, v and true or false) end)
+    r.control:SetPoint("RIGHT", -14, 0)
+    r.Activate = function() r.control:Toggle() end
+    r:SetScript("OnClick", r.Activate)
+  elseif sp.kind == "choice" then
+    r = cardRow(parent, h)
+    local n = #sp.choices
+    local w = n > 4 and 180 or math.min(n * 84, 340)
+    titleTip(r, sp, w + 24)
+    local get = function() return valueOf(sp.key) end
+    local set = function(v) if sp.action then if sp.choiceAfter then sp.choiceAfter(v) end else setValue(sp.key, v) end end
+    if n > 4 then r.control = St.Dropdown(r, sp.choices, get, set, w)
+    else r.control = St.Segmented(r, sp.choices, get, set, w, sp.action) end
+    r.control:SetPoint("RIGHT", -12, 0)
+    r.Activate = function() if r.control.Next then r.control:Next() elseif r.control.Click then r.control:Click() end end
+  elseif sp.kind == "slider" then
+    r = cardRow(parent, h)
+    titleTip(r, sp, 250)
+    r.control = St.Slider(r, { min = sp.min, max = sp.max, step = sp.step, fmt = sp.fmt,
+      get = function() return valueOf(sp.key) end,
+      set = function(v) SwiftLevelerDB[sp.key] = v if sp.live ~= false then runAfter(sp.key, v) end end,
+      done = function(v) undo[#undo + 1] = { key = sp.key, old = r.before } r.before = v S.Refresh() end }, 226)
+    r.before = SwiftLevelerDB[sp.key]
+    r.control:SetPoint("RIGHT", -14, 0)
+  elseif sp.kind == "color" then
+    r = cardRow(parent, h)
+    titleTip(r, sp, 90)
+    r.control = St.Swatch(r, function() return SwiftLevelerDB[sp.key] end, function(v) setValue(sp.key, v) end, sp.default)
+    r.control:SetPoint("RIGHT", -14, 0)
+  elseif sp.kind == "binding" then
+    r = cardRow(parent, 40)
+    titleTip(r, sp, 160)
+    r.control = St.Binding(r, sp.action, 140)
+    r.control:SetPoint("RIGHT", -12, 0)
+  elseif sp.kind == "action" then
+    r = cardRow(parent, h)
+    local x, bw = -12, 0
+    r.buttons = {}
+    for i = #sp.buttons, 1, -1 do
+      local def = sp.buttons[i]
+      local b = St.Button(r, def[1], 104, 26, i == 1 and "primary" or "ghost")
+      b:SetPoint("RIGHT", x, 0)
+      b:SetScript("OnClick", function()
+        if def[3] then St.Confirm(def[1], def[3], def[1], def[2]) else def[2]() end
+      end)
+      x = x - 112
+      bw = bw + 112
+      r.buttons[#r.buttons + 1] = b
     end
-    panel.pageTitle:SetText(("Results for \"%s\""):format(filter))
-    panel.pageNote:SetText(#list == 0 and "No setting matches." or ("%d setting%s"):format(#list, #list == 1 and "" or "s"))
-  else
-    panel.pageTitle:SetText(panel.pageName[page])
-    panel.pageNote:SetText(panel.pageDesc[page])
-    local rows, adv = panel.pageRows[page] or {}, {}
-    for _, r in ipairs(rows) do
-      if r.adv then adv[#adv + 1] = r else list[#list + 1] = r end
-    end
-    if #adv > 0 then
-      local a = panel.advRows[page]
-      a.text:SetText(("Advanced  (%d)  %s"):format(#adv, openAdv[page] and "-" or "+"))
-      list[#list + 1] = a
-      if openAdv[page] then for _, r in ipairs(adv) do list[#list + 1] = r end end
+    titleTip(r, sp, bw + 16)
+    r.Activate = function() if sp.buttons[1] then sp.buttons[1][2]() end end
+  elseif sp.kind == "cards" then
+    r = CreateFrame("Frame", nil, parent)
+    r:SetHeight(110)
+    r.control = sp.build(r)
+    r.control:SetPoint("TOPLEFT", 0, 0)
+  end
+  r.spec, r.key = sp, sp.key
+  return r
+end
+
+-------------------------------------------------------------------------------------------
+-- The specs: every setting once, from the old lists and the extras.
+-------------------------------------------------------------------------------------------
+local function buildSpecs()
+  for _, o in ipairs(OPTIONS) do
+    if o.key then specs[o.key] = { kind = "toggle", key = o.key, label = o.text, tip = o.tip, o = o } end
+  end
+  for _, c in ipairs(CHOICES) do
+    if c[1] ~= "basics" and not specs[c[3]] then
+      specs[c[3]] = { kind = "choice", key = c[3], label = c[2], choices = c[4], choiceAfter = c[5], action = c[6] }
     end
   end
-  local y = 0
-  for _, r in ipairs(list) do
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
-    r:Show()
-    y = y + r:GetHeight() + 6
+  for k, e in pairs(EXTRA) do
+    local sp = specs[k] or {}
+    for f, v in pairs(e) do sp[f] = v end
+    sp.key = k
+    specs[k] = sp
+  end
+  specs.guide.label, specs.guide.tip = "How to show the way", "The line on the ground, an arrow on screen, or both."
+  specs.layout.label, specs.layout.tip = "Layout", "Cards: the card window with your quest log in it. Classic: the old window and the quest tracker."
+  specs.lineStyle.label = "Line style"
+  for action, label in pairs(BIND_LABEL) do
+    specs["bind:" .. action] = { kind = "binding", key = "bind:" .. action, action = action, label = label }
+  end
+  specs.cardPresets = { kind = "cards", key = "cardPresets", label = "Presets", build = function(host)
+    local cards = {}
+    for _, p in ipairs(PRESETS) do
+      cards[#cards + 1] = { value = p[1], label = p[2], note = p[4], draw = function(art)
+        -- a tiny card window in the preset's look
+        local n = p[3].cardNext or 3
+        local alpha = p[3].cardOpacity or 0.88
+        local function bar(y, hgt, a)
+          local t = art:CreateTexture(nil, "ARTWORK")
+          t:SetColorTexture(0.13, 0.15, 0.21, a)
+          t:SetPoint("TOPLEFT", 0, y) t:SetPoint("TOPRIGHT", 0, y)
+          t:SetHeight(hgt)
+          local e = art:CreateTexture(nil, "OVERLAY")
+          e:SetColorTexture(St.GOLD[1], St.GOLD[2], St.GOLD[3], 0.9)
+          e:SetPoint("TOPLEFT", 0, y) e:SetSize(2, hgt)
+        end
+        bar(0, 26, alpha)
+        for i = 1, math.min(n, 3) do bar(-26 - i * 11, 8, alpha * (1 - i * 0.2)) end
+        if (p[3].cardLogRows or 6) > 0 then
+          for i = 1, 2 do
+            local t = art:CreateTexture(nil, "ARTWORK")
+            t:SetColorTexture(1, 1, 1, 0.18)
+            t:SetPoint("TOPLEFT", 2, -66 - i * 6) t:SetSize(60, 2)
+          end
+        end
+      end }
+    end
+    local function current()
+      for _, p in ipairs(PRESETS) do
+        local ok = true
+        for k in pairs(PRESET_KEYS) do
+          local want = p[3][k]
+          if want == nil then want = defaultOf(k) end
+          local have = SwiftLevelerDB[k]
+          if have == nil then have = defaultOf(k) end
+          if not same(have, want) then ok = false break end
+        end
+        if ok then return p[1] end
+      end
+    end
+    return St.Cards(host, cards, current, function(v)
+      for _, p in ipairs(PRESETS) do
+        if p[1] == v then
+          local batch = {}
+          for k in pairs(PRESET_KEYS) do
+            batch[#batch + 1] = { key = k, old = copyv(SwiftLevelerDB[k]) }
+            local want = p[3][k]
+            if want == nil then want = defaultOf(k) end
+            SwiftLevelerDB[k] = want
+            if k == "scale" then SwiftLevelerDB.scaleSet = true NS.UI.ApplyScale() end
+          end
+          undo[#undo + 1] = { batch = batch }
+          cardsRefresh()
+          S.Refresh()
+        end
+      end
+    end, 132, 104)
+  end }
+  -- integrations: a section per installed addon
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  for _, it in ipairs(INTEGRATIONS) do
+    local present = loaded and loaded(it[1])
+    if present then LAYOUT.integrations[#LAYOUT.integrations + 1] = { it[3] or it[1], it[2] } end
+  end
+  for _, sp in pairs(specs) do
+    if PARENT[sp.key] then sp.child = true end
+    if NEW_KEYS[sp.key] then sp.new = true end
+  end
+  -- anything not placed goes to an "Other" section on its old page
+  local placed = {}
+  for _, secs in pairs(LAYOUT) do for _, sec in ipairs(secs) do for _, k in ipairs(sec[2]) do placed[k] = true end end end
+  local MAPPAGE = { basics = "basics", quests = "quests", route = "route", look = "cards", items = "items", screen = "screen", group = "group" }
+  local head
+  local other = {}
+  for _, o in ipairs(OPTIONS) do
+    if o.head then head = o.head
+    elseif not placed[o.key] then
+      local pg = MAPPAGE[MOVE[o.key] or HEAD_PAGE[head] or "basics"] or "basics"
+      other[pg] = other[pg] or {}
+      table.insert(other[pg], o.key)
+    end
+  end
+  for pg, keys in pairs(other) do LAYOUT[pg] = LAYOUT[pg] or {} table.insert(LAYOUT[pg], { "Other", keys }) end
+end
+
+-------------------------------------------------------------------------------------------
+-- Live previews for the look pages
+-------------------------------------------------------------------------------------------
+local PREVIEW = {}
+PREVIEW.cards = function(host)
+  local f = CreateFrame("Frame", nil, host)
+  f:SetHeight(150)
+  St.Rounded(f, 10, { 0, 0, 0, 0.35 })
+  local label = St.Font(f, 10, St.FAINT, "LEFT", "GameFontNormalSmall")
+  label:SetPoint("TOPLEFT", 12, -10)
+  label:SetText("PREVIEW")
+  local win = CreateFrame("Frame", nil, f)
+  win:SetSize(260, 120)
+  win:SetPoint("CENTER", 0, -6)
+  local big = CreateFrame("Frame", nil, win)
+  big:SetSize(260, 60)
+  big:SetPoint("TOP")
+  local bigBg = St.Rounded(big, 8, St.CARD)
+  local edge = big:CreateTexture(nil, "BORDER")
+  edge:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\round")
+  edge:SetPoint("TOPLEFT", 0, -3) edge:SetPoint("BOTTOMLEFT", 0, 3) edge:SetWidth(3)
+  edge:SetVertexColor(0.95, 0.3, 0.25)
+  local ring = big:CreateTexture(nil, "ARTWORK")
+  ring:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\ring")
+  ring:SetSize(34, 34) ring:SetPoint("LEFT", 10, 0)
+  local kind = St.Font(big, 9, { 0.95, 0.3, 0.25 }) kind:SetPoint("TOPLEFT", 54, -10) kind:SetText("DO")
+  local title = St.Font(big, 12, { 1, 1, 1 }) title:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -2) title:SetText("Battle of Hillsbrad")
+  local line = St.Font(big, 10, { 1, 0.88, 0.4 }) line:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2) line:SetText("Kill Hillsbrad Farmhands (4 more)")
+  local smalls = {}
+  for i = 1, 3 do
+    local s = CreateFrame("Frame", nil, win)
+    s:SetSize(260, 20)
+    s:SetPoint("TOP", 0, -60 - 4 - (i - 1) * 24)
+    s.bg = St.Rounded(s, 6, St.CARD)
+    local t = St.Font(s, 10, { 1, 1, 1, 0.85 }) t:SetPoint("LEFT", 10, 0)
+    t:SetText(({ "PICK UP  Dangerous!", "DO  Elixir of Agony", "TURN IN  Down the Coast" })[i])
+    smalls[i] = s
+  end
+  function f:Sync()
+    local a = valueOf("cardOpacity") or 0.88
+    bigBg:SetColor(St.CARD[1], St.CARD[2], St.CARD[3], a)
+    ring:SetVertexColor(St.GOLD[1], St.GOLD[2], St.GOLD[3], 0.9)
+    local n = valueOf("cardNext") or 3
+    for i, s in ipairs(smalls) do
+      s:SetShown(i <= n)
+      s.bg:SetColor(St.CARD[1], St.CARD[2], St.CARD[3], a * (1 - (i - 1) * 0.2))
+    end
+    win:SetScale(math.max(0.6, math.min(1.3, valueOf("scale") or 1)) * 0.9)
+  end
+  return f
+end
+PREVIEW.line = function(host)
+  local f = CreateFrame("Frame", nil, host)
+  f:SetHeight(110)
+  St.Rounded(f, 10, { 0, 0, 0, 0.35 })
+  local label = St.Font(f, 10, St.FAINT, "LEFT", "GameFontNormalSmall")
+  label:SetPoint("TOPLEFT", 12, -10)
+  label:SetText("PREVIEW")
+  local ground = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+  ground:SetColorTexture(0.16, 0.2, 0.14, 0.6)
+  ground:SetPoint("BOTTOMLEFT", 10, 10) ground:SetPoint("BOTTOMRIGHT", -10, 10) ground:SetHeight(50)
+  f.parts = {}
+  local function clear() for _, t in ipairs(f.parts) do t:Hide() end end
+  local function tex(path, w, h, x, y, col, a)
+    local t = f:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(path)
+    t:SetSize(w, h)
+    t:SetPoint("BOTTOMLEFT", x, y)
+    t:SetVertexColor(col[1], col[2], col[3], a or 1)
+    f.parts[#f.parts + 1] = t
+    return t
+  end
+  local I = St.IconPath
+  function f:Sync()
+    clear()
+    local style = valueOf("lineStyle")
+    local G = St.GOLD
+    if style == "arrows" then
+      for i = 0, 9 do tex(I("chevron-right"), 16, 16, 30 + i * 36, 26 + i * 1.5, G, 1 - i * 0.07) end
+    elseif style == "wisp" then
+      for i = 0, 6 do tex("Interface\\AddOns\\SwiftLeveler\\media\\round", 10 - i, 10 - i, 60 + i * 22, 34, { 0.6, 0.9, 1 }, 0.9 - i * 0.12) end
+      tex(I("sparkle"), 28, 28, 30, 25, { 0.7, 0.95, 1 })
+    elseif style == "compass" then
+      tex(I("compass"), 40, 40, 30, 18, G)
+      for i = 0, 6 do tex(I("chevron-right"), 12, 12, 90 + i * 30, 32, G, 0.8 - i * 0.1) end
+    elseif style == "nextturn" then
+      for i = 0, 7 do tex("Interface\\AddOns\\SwiftLeveler\\media\\round", 6, 6, 30 + i * 26, 36, G, 0.8) end
+      local pill = f.pill or CreateFrame("Frame", nil, f)
+      f.pill = pill
+      pill:SetSize(140, 22) pill:SetPoint("BOTTOMLEFT", 250, 30)
+      if not pill.bg then pill.bg = St.Rounded(pill, 11, { 0, 0, 0, 0.75 }) pill.t = St.Font(pill, 11, G, "CENTER") pill.t:SetPoint("CENTER") pill.t:SetText("Turn left · 40 yd") end
+      pill:Show()
+    elseif style == "footprints" then
+      for i = 0, 8 do
+        local t = tex("Interface\\AddOns\\SwiftLeveler\\media\\footprint", 14, 14, 30 + i * 36, (i % 2 == 0) and 28 or 40, { 1, 1, 1 }, 0.85 - i * 0.06)
+        t:SetRotation(-math.pi / 2)
+      end
+    elseif style == "comet" then
+      for i = 0, 10 do tex("Interface\\AddOns\\SwiftLeveler\\media\\round", 12 - i, 12 - i, 300 - i * 22, 34, G, 1 - i * 0.09) end
+    end
+    if f.pill and style ~= "nextturn" then f.pill:Hide() end
+  end
+  return f
+end
+
+-------------------------------------------------------------------------------------------
+-- Building and laying out a page
+-------------------------------------------------------------------------------------------
+local page = "basics"
+local openAdv, folded = {}, {}
+local view = "page"   -- "page", "search", "changed"
+local pageBuilt = {}
+
+local function sectionHead(parent, name)
+  local h = CreateFrame("Frame", nil, parent)
+  h:SetHeight(28)
+  h.text = St.Font(h, 11, St.GOLD, "LEFT", "GameFontNormalSmall")
+  h.text:SetPoint("BOTTOMLEFT", 4, 6)
+  h.text:SetText(name:upper())
+  h.reset = St.Button(h, "Reset", 60, 20, "link")
+  h.reset.text:SetTextColor(St.FAINT[1], St.FAINT[2], St.FAINT[3])
+  h.reset:SetPoint("BOTTOMRIGHT", 0, 3)
+  return h
+end
+
+local function buildPage(pg)
+  if pageBuilt[pg] then return pageBuilt[pg] end
+  local built = { sections = {} }
+  if S.CustomPages and S.CustomPages[pg] then
+    built.custom = S.CustomPages[pg](panel.body)
+  end
+  if PREVIEW[pg] then built.preview = PREVIEW[pg](panel.body) end
+  for _, sec in ipairs(LAYOUT[pg] or {}) do
+    local s = { name = sec[1], head = sectionHead(panel.body, sec[1]), rows = {}, keys = {} }
+    for _, k in ipairs(sec[2]) do
+      local sp = specs[k]
+      if sp then
+        local r = makeRow(panel.body, sp)
+        r.page, r.section = pg, sec[1]
+        s.rows[#s.rows + 1] = r
+        s.keys[#s.keys + 1] = k
+        if pg ~= "basics" and not homeRow[k] then homeRow[k] = r end
+        panel.rows[#panel.rows + 1] = r
+      end
+    end
+    s.head.reset:SetScript("OnClick", function() resetKeys(s.keys) end)
+    built.sections[#built.sections + 1] = s
+  end
+  pageBuilt[pg] = built
+  return built
+end
+
+local function hideAll()
+  for _, b in pairs(pageBuilt) do
+    if b.custom then b.custom:Hide() end
+    if b.preview then b.preview:Hide() end
+    for _, s in ipairs(b.sections) do
+      s.head:Hide()
+      for _, r in ipairs(s.rows) do r:Hide() end
+    end
+  end
+  if panel.advRow then panel.advRow:Hide() end
+  for _, h in ipairs(panel.extraHeads) do h:Hide() end
+end
+
+local function place(f, y, h)
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
+  f:SetPoint("RIGHT", panel.body, "RIGHT", 0, 0)
+  f:Show()
+  return y + (h or f:GetHeight()) + 6
+end
+
+local function extraHead(i, text, resetKeysList, linkPage)
+  local h = panel.extraHeads[i]
+  if not h then h = sectionHead(panel.body, "") panel.extraHeads[i] = h end
+  h.text:SetText(text:upper())
+  h.reset:SetShown(resetKeysList ~= nil)
+  if resetKeysList then h.reset:SetScript("OnClick", function() resetKeys(resetKeysList) end) end
+  return h
+end
+
+local function visibleRow(r)
+  local sp = r.spec
+  if PARENT[sp.key] and not valueOf(PARENT[sp.key]) then return false end
+  return true
+end
+
+local function relayout()
+  if not panel then return end
+  hideAll()
+  local y, list = 0, {}
+  local filter = (panel.search:GetText() or ""):lower()
+  if filter ~= "" then view = "search" elseif view == "search" then view = "page" end
+  local function addRow(r) y = place(r, y) list[#list + 1] = r end
+  for _, n in ipairs(panel.navs) do n:SetSelected(view == "page" and n.key == page) end
+  if view == "search" then
+    panel.kicker2:SetText("SEARCH")
+    panel.pageTitle:SetText(("Results for \"%s\""):format(filter))
+    local hits, seen, ehi = {}, {}, 0
+    for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
+      local b = buildPage(pg)
+      for _, s in ipairs(b.sections) do for _, r in ipairs(s.rows) do
+        local sp = r.spec
+        local text = ((sp.label or "") .. " " .. (sp.tip or "") .. " " .. s.name):lower()
+        if not seen[sp.key] and text:find(filter, 1, true) then seen[sp.key] = true hits[#hits + 1] = { r = r, pg = pg, sec = s.name } end
+      end end
+    end end
+    panel.pageNote:SetText(#hits == 0 and "No setting matches." or ("%d setting%s"):format(#hits, #hits == 1 and "" or "s"))
+    local lastPg
+    for _, h in ipairs(hits) do
+      if h.pg ~= lastPg then
+        ehi = ehi + 1
+        y = place(extraHead(ehi, PAGE_INFO[h.pg][1]), y)
+        lastPg = h.pg
+      end
+      addRow(h.r)
+    end
+  elseif view == "changed" then
+    panel.kicker2:SetText("SETTINGS")
+    panel.pageTitle:SetText("Changed settings")
+    local n, ehi = 0, 0
+    for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
+      if pg ~= "basics" then
+        local b = buildPage(pg)
+        local rows, keys = {}, {}
+        for _, s in ipairs(b.sections) do for _, r in ipairs(s.rows) do
+          if isChanged(r.key) then rows[#rows + 1] = r keys[#keys + 1] = r.key end
+        end end
+        if #rows > 0 then
+          ehi = ehi + 1
+          y = place(extraHead(ehi, PAGE_INFO[pg][1] .. "  ·  " .. #rows, keys), y)
+          for _, r in ipairs(rows) do addRow(r) end
+          n = n + #rows
+        end
+      end
+    end end
+    panel.pageNote:SetText(n == 0 and "Everything is as it came: nothing changed." or ("%d setting%s changed from the default. Reset puts a page back."):format(n, n == 1 and "" or "s"))
+  else
+    local info = PAGE_INFO[page]
+    local groupName = ""
+    for _, g in ipairs(GROUPS) do for _, k in ipairs(g[2]) do if k == page then groupName = g[1] end end end
+    panel.kicker2:SetText(groupName:upper())
+    panel.pageTitle:SetText(info[1])
+    panel.pageNote:SetText(info[2])
+    local b = buildPage(page)
+    if b.preview then b.preview:Sync() y = place(b.preview, y) + 4 end
+    if b.custom then
+      local h = b.custom.Layout and b.custom:Layout(panel.body:GetWidth()) or b.custom:GetHeight()
+      y = place(b.custom, y, h)
+    end
+    local adv = {}
+    for _, s in ipairs(b.sections) do
+      local any, changed = false, false
+      for _, r in ipairs(s.rows) do
+        if not ADV[r.key] and visibleRow(r) then any = true end
+        if isChanged(r.key) then changed = true end
+      end
+      if any then
+        s.head.reset:SetShown(changed)
+        y = place(s.head, y)
+        for _, r in ipairs(s.rows) do
+          if ADV[r.key] then adv[#adv + 1] = r elseif visibleRow(r) then addRow(r) end
+        end
+      else
+        for _, r in ipairs(s.rows) do if ADV[r.key] then adv[#adv + 1] = r end end
+      end
+    end
+    if #adv > 0 then
+      local a = panel.advRow
+      a.text:SetText(("ADVANCED  ·  %d"):format(#adv))
+      a.chev:SetTexture(St.IconPath(openAdv[page] and "chevron-down" or "chevron-right"))
+      y = place(a, y + 6) list[#list + 1] = a
+      if openAdv[page] then for _, r in ipairs(adv) do if visibleRow(r) then addRow(r) end end end
+    end
   end
   panel.visible = list
   panel.body:SetHeight(math.max(1, y))
-  panel.maxScroll = math.max(0, y - panel.scroll:GetHeight())
+  panel.maxScroll = math.max(0, y - (panel.scroll:GetHeight() or 0))
   if not panel.keepScroll then panel.scroll:SetVerticalScroll(0) end
   panel.keepScroll = nil
   S.UpdateScrollBar()
+  S.UpdateNav()
 end
-S.Relayout = function() panel.keepScroll = true relayout() end
+S.Relayout = function() if panel then panel.keepScroll = true relayout() end end
 
 function S.UpdateScrollBar()
   local sb = panel.scrollBar
@@ -353,99 +917,376 @@ function S.UpdateScrollBar()
   sb:SetPoint("TOPRIGHT", panel.scroll, "TOPRIGHT", 12, -off)
 end
 
-local function create()
-  panel = St.Window("SwiftLevelerSettings", WIN_W, WIN_H, "SWIFT LEVELER", "Settings")
-  panel:SetFrameStrata("FULLSCREEN_DIALOG")
-  panel:HookScript("OnShow", function() C_Timer.After(0, function() if panel:IsShown() then S.Relayout() end end) end)
-
-  local search = St.Search(panel, "SwiftLevelerSettingsSearch", 220, "Search settings")
-  search.holder:SetPoint("TOPRIGHT", -46, -20)
-  search:SetScript("OnTextChanged", function(self) self.SyncHint() relayout() end)
-  panel.search = search
-
-  -- sidebar
-  panel.navs, panel.pageName, panel.pageDesc = {}, {}, {}
-  for i, pg in ipairs(PAGES) do
-    local b = St.Nav(panel, pg[2], NAV_W - 8)
-    b:SetPoint("TOPLEFT", 14, -TOP - (i - 1) * 32)
-    b.key = pg[1]
-    b:SetScript("OnClick", function()
-      page = pg[1]
-      panel.search:SetText("")
-      panel.search:ClearFocus()
-      relayout()
-    end)
-    panel.navs[i] = b
-    panel.pageName[pg[1]], panel.pageDesc[pg[1]] = pg[2], pg[3]
+-- Sidebar counts and the header's Changed / Undo.
+function S.UpdateNav()
+  if not panel then return end
+  local total = 0
+  for _, n in ipairs(panel.navs) do
+    local c = 0
+    if n.key ~= "basics" then
+      for _, sec in ipairs(LAYOUT[n.key] or {}) do for _, k in ipairs(sec[2]) do if isChanged(k) then c = c + 1 end end end
+    end
+    total = total + c
+    n.count:SetText(c > 0 and tostring(c) or "")
   end
+  panel.changedBtn:SetLabel(total > 0 and ("Changed  " .. total) or "Changed")
+  panel.changedBtn.bg:SetColor(unpack(view == "changed" and { St.GOLD[1], St.GOLD[2], St.GOLD[3], 0.25 } or St.CARD))
+  panel.undoBtn:SetShown(#undo > 0)
+end
+
+-- Open a setting's page and light its row.
+function S.JumpTo(key)
+  if not panel then S.Toggle() end
+  local r = homeRow[key]
+  if not r then
+    for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do buildPage(pg) end end
+    r = homeRow[key]
+  end
+  if not r then return end
+  page, view = r.page, "page"
+  if ADV[key] then openAdv[page] = true end
+  panel.search:SetText("")
+  panel.search:ClearFocus()
+  relayout()
+  local top = (panel.body:GetTop() or 0) - (r:GetTop() or 0)
+  panel.scroll:SetVerticalScroll(math.max(0, math.min(panel.maxScroll or 0, top - 40)))
+  S.UpdateScrollBar()
+  r.flashT = 1.6
+  r:SetScript("OnUpdate", function(self, dt)
+    self.flashT = self.flashT - dt
+    self.flash:SetColorTexture(St.GOLD[1], St.GOLD[2], St.GOLD[3], math.max(0, math.min(0.3, self.flashT * 0.25)))
+    if self.flashT <= 0 then self:SetScript("OnUpdate", nil) end
+  end)
+end
+
+-------------------------------------------------------------------------------------------
+-- Search dropdown: places and settings as you type; "Did you mean" when nothing matches.
+-------------------------------------------------------------------------------------------
+local function distance(a, b)
+  if math.abs(#a - #b) > 3 then return 99 end
+  local prev = {}
+  for j = 0, #b do prev[j] = j end
+  for i = 1, #a do
+    local cur = { [0] = i }
+    for j = 1, #b do
+      cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + ((a:sub(i, i) == b:sub(j, j)) and 0 or 1))
+    end
+    prev = cur
+  end
+  return prev[#b]
+end
+
+local function searchHits(filter)
+  local places, hits = {}, {}
+  for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
+    if PAGE_INFO[pg][1]:lower():find(filter, 1, true) then places[#places + 1] = pg end
+  end end
+  local seen = {}
+  for k, sp in pairs(specs) do
+    if not seen[k] and sp.label and sp.kind ~= "cards" then
+      local l = sp.label:lower()
+      local score = l:find(filter, 1, true) and (l:find("^" .. filter:gsub("%p", "%%%0")) and 3 or 2) or ((sp.tip or ""):lower():find(filter, 1, true) and 1 or 0)
+      if score > 0 then seen[k] = true hits[#hits + 1] = { key = k, sp = sp, score = score } end
+    end
+  end
+  table.sort(hits, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.sp.label < b.sp.label end)
+  return places, hits
+end
+
+local function whereOf(key)
+  for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
+    if pg ~= "basics" then
+      for _, sec in ipairs(LAYOUT[pg] or {}) do for _, k in ipairs(sec[2]) do
+        if k == key then return PAGE_INFO[pg][1] .. "  ·  " .. sec[1] end
+      end end
+    end
+  end end
+  return ""
+end
+
+local function showDrop()
+  local filter = (panel.search:GetText() or ""):lower()
+  if filter == "" or not panel.search:HasFocus() then St.CloseMenu() return end
+  local places, hits = searchHits(filter)
+  local items = {}
+  for i = 1, math.min(2, #places) do
+    local pg = places[i]
+    items[#items + 1] = { text = "Go to page: " .. PAGE_INFO[pg][1], icon = PAGE_INFO[pg][3], onClick = function()
+      page, view = pg, "page" panel.search:SetText("") relayout() end }
+  end
+  for i = 1, math.min(8 - #items, #hits) do
+    local h = hits[i]
+    items[#items + 1] = { text = h.sp.label, right = whereOf(h.key):match("^[^·]+") or "", icon = "chevron-right",
+      onClick = function() S.JumpTo(h.key) end }
+  end
+  if #hits + #places > #items then
+    items[#items + 1] = { divider = true }
+    items[#items + 1] = { text = ("See all %d results"):format(#hits), icon = "search", onClick = function() panel.search:ClearFocus() relayout() end }
+  end
+  if #items == 0 then
+    items[#items + 1] = { header = true, text = "Nothing found. Did you mean:" }
+    local best = {}
+    for _, sp in pairs(specs) do
+      for word in (sp.label or ""):lower():gmatch("%a+") do
+        if #word > 3 then
+          local d = distance(filter, word)
+          if d <= 2 then best[#best + 1] = { word = word, d = d } end
+        end
+      end
+    end
+    table.sort(best, function(a, b) return a.d < b.d end)
+    local shown = {}
+    for _, b in ipairs(best) do
+      if not shown[b.word] and #items < 5 then
+        shown[b.word] = true
+        items[#items + 1] = { text = b.word, icon = "search", keepOpen = true, onClick = function() panel.search:SetText(b.word) panel.search:SetFocus() end }
+      end
+    end
+    if #items == 1 then items[#items + 1] = { text = "No close words either.", disabled = true } end
+  end
+  local m = St.Menu(panel.search.holder, items)
+  m:SetWidth(panel.search.holder:GetWidth() + 60)
+  m:ClearAllPoints()
+  m:SetPoint("TOPLEFT", panel.search.holder, "BOTTOMLEFT", 0, -4)
+end
+
+-------------------------------------------------------------------------------------------
+-- The window
+-------------------------------------------------------------------------------------------
+local function iconButton(parent, icon, tip)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(28, 28)
+  b.bg = St.Rounded(b, 14, { 1, 1, 1, 0 })
+  b.icon = St.Icon(b, icon, 14, St.DIM)
+  b.icon:SetPoint("CENTER")
+  b:SetScript("OnEnter", function(self)
+    self.bg:SetColor(1, 1, 1, 0.08) self.icon:SetVertexColor(1, 1, 1, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM") GameTooltip:SetText(tip[1], 1, 1, 1)
+    if tip[2] then GameTooltip:AddLine(tip[2], nil, nil, nil, true) end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self) self.bg:SetColor(1, 1, 1, 0) self.icon:SetVertexColor(St.DIM[1], St.DIM[2], St.DIM[3], 1) GameTooltip_Hide() end)
+  return b
+end
+
+local function setFolded(on)
+  panel.peek = on
+  for _, f in ipairs(panel.foldable) do f:SetShown(not on) end
+  if on then panel.fullH = panel:GetHeight() panel:SetHeight(TOP + 4) panel:SetAlpha(0.85)
+  else panel:SetHeight(panel.fullH or WIN_H) panel:SetAlpha(1) relayout() end
+end
+
+local function create()
+  buildSpecs()
+  local size = SwiftLevelerDB.settingsSize
+  panel = St.Window("SwiftLevelerSettings", size and size[1] or WIN_W, size and size[2] or WIN_H, "SWIFT LEVELER", "Settings")
+  panel:SetFrameStrata("DIALOG")
+  panel:SetScale(SwiftLevelerDB.settingsScale or 1)
+  panel.rows, panel.extraHeads, panel.foldable = {}, {}, {}
+  panel.title:SetText("")
+  panel.kicker:Hide()
+  local logo = St.Icon(panel, "logo", 22, St.GOLD)
+  logo:SetPoint("TOPLEFT", 18, -18)
+  local word = St.Font(panel, 15, { 1, 1, 1 })
+  word:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+  word:SetText("Swift Leveler")
+  local wordSub = St.Font(panel, 10, St.FAINT)
+  wordSub:SetPoint("TOPLEFT", word, "BOTTOMLEFT", 0, -2)
+  wordSub:SetText("Settings")
+
+  -- header: search, Changed, Undo, Reload, Peek, ···
+  local search = St.Search(panel, "SwiftLevelerSettingsSearch", 240, "Search settings")
+  search.holder:SetPoint("TOPLEFT", NAV_W + 22, -20)
+  search:SetScript("OnTextChanged", function(self)
+    self.SyncHint()
+    if (self:GetText() or "") == "" and view == "search" then view = "page" end
+    relayout()
+    showDrop()
+  end)
+  search:HookScript("OnEditFocusGained", function() showDrop() end)
+  search:SetScript("OnEnterPressed", function(self) self:ClearFocus() St.CloseMenu() end)
+  panel.search = search
+  local more = iconButton(panel, "dots", { "More", "Settings size, Move frames and resets." })
+  more:SetPoint("RIGHT", panel.close, "LEFT", -4, 0)
+  more:SetScript("OnClick", function(self)
+    local sc = SwiftLevelerDB.settingsScale or 1
+    local function scaleTo(v) SwiftLevelerDB.settingsScale = v panel:SetScale(v) end
+    St.Menu(self, {
+      { header = true, text = "Settings size" },
+      { text = "Smaller", icon = "window", checked = sc < 0.95, onClick = function() scaleTo(0.85) end },
+      { text = "Normal", icon = "window", checked = sc >= 0.95 and sc <= 1.05, onClick = function() scaleTo(1) end },
+      { text = "Larger", icon = "window", checked = sc > 1.05, onClick = function() scaleTo(1.15) end },
+      { divider = true },
+      { text = "Move frames", icon = "move", onClick = function() panel:Hide() if NS.Movers then NS.Movers.Start() end end },
+      { text = "Run setup again", icon = "play", onClick = function() panel:Hide() if NS.Setup then NS.Setup.Show(true) end end },
+      { divider = true },
+      { text = "Reset this page", icon = "reset", danger = true, confirm = "Put every setting on this page back to its default? Undo can take it back.",
+        onClick = function() local keys = {} for _, sec in ipairs(LAYOUT[page] or {}) do for _, k in ipairs(sec[2]) do keys[#keys + 1] = k end end resetKeys(keys) end },
+      { text = "Reset all settings", icon = "reset", danger = true, confirm = "Put every setting back to its default? Your guides, profiles and progress stay. Undo can take it back.",
+        onClick = function() local keys = {} for k in pairs(specs) do keys[#keys + 1] = k end resetKeys(keys) end },
+    })
+  end)
+  local peek = iconButton(panel, "eye", { "Peek", "Fold the window to its header to see the game. Click again to open it." })
+  peek:SetPoint("RIGHT", more, "LEFT", -2, 0)
+  peek:SetScript("OnClick", function() setFolded(not panel.peek) end)
+  local reload = iconButton(panel, "reload", { "Reload UI", "Some settings take effect after a reload." })
+  reload:SetPoint("RIGHT", peek, "LEFT", -2, 0)
+  reload:SetScript("OnClick", function() ReloadUI() end)
+  local undoBtn = iconButton(panel, "reset", { "Undo", "Take back the last change." })
+  undoBtn:SetPoint("RIGHT", reload, "LEFT", -2, 0)
+  undoBtn:SetScript("OnClick", function() S.Undo() end)
+  panel.undoBtn = undoBtn
+  local changedBtn = St.Button(panel, "Changed", 96, 26, "ghost")
+  changedBtn:SetPoint("LEFT", search.holder, "RIGHT", 8, 0)
+  changedBtn:SetScript("OnClick", function()
+    view = (view == "changed") and "page" or "changed"
+    panel.search:SetText("")
+    relayout()
+  end)
+  changedBtn.tip = { "Changed", "Only the settings you changed, page by page, each page with its Reset." }
+  panel.changedBtn = changedBtn
+
+  -- sidebar: groups that fold, pages with their changed count
+  panel.navs = {}
+  local nav = CreateFrame("Frame", nil, panel)
+  nav:SetPoint("TOPLEFT", 12, -TOP)
+  nav:SetSize(NAV_W - 12, 10)
+  panel.foldable[#panel.foldable + 1] = nav
+  local function layoutNav()
+    local y = 0
+    for _, g in ipairs(GROUPS) do
+      g.head:ClearAllPoints()
+      g.head:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, -y)
+      g.head.chev:SetTexture(St.IconPath(folded[g[1]] and "chevron-right" or "chevron-down"))
+      y = y + 24
+      for _, b in ipairs(g.navs) do
+        b:SetShown(not folded[g[1]])
+        if not folded[g[1]] then
+          b:ClearAllPoints()
+          b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, -y)
+          y = y + 30
+        end
+      end
+      y = y + 6
+    end
+  end
+  for _, g in ipairs(GROUPS) do
+    local head = CreateFrame("Button", nil, nav)
+    head:SetSize(NAV_W - 20, 22)
+    head.text = St.Font(head, 10, St.FAINT, "LEFT", "GameFontNormalSmall")
+    head.text:SetPoint("LEFT", 6, 0)
+    head.text:SetText(g[1]:upper())
+    head.chev = St.Icon(head, "chevron-down", 9, St.FAINT)
+    head.chev:SetPoint("RIGHT", -6, 0)
+    head:SetScript("OnClick", function() folded[g[1]] = not folded[g[1]] layoutNav() end)
+    g.head, g.navs = head, {}
+    for _, key in ipairs(g[2]) do
+      local info = PAGE_INFO[key]
+      local b = St.Nav(nav, info[1], NAV_W - 20)
+      b.icon = St.Icon(b, info[3], 13, St.DIM)
+      b.icon:SetPoint("LEFT", 12, 0)
+      b.text:ClearAllPoints()
+      b.text:SetPoint("LEFT", 32, 0)
+      b.text:SetPoint("RIGHT", -26, 0)
+      b.count = St.Font(b, 10, St.GOLD, "RIGHT")
+      b.count:SetPoint("RIGHT", -8, 0)
+      b.key = key
+      b:SetScript("OnClick", function()
+        page, view = key, "page"
+        panel.search:SetText("")
+        panel.search:ClearFocus()
+        relayout()
+      end)
+      g.navs[#g.navs + 1] = b
+      panel.navs[#panel.navs + 1] = b
+    end
+  end
+  layoutNav()
   local div = panel:CreateTexture(nil, "ARTWORK")
   div:SetWidth(1)
-  div:SetPoint("TOPLEFT", NAV_W + 14, -TOP + 4)
-  div:SetPoint("BOTTOMLEFT", NAV_W + 14, 18)
+  div:SetPoint("TOPLEFT", NAV_W + 4, -TOP + 4)
+  div:SetPoint("BOTTOMLEFT", NAV_W + 4, 18)
   div:SetColorTexture(1, 1, 1, 0.06)
+  panel.foldable[#panel.foldable + 1] = div
 
   -- page heading, then the rows in a scrolling area
-  local x = NAV_W + 30
-  panel.pageTitle = St.Font(panel, 15, { 1, 1, 1 })
-  panel.pageTitle:SetPoint("TOPLEFT", x, -TOP)
+  local x = NAV_W + 22
+  panel.kicker2 = St.Font(panel, 10, St.GOLD, "LEFT", "GameFontNormalSmall")
+  panel.kicker2:SetPoint("TOPLEFT", x, -TOP)
+  panel.pageTitle = St.Font(panel, 17, { 1, 1, 1 })
+  panel.pageTitle:SetPoint("TOPLEFT", panel.kicker2, "BOTTOMLEFT", 0, -3)
   panel.pageNote = St.Font(panel, 11, St.FAINT)
   panel.pageNote:SetPoint("TOPLEFT", panel.pageTitle, "BOTTOMLEFT", 0, -4)
-  local scroll = CreateFrame("ScrollFrame", nil, panel)
-  scroll:SetPoint("TOPLEFT", x, -TOP - 44)
-  scroll:SetPoint("BOTTOMRIGHT", -24, 18)
+  local holder = CreateFrame("Frame", nil, panel)
+  holder:SetAllPoints()
+  panel.foldable[#panel.foldable + 1] = holder
+  for _, f in ipairs({ panel.kicker2, panel.pageTitle, panel.pageNote }) do f:SetParent(holder) end
+  local scroll = CreateFrame("ScrollFrame", nil, holder)
+  scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -TOP - 62)
+  scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -26, 22)
   panel.body = CreateFrame("Frame", nil, scroll)
-  panel.body:SetSize(CW, 1)
+  panel.body:SetSize(400, 1)
   scroll:SetScrollChild(panel.body)
+  scroll:SetScript("OnSizeChanged", function(self, w) panel.body:SetWidth(w or self:GetWidth()) end)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(self, delta)
-    local v = math.max(0, math.min(panel.maxScroll or 0, (self:GetVerticalScroll() or 0) - delta * 48))
+    local v = math.max(0, math.min(panel.maxScroll or 0, (self:GetVerticalScroll() or 0) - delta * 52))
     self:SetVerticalScroll(v)
     S.UpdateScrollBar()
   end)
   panel.scroll = scroll
-  local sb = panel:CreateTexture(nil, "OVERLAY")
+  local sb = holder:CreateTexture(nil, "OVERLAY")
   sb:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\round")
   sb:SetWidth(4)
   sb:SetVertexColor(1, 1, 1, 0.18)
   panel.scrollBar = sb
 
-  -- every row, on its page (Essentials gets its own copies)
-  panel.all, panel.pageRows, panel.advRows, panel.switches, panel.segs = {}, {}, {}, {}, {}
-  local function add(pg, r, adv)
-    r.adv = adv and true or false
-    panel.pageRows[pg] = panel.pageRows[pg] or {}
-    table.insert(panel.pageRows[pg], r)
-    panel.all[#panel.all + 1] = r
-    if type(r.switch) == "table" then panel.switches[#panel.switches + 1] = r.switch end
-    if type(r.seg) == "table" then panel.segs[#panel.segs + 1] = r.seg end
+  -- Advanced, folded at the bottom of a page
+  local a = CreateFrame("Button", nil, panel.body)
+  a:SetHeight(30)
+  a.chev = St.Icon(a, "chevron-right", 10, St.GOLD)
+  a.chev:SetPoint("LEFT", 4, 0)
+  a.text = St.Font(a, 11, St.GOLD, "LEFT", "GameFontNormalSmall")
+  a.text:SetPoint("LEFT", 20, 0)
+  a.line = a:CreateTexture(nil, "ARTWORK")
+  a.line:SetHeight(1)
+  a.line:SetPoint("LEFT", a.text, "RIGHT", 10, 0)
+  a.line:SetPoint("RIGHT")
+  a.line:SetColorTexture(1, 1, 1, 0.08)
+  a.Activate = function() openAdv[page] = not openAdv[page] S.Relayout() end
+  a:SetScript("OnClick", a.Activate)
+  a:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 0.92, 0.6) end)
+  a:SetScript("OnLeave", function(self) self.text:SetTextColor(St.GOLD[1], St.GOLD[2], St.GOLD[3]) end)
+  a.spec = { key = "_adv" }
+  panel.advRow = a
+
+  -- resize grip
+  panel:SetResizable(true)
+  if panel.SetResizeBounds then panel:SetResizeBounds(MIN_W, MIN_H, 1600, 1100) elseif panel.SetMinResize then panel:SetMinResize(MIN_W, MIN_H) end
+  local grip = CreateFrame("Button", nil, panel)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -6, 6)
+  for i = 0, 2 do
+    local d = grip:CreateTexture(nil, "OVERLAY")
+    d:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\round")
+    d:SetSize(3, 3)
+    d:SetPoint("BOTTOMRIGHT", -i * 5, 0)
+    d:SetVertexColor(1, 1, 1, 0.3)
+    local e = grip:CreateTexture(nil, "OVERLAY")
+    e:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\round")
+    e:SetSize(3, 3)
+    e:SetPoint("BOTTOMRIGHT", 0, i * 5)
+    e:SetVertexColor(1, 1, 1, 0.3)
   end
-  local byKey, choiceByKey = {}, {}
-  for _, c in ipairs(CHOICES) do
-    if c[1] ~= "basics" then
-      add(c[1], choiceRow(c), ADV[c[3]])
-      choiceByKey[c[3]] = choiceByKey[c[3]] or c
-    end
-  end
-  for _, k in ipairs(ESSENTIAL_CHOICES) do
-    if choiceByKey[k] then add("basics", choiceRow(choiceByKey[k]), false) end
-  end
-  local head
-  for _, o in ipairs(OPTIONS) do
-    if o.head then head = o.head
-    else
-      byKey[o.key] = o
-      add(pageOf(o, head), toggleRow(o), ADV[o.key])
-    end
-  end
-  for _, k in ipairs(BASICS) do
-    if byKey[k] then add("basics", toggleRow(byKey[k]), false) end
-  end
-  for _, pg in ipairs(PAGES) do
-    local a = advRow(pg[1])
-    panel.advRows[pg[1]] = a
-    panel.all[#panel.all + 1] = a
-  end
-  relayout()
+  grip:SetScript("OnMouseDown", function() panel:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    panel:StopMovingOrSizing()
+    SwiftLevelerDB.settingsSize = { math.floor(panel:GetWidth()), math.floor(panel:GetHeight()) }
+    S.Relayout()
+  end)
+  panel.foldable[#panel.foldable + 1] = grip
+  panel:HookScript("OnShow", function() C_Timer.After(0, function() if panel:IsShown() then S.Relayout() end end) end)
+  panel:HookScript("OnHide", function() St.CloseMenu() end)
 
   -- Gamepad: D-pad moves, A changes the setting, LB/RB switch pages, B closes.
   if panel.EnableGamePadButton then
@@ -458,11 +1299,13 @@ local function create()
       elseif button == "PADDUP" then idx = math.max(1, idx - 1)
       elseif button == "PAD1" then local r = vis[idx] if r and r.Activate then r.Activate() end return
       elseif button == "PADRSHOULDER" or button == "PADLSHOULDER" then
+        local all = {}
+        for _, g in ipairs(GROUPS) do for _, k in ipairs(g[2]) do all[#all + 1] = k end end
         local i = 1
-        for k, pg in ipairs(PAGES) do if pg[1] == page then i = k end end
+        for k, pg in ipairs(all) do if pg == page then i = k end end
         i = i + (button == "PADRSHOULDER" and 1 or -1)
-        if i < 1 then i = #PAGES elseif i > #PAGES then i = 1 end
-        page, idx = PAGES[i][1], 0
+        if i < 1 then i = #all elseif i > #all then i = 1 end
+        page, view, idx = all[i], "page", 0
         relayout()
         return
       elseif button == "PAD2" then panel:Hide() return
@@ -476,20 +1319,33 @@ end
 
 function S.Refresh()
   if not panel then return end
-  for _, sw in ipairs(panel.switches) do sw:Sync() end
-  for _, sg in ipairs(panel.segs) do sg:Sync() end
+  for _, r in ipairs(panel.rows) do
+    local c = r.control
+    if type(c) == "table" and c.Sync then c:Sync() end
+  end
+  for _, b in pairs(pageBuilt) do if b.preview and b.preview:IsShown() then b.preview:Sync() end end
+  S.Relayout()
 end
 
--- Open on a page ("basics", "quests", "route", "look", "items", "screen", "group").
+-- Open on a page ("basics", "quests", "route", "cards", "line", "screen", "classic", "items",
+-- "group", "profiles", "bindings", "integrations", "about"). Old names still work.
+local OLD = { look = "cards" }
 function S.Toggle(which)
   if not panel then create() end
-  if which then page = which end
+  which = which and (OLD[which] or which)
+  if which and PAGE_INFO[which] then page, view = which, "page" end
   if panel:IsShown() and not which then panel:Hide() else
     if panel.search then panel.search:SetText("") end
+    if panel.peek then setFolded(false) end
     relayout()
     S.Refresh() NS.FitToScreen(panel) panel:Show()
   end
 end
+S.Specs = function() if not next(specs) then buildSpecs() end return specs end
+S.Layout = LAYOUT
+S.PageInfo = PAGE_INFO
+S.DefaultOf = defaultOf
+S.CustomPages = S.CustomPages or {}
 
 ---------------------------------------------------------------------------------------------
 -- Minimap button
@@ -550,7 +1406,7 @@ local function createButton()
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   mmb:SetScript("OnClick", function(_, button)
     if button == "RightButton" then
-      S.Toggle()
+      if NS.Menus then NS.Menus.Main(mmb) else S.Toggle() end
     elseif IsShiftKeyDown() then
       NS.Hub.Toggle()
     else
@@ -572,7 +1428,7 @@ local function createButton()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Swift Leveler", 0.2, 0.8, 1)
     GameTooltip:AddLine("Left-click: show or hide the guide", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: menu (Settings, Quick settings, Pause...)", 1, 1, 1)
     GameTooltip:AddLine("Shift-click: guides, lookup, dungeons, rares", 1, 1, 1)
     GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
     GameTooltip:Show()

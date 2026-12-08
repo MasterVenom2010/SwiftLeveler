@@ -527,3 +527,4 @@ do
     if _G.linePool1 then pcall(X.MarkQuestieTracker) end
   end)
 end
+X.LowValueCount = function() local ok, l = pcall(lowValue) return ok and type(l) == "table" and #l or 0 end

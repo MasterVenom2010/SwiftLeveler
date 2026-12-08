@@ -32,9 +32,34 @@ local function currentTab()
   end
 end
 
+-- Guides you used lately, newest first (the Guides menu's Home lists them).
+local function remember(t)
+  local r = SwiftLevelerCharDB.recentGuides or {}
+  SwiftLevelerCharDB.recentGuides = r
+  for i = #r, 1, -1 do if r[i].name == t.name then table.remove(r, i) end end
+  table.insert(r, 1, t)
+  while #r > 8 do table.remove(r) end
+end
+function TB.Recent() return SwiftLevelerCharDB.recentGuides or {} end
+
+-- Favourite guides (account-wide).
+function TB.IsFavourite(t)
+  for _, f in ipairs(SwiftLevelerDB.favGuides or {}) do if f.name == t.name then return true end end
+  return false
+end
+function TB.ToggleFavourite(t)
+  SwiftLevelerDB.favGuides = SwiftLevelerDB.favGuides or {}
+  local f = SwiftLevelerDB.favGuides
+  for i, x in ipairs(f) do if x.name == t.name then table.remove(f, i) return false end end
+  f[#f + 1] = t
+  return true
+end
+function TB.Favourites() return SwiftLevelerDB.favGuides or {} end
+
 function TB.Remember()
   local t = currentTab()
   if not t then return end
+  remember(t)
   local list = tabs()
   for i, x in ipairs(list) do
     if x.name == t.name then list[i] = t return end
@@ -110,4 +135,54 @@ function TB.Refresh()
     end
   end
   strip:Show()
+end
+
+-- For the card window: the tabs, the one in use, switching, closing and reopening.
+function TB.List() return tabs() end
+function TB.Current() return currentTab() end
+TB.Activate = activate
+function TB.Close(t)
+  local list = tabs()
+  for j, x in ipairs(list) do
+    if x == t or x.name == t.name then
+      table.remove(list, j)
+      SwiftLevelerCharDB.closedTabs = SwiftLevelerCharDB.closedTabs or {}
+      table.insert(SwiftLevelerCharDB.closedTabs, x)
+      while #SwiftLevelerCharDB.closedTabs > 6 do table.remove(SwiftLevelerCharDB.closedTabs, 1) end
+      break
+    end
+  end
+  local cur = currentTab()
+  if cur and cur.name == t.name then NS.Core.ClearFocus() end
+  TB.Refresh()
+  if NS.Cards then NS.Cards.Refresh() end
+end
+function TB.LastClosed()
+  local c = SwiftLevelerCharDB.closedTabs
+  return c and c[#c]
+end
+function TB.ReopenLast()
+  local c = SwiftLevelerCharDB.closedTabs
+  local t = c and table.remove(c)
+  if not t then return end
+  local list = tabs()
+  table.insert(list, t)
+  while #list > MAX - 1 do table.remove(list, 1) end
+  activate(t)
+  TB.Refresh()
+end
+-- Another open tab whose next place is close by: { tab, dist } or nil. Only tabs that are a
+-- list of places can say where they lead without planning them.
+function TB.NearbyOther(maxDist)
+  local pos = NS.Core.state and NS.Core.state.pos
+  if not pos or not NS.Planner.nearest then return end
+  local cur = currentTab()
+  local best, bestD
+  for _, t in ipairs(tabs()) do
+    if t.kind == "points" and t.points and not (cur and cur.name == t.name) then
+      local ok, p, d = pcall(NS.Planner.nearest, t.points, pos)
+      if ok and p and d and d <= (maxDist or 60) and (not bestD or d < bestD) then best, bestD = t, d end
+    end
+  end
+  if best then return best, bestD end
 end

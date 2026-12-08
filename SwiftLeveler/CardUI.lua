@@ -15,16 +15,19 @@ local SMALL_H = 40
 local HEAD_H = 36
 local RING = 44
 local DOTS = 72
-local LOG_ROWS = 6
+local LOG_ROWS = 12
 local MEDIA = "Interface\\AddOns\\SwiftLeveler\\media\\"
 local ROUND = MEDIA .. "round"
 local RINGTEX = MEDIA .. "ring"
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
-local GOLD = { 1, 0.82, 0.3 }
-local GREEN = { 0.35, 0.95, 0.55 }
-local DIM = { 0.7, 0.74, 0.8 }
+local St = NS.Style
+local GOLD, GREEN, DIM = St.GOLD, St.GREEN, St.DIM
 local CARD_BG = { 0.07, 0.08, 0.12, 0.88 }
+local TABS_H = 24
+local function opacity() return (SwiftLevelerDB and SwiftLevelerDB.cardOpacity) or 0.88 end
+local function nextCount() local v = SwiftLevelerDB and SwiftLevelerDB.cardNext if v == nil then v = 3 end return v end
+local function logCount() local v = SwiftLevelerDB and SwiftLevelerDB.cardLogRows if v == nil then v = 6 end return v end
 
 local frame
 
@@ -75,6 +78,7 @@ local function rounded(f, r, col)
   right:SetPoint("TOPRIGHT", 0, -r) right:SetPoint("BOTTOMRIGHT", 0, r) right:SetWidth(r)
   right:SetTexture("Interface\\Buttons\\WHITE8x8")
   function f:SetPanelColor(r2, g, b, a) for _, t in ipairs(parts) do t:SetVertexColor(r2, g, b, a) end end
+  function f:ResetPanel() self:SetPanelColor(CARD_BG[1], CARD_BG[2], CARD_BG[3], CARD_BG[4] * (self.fade or 1)) end
   f:SetPanelColor(col[1], col[2], col[3], col[4])
 end
 
@@ -127,10 +131,12 @@ local function bigCard(parent)
   f.edge:SetWidth(4)
   f.ring = ring(f)
   f.ring:SetPoint("LEFT", 12, 0)
+  f.kindIcon = St.Icon(f, "dots", 11)
+  f.kindIcon:SetPoint("TOPLEFT", 66, -11)
   f.kind = font(f, "GameFontNormalSmall", 10)
-  f.kind:SetPoint("TOPLEFT", 66, -12)
+  f.kind:SetPoint("TOPLEFT", 81, -12)
   f.title = font(f, "GameFontHighlightLarge", 15, { 1, 1, 1 })
-  f.title:SetPoint("TOPLEFT", f.kind, "BOTTOMLEFT", 0, -3)
+  f.title:SetPoint("TOPLEFT", f.kindIcon, "BOTTOMLEFT", 0, -4)
   f.title:SetPoint("RIGHT", -10, 0)
   f.title:SetWordWrap(false)
   f.line = font(f, "GameFontNormal", 12, { 1, 0.88, 0.4 })
@@ -185,6 +191,7 @@ local update -- below
 
 local function create()
   local UI = NS.UI
+  CARD_BG[4] = opacity()
   frame = CreateFrame("Frame", "SwiftLevelerCards", UIParent)
   frame:SetSize(W, 200)
   frame:SetFrameStrata("MEDIUM")
@@ -225,7 +232,54 @@ local function create()
   bug:SetPoint("RIGHT", guides, "LEFT", -4, 0)
   bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
   bug.tip = { "Report a problem", "Copy what Swift Leveler sees, to send with a bug report." }
-  frame.buttons = { close, guides, bug }
+  local more = CreateFrame("Button", nil, head)
+  more:SetSize(22, 18)
+  more:SetAlpha(0)
+  more.bg = St.Rounded(more, 9, { 1, 1, 1, 0.06 })
+  more.icon = St.Icon(more, "dots", 13, DIM)
+  more.icon:SetPoint("CENTER")
+  more:SetPoint("RIGHT", bug, "LEFT", -4, 0)
+  more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
+  more:SetScript("OnEnter", function(self) self.icon:SetVertexColor(1, 1, 1) end)
+  more:SetScript("OnLeave", function(self) self.icon:SetVertexColor(DIM[1], DIM[2], DIM[3]) end)
+  frame.buttons = { close, guides, bug, more }
+
+  -- open guides as tabs (Best route first), under the header
+  frame.tabs = {}
+  for i = 1, 6 do
+    local t = CreateFrame("Button", nil, frame)
+    t:SetHeight(20)
+    t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    t.bg = St.Rounded(t, 10, St.CARD)
+    t.text = font(t, "GameFontHighlightSmall", 10, DIM, "CENTER")
+    t.text:SetPoint("LEFT", 8, 0) t.text:SetPoint("RIGHT", -8, 0)
+    t.text:SetWordWrap(false)
+    t:SetScript("OnClick", function(self, button)
+      if button == "RightButton" and self.tab then NS.Tabs.Close(self.tab) return end
+      NS.Tabs.Activate(self.tab)
+    end)
+    t:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.name or "", 1, 1, 1)
+      GameTooltip:AddLine(self.tab and "Click: switch to it  ·  Right-click: close" or "Click: back to the best route", 0.7, 0.74, 0.8)
+      GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", function() GameTooltip_Hide() end)
+    frame.tabs[i] = t
+  end
+
+  -- another open tab's place is close by
+  local other = CreateFrame("Button", nil, frame)
+  other:SetHeight(26)
+  other.bg = St.Rounded(other, 8, { 0.12, 0.2, 0.3, 0.9 })
+  other.icon = St.Icon(other, "layers", 12, { 0.5, 0.8, 1 })
+  other.icon:SetPoint("LEFT", 10, 0)
+  other.text = font(other, "GameFontHighlightSmall", 11, { 0.75, 0.9, 1 })
+  other.text:SetPoint("LEFT", 28, 0) other.text:SetPoint("RIGHT", -10, 0)
+  other.text:SetWordWrap(false)
+  other:SetScript("OnClick", function(self) if self.tab then NS.Tabs.Activate(self.tab) end end)
+  other:Hide()
+  frame.other = other
 
   -- cards: the one leaving, the one now, and the ones after
   frame.ghost = bigCard(frame)
@@ -260,7 +314,7 @@ local function create()
     GameTooltip:AddLine("Click: show it on the map", 0.55, 0.6, 0.68)
     GameTooltip:Show()
   end)
-  frame.now:SetScript("OnLeave", function(self) self:SetPanelColor(unpack(CARD_BG)) GameTooltip_Hide() end)
+  frame.now:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
 
   frame.next = {}
   for i = 1, 3 do
@@ -276,7 +330,7 @@ local function create()
       if self.u.id then GameTooltip:AddLine("Click: do this one now", 0.55, 0.6, 0.68) end
       GameTooltip:Show()
     end)
-    n:SetScript("OnLeave", function(self) self:SetPanelColor(unpack(CARD_BG)) GameTooltip_Hide() end)
+    n:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
     frame.next[i] = n
   end
 
@@ -348,6 +402,9 @@ local function fillBig(card, info)
   local col = info.col or DIM
   card.edge:SetVertexColor(col[1], col[2], col[3], 1)
   card.kind:SetText(hexOf(col) .. (info.kind or "") .. "|r")
+  local icon = NS.Menus and NS.Menus.KIND_ICON[info.kindKey or ""] or "dots"
+  card.kindIcon:SetTexture(St.IconPath(icon))
+  card.kindIcon:SetVertexColor(col[1], col[2], col[3], 1)
   local title = info.title or plain(info.name)
   if info.level then title = title .. ("  |cff8899aa%d|r"):format(info.level) end
   card.title:SetText(title)
@@ -452,6 +509,7 @@ function C.Refresh()
   local info = UI.cardInfo
   local status = UI.statusText
   local top, sec = headerText()
+  if SwiftLevelerCharDB.paused then top = "PAUSED  ·  " .. top end
   frame.route:SetText(top)
   frame.section:SetText(sec or "")
 
@@ -471,7 +529,10 @@ function C.Refresh()
     frame.key = info.key
     fillBig(now, info)
     now.best.wanted = info.showBest == true
-    frame.upcoming = (not SwiftLevelerDB.compact) and info.upcoming or {}
+    frame.upcoming = {}
+    if not SwiftLevelerDB.compact then
+      for i = 1, math.min(nextCount(), #(info.upcoming or {})) do frame.upcoming[i] = info.upcoming[i] end
+    end
   end
   for _, n in ipairs(frame.next) do n.u = nil end
   for i, n in ipairs(frame.next) do
@@ -485,10 +546,45 @@ function C.Refresh()
     end
   end
 
+  -- tabs and the other-tab card
+  local TB = NS.Tabs
+  frame.nTabs = 0
+  if TB and TB.List and SwiftLevelerDB.guideTabs ~= false then
+    local list = TB.List()
+    if #list > 0 then
+      local cur = TB.Current()
+      local all = { false }
+      for _, t in ipairs(list) do all[#all + 1] = t end
+      for i, b in ipairs(frame.tabs) do
+        local t = all[i]
+        if t ~= nil then
+          b.tab = t or nil
+          b.name = t and t.name or "Best route"
+          local on = (t and cur and cur.name == t.name) or (not t and not cur)
+          b.text:SetText(b.name)
+          b.text:SetTextColor(on and 0.08 or DIM[1], on and 0.07 or DIM[2], on and 0.04 or DIM[3])
+          b.bg:SetColor(on and GOLD[1] or St.CARD[1], on and GOLD[2] or St.CARD[2], on and GOLD[3] or St.CARD[3], on and 1 or 0.85)
+          frame.nTabs = i
+        else
+          b.tab, b.name = nil, nil
+        end
+      end
+    end
+  end
+  frame.otherTab = nil
+  if TB and TB.NearbyOther then
+    local t, d = TB.NearbyOther(60)
+    if t then
+      frame.otherTab = t
+      frame.other.tab = t
+      frame.other.text:SetText(("Other tab  ·  %d yd  ·  %s"):format(d, t.name))
+    end
+  end
+
   -- quest log
   local entries = logEntries()
   local st = NS.Core.state or {}
-  frame.nLog = math.min(#entries, LOG_ROWS)
+  frame.nLog = math.min(#entries, LOG_ROWS, logCount())
   frame.logTitle:SetText(("IN YOUR LOG  ·  %d/%d"):format(st.logCount or #entries, st.logMax or 20))
   for i, b in ipairs(frame.log) do
     local e = entries[i]
@@ -529,6 +625,28 @@ function update(self, dt)
 
   local sw = ease(self.anim)
   local y = HEAD_H + 4
+  local n = self.nTabs or 0
+  for i, b in ipairs(self.tabs) do
+    if i <= n then
+      local w = (W - (n - 1) * 4) / n
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", self, "TOPLEFT", (i - 1) * (w + 4), -y)
+      b:SetWidth(w)
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  if n > 0 then y = y + TABS_H end
+  if self.otherTab then
+    self.other:ClearAllPoints()
+    self.other:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
+    self.other:SetPoint("RIGHT", self, "RIGHT")
+    self.other:Show()
+    y = y + 26 + GAP
+  else
+    self.other:Hide()
+  end
   local now = self.now
   local nowH = now.h or BIG_H
   -- the card leaving slides off to the left
@@ -553,7 +671,9 @@ function update(self, dt)
       n:Show()
       n:ClearAllPoints()
       n:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + (1 - sw) * (SMALL_H + GAP)))
-      n:SetAlpha((0.95 - (i - 1) * 0.2) * ((i == nUp) and sw or 1))
+      n:SetAlpha(((i == nUp) and sw or 1))
+      n.fade = 1 - (i - 1) * 0.18
+      n:ResetPanel()
       y = y + SMALL_H + GAP
     else
       n:Hide()
@@ -623,6 +743,24 @@ function C.Apply()
 end
 
 function C.Frame() return frame end
+
+-- Settings changed the look: card backgrounds, accent, size.
+function C.Restyle()
+  CARD_BG[4] = opacity()
+  if not frame then return end
+  frame.now:ResetPanel()
+  frame.ghost:ResetPanel()
+  for _, n in ipairs(frame.next) do n:ResetPanel() end
+  if NS.UI.WindowScale then pcall(function() frame:SetScale(NS.UI.WindowScale()) end) end
+  frame.route:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+  C.Refresh()
+end
+
+function C.ResetPosition()
+  if not frame then return end
+  SwiftLevelerDB.cardsPos = nil
+  placeDefault()
+end
 
 -- Follow the main window's updates and the quest log's.
 local hooked = false

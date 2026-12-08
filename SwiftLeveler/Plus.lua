@@ -982,6 +982,7 @@ X.NEWS = {
 }
 
 local function whatsNew(version)
+  if NS.WhatsNew and NS.WhatsNew.Show(version) then SwiftLevelerDB.seenNews = version return end
   local news = X.NEWS[version]
   if not news or (SwiftLevelerDB.seenNews or "") == version then return end
   SwiftLevelerDB.seenNews = version
