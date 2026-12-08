@@ -52,6 +52,8 @@ function builders.guides()
   local ON = GREEN .. "following|r"
 
   items[#items + 1] = { header = L("Guides") }
+  -- The simulated speed route for your race (SpeedRoutes.lua), when there is one.
+  if NS.SpeedRoutes then NS.SpeedRoutes.Into(items) end
   -- The speed-leveling guide: the planner in hub loops (most XP per minute from where you are).
   items[#items + 1] = { text = GOLD .. "Speed leveling guide|r",
     right = onSpeed and ON or (GRAY .. "fastest XP, hub by hub|r"),

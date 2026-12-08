@@ -1179,6 +1179,9 @@ SlashCmdList.SWIFTLEVELER = function(input)
     print(("|cff33ccffSwift Leveler|r: saved %d maps. They are written to the SavedVariables file when you /reload or log out."):format(n))
   elseif cmd == "grind" then
     if NS.Growth then NS.Growth.GoGrind() end
+  elseif cmd == "mapdump" then
+    local maps, taxis = NS.Tools.MapDump()
+    msg(("Saved %d maps and %d flight points. Type /reload to write them to disk."):format(maps, taxis))
   elseif cmd == "perf" then
     if NS.Growth then NS.Growth.Perf() end
   elseif cmd == "setup-guide" or cmd == "quicksetup" then

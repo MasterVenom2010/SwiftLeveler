@@ -38,6 +38,8 @@ Plus.lua
 Plus2.lua
 Plus3.lua
 RecordedGuides.lua
+SpeedRouteData.lua
+SpeedRoutes.lua
 Plus4.lua
 GuideImport.lua
 Tracker.lua

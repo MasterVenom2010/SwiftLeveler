@@ -1,0 +1,7 @@
+*.pkl
+quests*.json
+inns.json
+*.log
+SpeedRoutes_part.lua
+SpeedRouteData.lua
+__pycache__/

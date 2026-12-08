@@ -19,6 +19,44 @@ end
 ---------------------------------------------------------------------------------------------
 
 local report
+-- /sl mapdump: write every map's real place in the world (and the flight points) into the saved
+-- settings, for building speed routes offline. Kept in SwiftLevelerDB.mapDump until the next dump.
+function T.MapDump()
+  if not (C_Map and C_Map.GetMapInfo and C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+    return 0, 0
+  end
+  local out = { build = select(2, GetBuildInfo()), maps = {}, taxi = {} }
+  local maps, taxis = 0, 0
+  for id = 1, 3000 do
+    local ok, info = pcall(C_Map.GetMapInfo, id)
+    if ok and info and info.mapType and info.mapType <= 4 then
+      local ok1, c1, p1 = pcall(C_Map.GetWorldPosFromMapPos, id, CreateVector2D(0, 0))
+      local ok2, c2, p2 = pcall(C_Map.GetWorldPosFromMapPos, id, CreateVector2D(1, 1))
+      if ok1 and ok2 and p1 and p2 then
+        local x0, y0 = p1:GetXY()
+        local x1, y1 = p2:GetXY()
+        out.maps[id] = { name = info.name, type = info.mapType, parent = info.parentMapID, c = c1,
+          x0 = x0, y0 = y0, x1 = x1, y1 = y1 }
+        maps = maps + 1
+        if info.mapType == 3 and C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap then
+          local okT, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, id)
+          if okT and type(nodes) == "table" then
+            for _, n in ipairs(nodes) do
+              if n.nodeID and n.position and not out.taxi[n.nodeID] then
+                local px, py = n.position:GetXY()
+                out.taxi[n.nodeID] = { name = n.name, map = id, x = px, y = py, faction = n.faction }
+                taxis = taxis + 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  SwiftLevelerDB.mapDump = out
+  return maps, taxis
+end
+
 function T.ReportText()
   local Core, st = NS.Core, NS.Core.state
   local lines = {}
