@@ -16,6 +16,67 @@ def lua_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def zone_namer():
+    """Quest zone (AreaTable id) -> the zone's name on the map (subzones -> their zone)."""
+    import data
+    a2m = data.area_to_uimap()
+    maps = json.load(open("maps.json"))["maps"]
+    def name(area):
+        m = a2m.get(int(area)) if area and area > 0 else None
+        mp = maps.get(str(m)) if m else None
+        if mp and mp.get("type") == 3:
+            return mp["name"]
+        return None
+    return name
+
+
+def make_sections(W, steps, min_len=8):
+    """Split the route into zone sections: each step gets its quest's zone, short runs (detours)
+    join their neighbour, and each section knows its first step and level range."""
+    name = zone_namer()
+    zs = []
+    last = None
+    for k, q, L in steps:
+        z = name(W.Q[q]["zone"]) or last
+        zs.append(z)
+        last = z or last
+    # fill the start
+    first = next((z for z in zs if z), "Leveling")
+    zs = [z or first for z in zs]
+    # runs
+    runs = []
+    for i, z in enumerate(zs):
+        if runs and runs[-1][0] == z:
+            runs[-1][2] = i
+        else:
+            runs.append([z, i, i])
+    # short runs join the previous run (or the next one at the start)
+    changed = True
+    while changed and len(runs) > 1:
+        changed = False
+        for j, r in enumerate(runs):
+            if r[2] - r[1] + 1 < min_len:
+                if j > 0:
+                    runs[j - 1][2] = r[2]
+                else:
+                    runs[j + 1][1] = r[1]
+                del runs[j]
+                changed = True
+                break
+        # merge neighbours that ended up in the same zone
+        k = 1
+        while k < len(runs):
+            if runs[k][0] == runs[k - 1][0]:
+                runs[k - 1][2] = runs[k][2]
+                del runs[k]
+            else:
+                k += 1
+    out = []
+    for z, a, b in runs:
+        out.append({"i": a + 1, "zone": z, "from": steps[a][2], "to": steps[b][2]})
+    return out
+
+
 def export(race, tuned_pkl, target=60, out="SpeedRoutes_part.lua"):
     raceID, faction, start, qfile = RACES[race]
     W = sim.World(quests=qfile)
@@ -30,12 +91,17 @@ def export(race, tuned_pkl, target=60, out="SpeedRoutes_part.lua"):
         steps.append((KIND[kind], qid, L))
     # hours to reach each level (for "on pace" later)
     hours = round(st.t / 3600, 1)
+    sections = make_sections(W, steps)
     est = sum(1 for k, q, L in steps if k == "turnin" and W.Q[q].get("xpEstimated"))
     lines = []
     lines.append("  [%d] = {" % raceID)
     lines.append("    name = %s," % lua_str("%s speed route 1-%d" % (race, target)))
     lines.append("    from = 1, to = %d, hours = %s, grind = %s, quests = %d, estimatedXP = %d," % (
         target, hours, round(st.grind / 3600, 1), len(st.done), est))
+    lines.append("    sections = {")
+    for sec in sections:
+        lines.append('      { i = %d, zone = %s, from = %d, to = %d },' % (sec["i"], lua_str(sec["zone"]), sec["from"], sec["to"]))
+    lines.append("    },")
     lines.append("    steps = {")
     row = []
     for k, q, L in steps:

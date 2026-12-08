@@ -386,7 +386,11 @@ function Core.Replan(force)
         state.worthy = {}
         for _, s in ipairs(list) do if s.kind == "pickup" and s.id then state.worthy[s.id] = true end end
         steps = list
-        Core.guideName = ("%s, step %d/%d"):format(route.name:gsub("^Swift route: ", ""), cdb.route.i or 1, #route.steps)
+        if route.speed and NS.SpeedRoutes then
+          Core.guideName = NS.SpeedRoutes.Label(route, cdb.route.i)
+        else
+          Core.guideName = ("%s, step %d/%d"):format(route.name:gsub("^Swift route: ", ""), cdb.route.i or 1, #route.steps)
+        end
       end
     end
   end
@@ -589,6 +593,9 @@ end
 function Core.ClearFocus()
   local c = SwiftLevelerCharDB
   if not c.focus and not c.dungeon and not c.guideList and not c.point and not c.route then return end
+  -- leaving the speed route: it stays off until you pick it again (Guides page)
+  local r = c.route and SwiftLevelerDB.routes and SwiftLevelerDB.routes[c.route.key]
+  if r and r.speed then c.speedOff = true end
   c.focus, c.dungeon, c.guideList, c.point, c.route = nil, nil, nil, nil, nil
   msg("Back to the best route.")
   Core.current = nil

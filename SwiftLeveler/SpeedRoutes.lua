@@ -26,7 +26,7 @@ function S.Install()
   local steps = {}
   for i, s in ipairs(r.steps) do steps[i] = { s[1], s[2], s[3] } end
   SwiftLevelerDB.routes[key(raceID)] = { name = r.name, race = raceID, speed = true, shipped = true,
-    from = r.from, to = r.to, steps = steps, hours = r.hours }
+    from = r.from, to = r.to, steps = steps, hours = r.hours, sections = r.sections }
 end
 
 function S.For(raceID)
@@ -36,21 +36,76 @@ end
 
 -- Follow it from where you are: the first step planned at your level (a level 24 character starts
 -- with the route's level 24 part, not back in the starting zone).
-function S.Follow(k)
-  local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[k]
-  if not r then return end
-  NS.Core.SetRoute(k)
-  local lvl = UnitLevel and UnitLevel("player") or 1
+-- The first step planned at your level (or the last one, past the route's end).
+local function stepForLevel(r, lvl)
   local start = 1
   for i, s in ipairs(r.steps) do
-    if (s[3] or 0) >= lvl then start = i break end
+    if (s[3] or 0) >= lvl then return i end
     start = i
   end
+  return start
+end
+
+function S.Follow(k, quiet)
+  local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[k]
+  if not r then return end
+  if SwiftLevelerCharDB then SwiftLevelerCharDB.speedOff = nil end
+  if quiet then
+    local c = SwiftLevelerCharDB
+    c.route, c.guideList, c.dungeon, c.focus, c.point = { key = k, i = 1 }, nil, nil, nil, nil
+  else
+    NS.Core.SetRoute(k)
+  end
+  local lvl = UnitLevel and UnitLevel("player") or 1
+  local start = stepForLevel(r, lvl)
   local c = SwiftLevelerCharDB
   if c and c.route and c.route.key == k and start > 1 then
     c.route.i = start
-    NS.Core.current = nil
-    NS.Core.Replan(true)
+  end
+  NS.Core.current = nil
+  NS.Core.Replan(true)
+end
+
+-- The part of the route you're in, for the guide window and the tracker:
+-- "Speed route · Hillsbrad Foothills (26-28)".
+function S.Label(route, i)
+  local secs = route and route.sections
+  if not secs or #secs == 0 then return "Speed route" end
+  local cur = secs[1]
+  for _, sec in ipairs(secs) do
+    if sec.i <= (i or 1) then cur = sec else break end
+  end
+  local lv = cur.from == cur.to and tostring(cur.from) or (cur.from .. "-" .. cur.to)
+  return ("Speed route · %s (%s)"):format(cur.zone, lv)
+end
+
+-- Automatic: on login and at each level, follow your race's speed route from your level, unless you
+-- chose something else (another guide, a dungeon, a quest you picked) or turned it off. While you
+-- follow it, a level-up that leaves you ahead of the route moves it on to your level.
+function S.Sync()
+  local db, c = SwiftLevelerDB, SwiftLevelerCharDB
+  if not db or not c or db.speedAuto == false or not NS.Core or not NS.Core.SetRoute then return end
+  local _, _, raceID = UnitRace("player")
+  local r, k = S.For(raceID or 0)
+  if not r then return end
+  S.Install()
+  local route = db.routes and db.routes[k]
+  if not route then return end
+  local lvl = UnitLevel and UnitLevel("player") or 1
+  if lvl >= (route.to or 60) then return end
+  if c.route and c.route.key == k then
+    local s = route.steps[c.route.i or 1]
+    if s and (s[3] or 0) < lvl - 1 then
+      c.route.i = stepForLevel(route, lvl)
+      NS.Core.current = nil
+      NS.Core.Replan(true)
+    end
+    return
+  end
+  if c.speedOff or c.route or c.guideList or c.dungeon or c.focus or c.point then return end
+  S.Follow(k, true)
+  if NS.Core.msg and c.route then
+    NS.Core.msg(("Following the |cffffd100%s|r. Best route (or /sl best) goes back to the live planner."):format(S.Label(route, c.route.i)))
   end
 end
 
@@ -76,4 +131,13 @@ end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function() pcall(S.Install) end)
+ev:RegisterEvent("PLAYER_LEVEL_UP")
+ev:SetScript("OnEvent", function(_, e)
+  if e == "PLAYER_LOGIN" then pcall(S.Install) end
+  -- a moment later: after Swift Leveler has read your quests (and the new level has arrived)
+  if C_Timer and C_Timer.After then
+    C_Timer.After(e == "PLAYER_LOGIN" and 6 or 1, function() pcall(S.Sync) end)
+  else
+    pcall(S.Sync)
+  end
+end)

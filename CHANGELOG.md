@@ -3,7 +3,8 @@
 ## Speed route (Undead, levels 1-60)
 - Guides page → **Speed route**: a whole route from 1 to 60 for Undead, found by Swift Leveler's own route simulator. It plays many complete routes through on the real map (walking, fights, drops, flights, zeppelins, Hearthstone, mount at 40) and keeps the fastest: 839 quests, including WoW Forever's Riverglades and Mount Hyjal.
 - About 178 hours to 60 in the model (an estimate, not a measured time; close to the real pace Swift Leveler recorded in Hillsbrad).
-- Following it starts at your level, passes over steps you can't do, and the live planner takes over when you leave it or it ends.
+- Followed automatically from the part for your level (on login and at every level-up it keeps up with you); the guide window and tracker name the part you're in, e.g. **Speed route · Hillsbrad Foothills (26-28)**.
+- Best route (or another guide) turns it off until you pick Speed route again on the Guides page; Settings → Route & line → **Follow the speed route** turns it off for good. Steps you can't do are passed over, and the live planner takes over when the route ends.
 - New: `/sl mapdump` saves every map's place in the world and the flight points from the game, for building routes.
 
 ## Guide styles
