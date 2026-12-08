@@ -7,6 +7,12 @@
 - The quest item button sits beside the card window.
 - Settings > Look > Layout switches back to the classic window and tracker.
 
+### New Guides menu and Settings
+- Both windows use the card look: rounded dark panels, gold accents, a sidebar with the selected page marked.
+- Settings: every option is a row with a short explanation and a switch; choices are side-by-side buttons. Essentials has the few things most players change.
+- Rarely changed options sit under "Advanced" at the bottom of each page. Search still finds every setting.
+- Guides menu: each entry is its own card that lights up under the mouse; the page you're on is the window title.
+
 ## Speed route (Undead, levels 1-60)
 - Guides page → **Speed route**: a whole route from 1 to 60 for Undead, found by Swift Leveler's own route simulator. It plays many complete routes through on the real map (walking, fights, drops, flights, zeppelins, Hearthstone, mount at 40) and keeps the fastest: 839 quests, including WoW Forever's Riverglades and Mount Hyjal.
 - About 178 hours to 60 in the model (an estimate, not a measured time; close to the real pace Swift Leveler recorded in Hillsbrad).

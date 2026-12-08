@@ -6,7 +6,9 @@ local GetItemCount, GetItemInfo, GetItemIcon, GetItemSpell = NS.API.GetItemCount
 local H = {}
 NS.Hub = H
 
-local ROWS, ROW_H = 13, 26
+local ROWS, ROW_H = 13, 31
+local TOP, NAV_W = 66, 150
+local LIST_X = NAV_W + 30
 local hub, rows, offset, items = nil, {}, 0, {}
 local section = "guides"
 local dungeonView, searchText = nil, ""
@@ -546,26 +548,33 @@ end
 local function updateRows()
   local maxOffset = math.max(0, #items - ROWS)
   if offset > maxOffset then offset = maxOffset end
+  local St = NS.Style
   for i = 1, ROWS do
     local row, it = rows[i], items[i + offset]
     if it then
       row.item = it
+      row.left:ClearAllPoints()
       if it.header then
-        row.left:SetFontObject("GameFontNormal")
-        row.left:SetText(it.header)
-        row.bg:SetColorTexture(0.12, 0.15, 0.21, 0.9)
+        row.left:SetFont(row.fontFile, 11, row.fontFlags)
+        row.left:SetText(St.Hex(St.GOLD) .. tostring(it.header):upper() .. "|r")
+        row.left:SetPoint("BOTTOMLEFT", 4, 6)
+        row.card:SetShown(false)
+        row:EnableMouse(it.onClick ~= nil or it.tip ~= nil)
       else
-        row.left:SetFontObject(it.small and "GameFontHighlightSmall" or "GameFontHighlight")
+        row.left:SetFont(row.fontFile, it.small and 11 or 13, row.fontFlags)
         row.left:SetText(it.text or "")
-        row.bg:SetColorTexture(1, 1, 1, (i % 2 == 0) and 0.03 or 0)
+        row.left:SetPoint("LEFT", 14, 0)
+        row.card:SetShown(not it.small)
+        row:EnableMouse(true)
       end
+      row.left:SetPoint("RIGHT", row, "RIGHT", (it.right and it.right ~= "") and -160 or -10, 0)
       row.right:SetText(it.right or "")
-      if row.sel then row.sel:SetShown(sel == i + offset) end
-      row.left:SetPoint("RIGHT", row, "RIGHT", (it.right and it.right ~= "") and -150 or -6, 0)
+      local hot = sel == i + offset
+      row.card:SetColor(unpack(hot and St.CARD_HOVER or St.CARD))
+      row.hot = hot
       row:Show()
     else
       row.item = nil
-      if row.sel then row.sel:Hide() end
       row:Hide()
     end
   end
@@ -577,61 +586,44 @@ function H.Refresh()
   wipe(items)
   local ok, err = pcall(builders[section])
   if not ok then items[#items + 1] = { text = RED .. "Error: " .. tostring(err) .. "|r" } end
-  for _, b in ipairs(hub.tabs) do
-    local on = b.key == section
-    b.text:SetTextColor(on and 0.35 or 0.75, on and 0.85 or 0.78, on and 1 or 0.82)
-    if b.SetBackdropColor then b:SetBackdropColor(on and 0.14 or 0.08, on and 0.2 or 0.1, on and 0.3 or 0.14, 1) end
-  end
+  for _, b in ipairs(hub.tabs) do b:SetSelected(b.key == section) end
   -- The search box: Lookup, and the Guides page once there are more than 5 imported guides.
   local searching = section == "lookup"
     or (section == "guides" and NS.GuideImport and NS.GuideImport.WantsSearch())
-  hub.search:SetShown(searching)
+  hub.search.holder:SetShown(searching)
   if searching and hub.searchFor ~= section then
     hub.searchFor = section
     hub.settingSearch = true
     hub.search:SetText(section == "lookup" and searchText or (H.guideFilter or ""))
     hub.settingSearch = false
   end
-  if hub.searchHint then
-    hub.searchHint:SetText(section == "guides" and L("Search imported guides: name, zone or level") or L("Search quests, NPCs, items, objects"))
-    hub.searchHint:SetShown(searching and (hub.search:GetText() or "") == "" and not hub.search:HasFocus())
-  end
+  hub.search.hint:SetText(section == "guides" and L("Search imported guides: name, zone or level") or L("Search quests, NPCs, items, objects"))
+  hub.search.SyncHint()
   hub.listTop:ClearAllPoints()
-  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", 118, searching and -64 or -36)
+  hub.listTop:SetPoint("TOPLEFT", hub, "TOPLEFT", LIST_X, searching and -(TOP + 34) or -TOP)
+  if hub.sectionTitle then
+    local name = section
+    for _, x in ipairs(SECTIONS) do if x[1] == section then name = L(x[2]) end end
+    hub.title:SetText(name)
+  end
   updateRows()
 end
 
 local function create()
-  local UI = NS.UI
-  hub = CreateFrame("Frame", "SwiftLevelerHub", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  hub:SetSize(580, 36 + 30 + ROWS * ROW_H + 26)
-  hub:SetFrameStrata("HIGH")
-  hub:SetPoint("CENTER")
+  local UI, St = NS.UI, NS.Style
+  hub = St.Window("SwiftLevelerHub", 740, TOP + ROWS * ROW_H + 44, "SWIFT LEVELER", L("Guides"))
+  hub.sectionTitle = true
   hub.swiftCentered = false
-  hub:SetMovable(true)
-  hub:EnableMouse(true)
-  hub:RegisterForDrag("LeftButton")
-  hub:SetScript("OnDragStart", hub.StartMoving)
-  hub:SetScript("OnDragStop", hub.StopMovingOrSizing)
-  hub:SetClampedToScreen(true)
-  UI.setBackdrop(hub, { 0.035, 0.045, 0.065, 0.96 }, { 0.16, 0.2, 0.28, 1 })
-  tinsert(UISpecialFrames, "SwiftLevelerHub")
   hub.themed = true
-
-  local title = hub:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  title:SetPoint("TOPLEFT", 12, -10)
-  title:SetText("|cff33ccffSwift|r Leveler")
-  local close = CreateFrame("Button", nil, hub, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 0, 0)
   -- Settings, one click away
-  local settings = UI.FlatButton(hub, "Settings", 70, { 0.55, 0.8, 1 })
-  settings:SetPoint("TOPRIGHT", -36, -8)
+  local settings = St.Button(hub, L("Settings"), 86, 26, "ghost")
+  settings:SetPoint("TOPRIGHT", -46, -20)
   settings:SetScript("OnClick", function() if NS.Settings then NS.Settings.Toggle("basics") end end)
   settings.tip = { "Settings", "All of Swift Leveler's options, page by page." }
 
   -- The pages, in three groups with a heading each: levelling, the world around you, your character.
   local GROUPS = {
-    { "Leveling", { "guides", "zones", "dungeons", "talents", "gear" } },
+    { "Leveling", { "guides", "zones", "dungeons", "talents", "gear", "grind" } },
     { "World", { "lookup", "rares", "explore", "travel" } },
     { "Character", { "collect", "professions", "shopping", "alts", "stats" } },
   }
@@ -647,38 +639,41 @@ local function create()
   for _, x in ipairs(SECTIONS) do if not placed[x[1]] then extra[#extra + 1] = x[1] end end
   if #extra > 0 then GROUPS[#GROUPS + 1] = { "More", extra, keys = extra } end
   hub.tabs = {}
-  local y = -34
+  local y = -TOP + 4
   for _, g in ipairs(GROUPS) do
     if #g.keys > 0 then
-      local head = hub:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-      head:SetPoint("TOPLEFT", 12, y - 2)
+      local head = St.Font(hub, 10, St.FAINT, "LEFT", "GameFontNormalSmall")
+      head:SetPoint("TOPLEFT", 26, y - 4)
       head:SetText(L(g[1]):upper())
-      head:SetTextColor(0.55, 0.62, 0.72)
-      y = y - 16
+      y = y - 20
       for _, k in ipairs(g.keys) do
-        local b = UI.FlatButton(hub, L(label[k]), 100)
-        b:SetHeight(21)
-        b:SetPoint("TOPLEFT", 10, y)
+        local b = St.Nav(hub, L(label[k]), NAV_W - 8)
+        b:SetHeight(25)
+        b:SetPoint("TOPLEFT", 14, y)
         b.key = k
         b:SetScript("OnClick", function() section = k offset = 0 dungeonView = nil H.Refresh() end)
         hub.tabs[#hub.tabs + 1] = b
         ordered[#ordered + 1] = { k, label[k] }
-        y = y - 23
+        y = y - 26
       end
-      y = y - 4
+      y = y - 6
     end
   end
   -- the gamepad's page switching follows the same order
   for i = #SECTIONS, 1, -1 do SECTIONS[i] = nil end
   for i, x in ipairs(ordered) do SECTIONS[i] = x end
   hub.tabsBottom = -y
-  if hub:GetHeight() and hub.tabsBottom + 8 > hub:GetHeight() then hub:SetHeight(hub.tabsBottom + 8) end
+  if hub.tabsBottom + 16 > hub:GetHeight() then hub:SetHeight(hub.tabsBottom + 16) end
+  local div = hub:CreateTexture(nil, "ARTWORK")
+  div:SetWidth(1)
+  div:SetPoint("TOPLEFT", NAV_W + 14, -TOP + 4)
+  div:SetPoint("BOTTOMLEFT", NAV_W + 14, 18)
+  div:SetColorTexture(1, 1, 1, 0.06)
 
-  local search = CreateFrame("EditBox", "SwiftLevelerHubSearch", hub, "InputBoxTemplate")
-  search:SetSize(300, 22)
-  search:SetPoint("TOPLEFT", 124, -36)
-  search:SetAutoFocus(false)
+  local search = St.Search(hub, "SwiftLevelerHubSearch", 360, "")
+  search.holder:SetPoint("TOPLEFT", LIST_X, -TOP)
   search:SetScript("OnTextChanged", function(self)
+    if self.SyncHint then self.SyncHint() end
     if hub.settingSearch then return end
     offset = 0
     if section == "guides" then
@@ -689,36 +684,24 @@ local function create()
       if section == "lookup" then H.Refresh() end
     end
   end)
-  search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  search.hint:SetPoint("LEFT", 6, 0)
-  hub.searchHint = search.hint
-  search:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
-  search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
-  search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   hub.search = search
-  if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.EditBox, search) end
+  hub.searchHint = search.hint
 
   hub.listTop = CreateFrame("Frame", nil, hub)
   hub.listTop:SetSize(1, 1)
   for i = 1, ROWS do
     local row = CreateFrame("Button", nil, hub)
-    row:SetHeight(ROW_H)
+    row:SetHeight(ROW_H - 4)
     row:SetPoint("TOPLEFT", hub.listTop, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("RIGHT", hub, "RIGHT", -10, 0)
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(0.3, 0.6, 1, 0.12)
-    row.left = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    row.left:SetPoint("LEFT", 6, 0)
-    row.left:SetPoint("RIGHT", -150, 0)
-    row.left:SetJustifyH("LEFT")
+    row:SetPoint("RIGHT", hub, "RIGHT", -22, 0)
+    row.card = St.Rounded(row, 8, St.CARD)
+    row.left = St.Font(row, 13, { 1, 1, 1, 0.95 })
+    row.left:SetPoint("LEFT", 14, 0)
+    row.left:SetPoint("RIGHT", -160, 0)
     row.left:SetWordWrap(false)
-    row.right = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.right:SetPoint("RIGHT", -6, 0)
-    row.right:SetJustifyH("RIGHT")
+    row.fontFile, row.fontFlags = select(1, row.left:GetFont()), select(3, row.left:GetFont())
+    row.right = St.Font(row, 11, St.DIM, "RIGHT")
+    row.right:SetPoint("RIGHT", -12, 0)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
       local it = self.item
@@ -737,6 +720,7 @@ local function create()
     row:SetScript("OnEnter", function(self)
       local it = self.item
       if not it then return end
+      if not it.header and not it.small then self.card:SetColor(unpack(St.CARD_HOVER)) end
       if it.tipFn then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local ok = pcall(it.tipFn, GameTooltip)
@@ -752,11 +736,10 @@ local function create()
         GameTooltip:Show()
       end
     end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
-    row.sel = row:CreateTexture(nil, "BORDER")
-    row.sel:SetAllPoints()
-    row.sel:SetColorTexture(0.3, 0.7, 1, 0.22)
-    row.sel:Hide()
+    row:SetScript("OnLeave", function(self)
+      if not self.hot then self.card:SetColor(unpack(St.CARD)) end
+      GameTooltip_Hide()
+    end)
     rows[i] = row
   end
   hub:EnableMouseWheel(true)
@@ -764,12 +747,10 @@ local function create()
     offset = math.max(0, offset - delta * 3)
     updateRows()
   end)
-  hub.scrollText = hub:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  hub.scrollText:SetPoint("BOTTOMRIGHT", -12, 8)
-  hub.scrollText:SetTextColor(0.55, 0.6, 0.68)
-  local hint = hub:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  hint:SetPoint("BOTTOMLEFT", 12, 8)
-  hint:SetTextColor(0.55, 0.6, 0.68)
+  hub.scrollText = NS.Style.Font(hub, 11, NS.Style.FAINT, "RIGHT")
+  hub.scrollText:SetPoint("BOTTOMRIGHT", -22, 14)
+  local hint = NS.Style.Font(hub, 11, NS.Style.FAINT)
+  hint:SetPoint("BOTTOMLEFT", LIST_X, 14)
   hint:SetText("Scroll to see more. Click a row to be guided.")
   hub.hint = hint
 

@@ -119,10 +119,10 @@ local OPTIONS = {
 -- Pages. Every option sits on the page of its heading above; a few move to the page where
 -- players look for them, and the most used also show on Basics.
 local PAGES = {
-  { "basics", "Basics", "The few things most players change." },
+  { "basics", "Essentials", "The few things most players change." },
   { "quests", "Quests", "Accepting, handing in and choosing quests." },
   { "route", "Route & line", "How the guide gets you there, and the line on the ground." },
-  { "look", "Look", "Windows, colours and fonts." },
+  { "look", "Look", "Layout, motion and the window." },
   { "items", "Items & vendors", "Selling, repairing, bags and gear." },
   { "screen", "Screen & maps", "Markers, buttons, alerts and map icons." },
   { "group", "Group & more", "Party, friends and recording." },
@@ -186,240 +186,277 @@ local function onChange(o)
   if o.after then o.after() end
 end
 
-local SIDE_W, CONTENT_W, COLW, ROWH = 130, 560, 280, 22
+-- Rarely changed settings: kept under "Advanced" on their page (search still finds them).
+local ADV = {}
+for _, k in ipairs({ "tomtom", "learnPaths", "usePaths", "usePolestarNav", "avoidEnemyTowns", "transitAlerts", "exactLine",
+  "markTracker", "useSPF", "hideLineInArea", "questStage", "localNames", "autoRoute", "recordJourney", "guildRepair",
+  "disenchantButton", "markQuestMobs", "followEUI", "revealMap", "showBorder", "showHeader", "mapRares", "mapTreasure",
+  "mapServices", "miniMarkers", "mapCoords", "far", "hideErrors", "recorder", "bgRelease", "declineGuild", "declineDuels",
+  "declineInvites", "trackerHideCombat", "tracker", "guideTabs", "gameOnFlights", "zoneArt", "partyPanel", "craftHelper",
+  "fastLoot", "lineEta", "acceptOnGuide", "autoDrop", "xpBarMark", "miniTrail", "flightTimer", "extraButtons",
+  "skin", "scheme", "opacity", "windowStyle", "frameWidth", "font", "trackerSize", "lineTilt", "lineFit" }) do ADV[k] = true end
+-- Choices on Essentials, taken from their own pages.
+local ESSENTIAL_CHOICES = { "guide", "layout", "lineStyle" }
+local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", layout = "cards",
+  windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest", trackerSize = "normal" }
+
+local St = NS.Style
+local WIN_W, WIN_H, NAV_W, TOP = 740, 540, 160, 66
+local CW = WIN_W - NAV_W - 30 - 24
 local page = "basics"
+local openAdv = {}
 
 local function pageOf(o, head)
   return MOVE[o.key] or HEAD_PAGE[head] or "basics"
 end
 
--- One checkbox for option o (an option can show on two pages: one box each, same setting).
-local function makeCheck(o, parent)
-  local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-  cb:SetSize(22, 22)
-  local label = type(cb.Text) == "table" and cb.Text or type(cb.text) == "table" and cb.text
-  if not label then
-    label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+local function cardRow(h)
+  local r = CreateFrame("Button", nil, panel.body)
+  r:SetSize(CW, h)
+  r.bg = St.Rounded(r, 9, St.CARD)
+  r:SetScript("OnLeave", function(self) self.bg:SetColor(unpack(St.CARD)) GameTooltip_Hide() end)
+  return r
+end
+
+-- A setting with a switch: the whole row toggles it.
+local function toggleRow(o)
+  local r = cardRow(o.tip and 48 or 38)
+  r.title = St.Font(r, 13, { 1, 1, 1, 0.95 })
+  r.title:SetPoint(o.tip and "TOPLEFT" or "LEFT", 14, o.tip and -9 or 0)
+  r.title:SetPoint("RIGHT", -64, 0)
+  r.title:SetWordWrap(false)
+  r.title:SetText(o.text)
+  if o.tip then
+    r.tip = St.Font(r, 11, St.FAINT)
+    r.tip:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -4)
+    r.tip:SetPoint("RIGHT", -64, 0)
+    r.tip:SetWordWrap(false)
+    r.tip:SetText(o.tip)
   end
-  label:SetFontObject("GameFontHighlight")
-  label:SetText(o.text)
-  if label.SetWidth then label:SetWidth(COLW - 30) end
-  if label.SetWordWrap then label:SetWordWrap(false) end
-  if label.SetJustifyH then label:SetJustifyH("LEFT") end
-  cb:SetScript("OnClick", function(self)
-    SwiftLevelerDB[o.key] = self:GetChecked() and true or false
+  r.switch = St.Switch(r, function() return isOn(o) end, function(v)
+    SwiftLevelerDB[o.key] = v and true or false
     onChange(o)
     S.Refresh()
   end)
-  cb:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(o.text, 1, 1, 1)
-    if o.tip then GameTooltip:AddLine(o.tip, nil, nil, nil, true) end
-    GameTooltip:Show()
+  r.switch:SetPoint("RIGHT", -14, 0)
+  r.Activate = function() r.switch:Toggle() end
+  r:SetScript("OnClick", r.Activate)
+  r:SetScript("OnEnter", function(self)
+    self.bg:SetColor(unpack(St.CARD_HOVER))
+    if o.tip then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(o.text, 1, 1, 1)
+      GameTooltip:AddLine(o.tip, nil, nil, nil, true)
+      GameTooltip:Show()
+    end
   end)
-  cb:SetScript("OnLeave", GameTooltip_Hide)
-  cb.opt = o
-  if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.Checkbox, cb) end
-  panel.checks[#panel.checks + 1] = cb
-  return cb
+  r.opt, r.key, r.search = o, o.key, (o.text .. " " .. (o.tip or "")):lower()
+  return r
 end
 
-local function makeChoiceRow(c, parent)
-  local pageKey, label, key, choices, after, action = c[1], c[2], c[3], c[4], c[5], c[6]
-  local row = CreateFrame("Frame", nil, parent)
-  row:SetSize(CONTENT_W, 24)
-  local l = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  l:SetPoint("LEFT", 0, 0)
-  l:SetText("|cff8899aa" .. label:upper() .. "|r")
-  local x, line = 96, 0
-  row.key, row.buttons = key, {}
-  for _, ch in ipairs(choices) do
-    -- more choices than fit on one line wrap onto the next
-    if x + 100 > CONTENT_W then x, line = 96, line + 1 end
-    local b = NS.UI.FlatButton(row, ch[2], 100)
-    b:SetPoint("TOPLEFT", x, -line * 26)
-    b.value = ch[1]
-    b:SetScript("OnClick", function()
-      -- action rows run something (nothing to keep)
-      if not action then SwiftLevelerDB[key] = ch[1] end
-      if after then after(ch[1]) end
-      S.Refresh()
-    end)
-    row.buttons[#row.buttons + 1] = b
-    x = x + 106
-  end
-  row.h = 28 + line * 26
-  row:SetHeight(24 + line * 26)
-  l:ClearAllPoints()
-  l:SetPoint("TOPLEFT", 0, -5)
-  panel.choiceRows[#panel.choiceRows + 1] = row
-  return row
+-- A setting with a few choices, side by side.
+local function choiceRow(c)
+  local label, key, choices, after, action = c[2], c[3], c[4], c[5], c[6]
+  local r = cardRow(46)
+  r.title = St.Font(r, 13, { 1, 1, 1, 0.95 })
+  r.title:SetPoint("LEFT", 14, 0)
+  r.title:SetText(label)
+  local w = math.min(#choices * 86, CW - 150)
+  r.seg = St.Segmented(r, choices, function()
+    local v = SwiftLevelerDB[key]
+    if v == nil then v = CHOICE_DEFAULT[key] end
+    return v
+  end, function(v)
+    if not action then SwiftLevelerDB[key] = v end
+    if after then after(v) end
+    S.Refresh()
+  end, w, action)
+  r.seg:SetPoint("RIGHT", -10, 0)
+  r.Activate = function() if not action then r.seg:Next() end end
+  r:SetScript("OnEnter", function(self) self.bg:SetColor(unpack(St.CARD_HOVER)) end)
+  r.key, r.search = key, label:lower()
+  return r
+end
+
+local function advRow(pg)
+  local r = CreateFrame("Button", nil, panel.body)
+  r:SetSize(CW, 30)
+  r.text = St.Font(r, 12, St.GOLD)
+  r.text:SetPoint("LEFT", 4, 0)
+  r.line = r:CreateTexture(nil, "ARTWORK")
+  r.line:SetHeight(1)
+  r.line:SetPoint("LEFT", r.text, "RIGHT", 10, 0)
+  r.line:SetPoint("RIGHT")
+  r.line:SetColorTexture(1, 1, 1, 0.08)
+  r.Activate = function() openAdv[pg] = not openAdv[pg] S.Relayout() end
+  r:SetScript("OnClick", r.Activate)
+  r:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 0.92, 0.6) end)
+  r:SetScript("OnLeave", function(self) self.text:SetTextColor(St.GOLD[1], St.GOLD[2], St.GOLD[3]) end)
+  return r
 end
 
 -- Lay out the current page (or, while searching, every match).
 local function relayout()
   local filter = (panel.search:GetText() or ""):lower()
-  for _, w in ipairs(panel.all) do w:Hide() end
-  local y = 0
   local searching = filter ~= ""
-  panel.pageTitle:SetText(searching and ("Results for \"" .. filter .. "\"") or panel.pageName[page])
-  panel.pageNote:SetText(searching and "" or panel.pageDesc[page])
-  if not searching then
-    for _, row in ipairs(panel.rowsByPage[page] or {}) do
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
-      row:Show()
-      y = y + (row.h or 28)
-    end
-    if y > 0 then y = y + 8 end
-  end
-  local list = {}
+  for _, w in ipairs(panel.all) do w:Hide() end
+  for _, n in ipairs(panel.navs) do n:SetSelected(not searching and n.key == page) end
+  local list, seen = {}, {}
   if searching then
-    local seen = {}
-    for _, cb in ipairs(panel.checks) do
-      local o = cb.opt
-      if not seen[o.key] and (o.text:lower():find(filter, 1, true) or (o.tip and o.tip:lower():find(filter, 1, true))) then
-        seen[o.key] = true
-        list[#list + 1] = cb
+    for _, pg in ipairs(PAGES) do
+      for _, r in ipairs(panel.pageRows[pg[1]] or {}) do
+        if r.search and not seen[r.key] and r.search:find(filter, 1, true) then seen[r.key] = true list[#list + 1] = r end
       end
     end
+    panel.pageTitle:SetText(("Results for \"%s\""):format(filter))
+    panel.pageNote:SetText(#list == 0 and "No setting matches." or ("%d setting%s"):format(#list, #list == 1 and "" or "s"))
   else
-    list = panel.checksByPage[page] or {}
+    panel.pageTitle:SetText(panel.pageName[page])
+    panel.pageNote:SetText(panel.pageDesc[page])
+    local rows, adv = panel.pageRows[page] or {}, {}
+    for _, r in ipairs(rows) do
+      if r.adv then adv[#adv + 1] = r else list[#list + 1] = r end
+    end
+    if #adv > 0 then
+      local a = panel.advRows[page]
+      a.text:SetText(("Advanced  (%d)  %s"):format(#adv, openAdv[page] and "-" or "+"))
+      list[#list + 1] = a
+      if openAdv[page] then for _, r in ipairs(adv) do list[#list + 1] = r end end
+    end
   end
-  local half = math.ceil(#list / 2)
-  for i, cb in ipairs(list) do
-    local col = (i > half) and 1 or 0
-    local r = (i > half) and (i - half - 1) or (i - 1)
-    cb:ClearAllPoints()
-    cb:SetPoint("TOPLEFT", panel.body, "TOPLEFT", col * COLW, -(y + r * ROWH))
-    cb:Show()
+  local y = 0
+  for _, r in ipairs(list) do
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", panel.body, "TOPLEFT", 0, -y)
+    r:Show()
+    y = y + r:GetHeight() + 6
   end
-  if #list == 0 and searching then
-    panel.pageNote:SetText("No setting matches.")
-  end
-  for _, b in ipairs(panel.tabs) do
-    local on = not searching and b.key == page
-    if b.text then b.text:SetTextColor(on and 0.3 or 0.85, on and 0.85 or 0.85, on and 1 or 0.85) end
-    b:SetAlpha(on and 1 or 0.75)
-  end
+  panel.visible = list
+  panel.body:SetHeight(math.max(1, y))
+  panel.maxScroll = math.max(0, y - panel.scroll:GetHeight())
+  if not panel.keepScroll then panel.scroll:SetVerticalScroll(0) end
+  panel.keepScroll = nil
+  S.UpdateScrollBar()
+end
+S.Relayout = function() panel.keepScroll = true relayout() end
+
+function S.UpdateScrollBar()
+  local sb = panel.scrollBar
+  local viewH = panel.scroll:GetHeight() or 1
+  local total = viewH + (panel.maxScroll or 0)
+  if (panel.maxScroll or 0) <= 0 then sb:Hide() return end
+  sb:Show()
+  local h = math.max(24, viewH * viewH / total)
+  local off = (panel.scroll:GetVerticalScroll() or 0) / panel.maxScroll * (viewH - h)
+  sb:SetHeight(h)
+  sb:ClearAllPoints()
+  sb:SetPoint("TOPRIGHT", panel.scroll, "TOPRIGHT", 12, -off)
 end
 
 local function create()
-  panel = CreateFrame("Frame", "SwiftLevelerSettings", UIParent, "BackdropTemplate")
-  panel:SetSize(SIDE_W + CONTENT_W + 40, 470)
-  panel:SetPoint("CENTER")
+  panel = St.Window("SwiftLevelerSettings", WIN_W, WIN_H, "SWIFT LEVELER", "Settings")
   panel:SetFrameStrata("FULLSCREEN_DIALOG")
-  panel:SetMovable(true)
-  panel:EnableMouse(true)
-  panel:RegisterForDrag("LeftButton")
-  panel:SetScript("OnDragStart", panel.StartMoving)
-  panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-  panel:SetClampedToScreen(true)
-  NS.UI.setBackdrop(panel, { 0.05, 0.06, 0.09, 0.96 }, { 0.2, 0.6, 0.9, 0.8 })
-  tinsert(UISpecialFrames, "SwiftLevelerSettings")
+  panel:HookScript("OnShow", function() C_Timer.After(0, function() if panel:IsShown() then S.Relayout() end end) end)
 
-  local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  title:SetPoint("TOPLEFT", 14, -12)
-  title:SetText("|cff33ccffSwift Leveler|r settings")
-  local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 0, 0)
-
-  local search = CreateFrame("EditBox", "SwiftLevelerSettingsSearch", panel, "InputBoxTemplate")
-  search:SetSize(180, 20)
-  search:SetPoint("TOPRIGHT", -40, -12)
-  search:SetAutoFocus(false)
-  search:SetScript("OnTextChanged", function() relayout() end)
-  search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
-  local sl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  sl:SetPoint("RIGHT", search, "LEFT", -8, 0)
-  sl:SetText("Search")
+  local search = St.Search(panel, "SwiftLevelerSettingsSearch", 220, "Search settings")
+  search.holder:SetPoint("TOPRIGHT", -46, -20)
+  search:SetScript("OnTextChanged", function(self) self.SyncHint() relayout() end)
   panel.search = search
-  if NS.EUIS and SwiftLevelerDB.followEUI ~= false then pcall(NS.EUIS.EditBox, search) end
 
   -- sidebar
-  panel.tabs, panel.pageName, panel.pageDesc = {}, {}, {}
+  panel.navs, panel.pageName, panel.pageDesc = {}, {}, {}
   for i, pg in ipairs(PAGES) do
-    local b = NS.UI.FlatButton(panel, pg[2], SIDE_W - 10)
-    b:SetHeight(24)
-    b:SetPoint("TOPLEFT", 10, -44 - (i - 1) * 28)
+    local b = St.Nav(panel, pg[2], NAV_W - 8)
+    b:SetPoint("TOPLEFT", 14, -TOP - (i - 1) * 32)
     b.key = pg[1]
     b:SetScript("OnClick", function()
       page = pg[1]
       panel.search:SetText("")
+      panel.search:ClearFocus()
       relayout()
     end)
-    panel.tabs[i] = b
+    panel.navs[i] = b
     panel.pageName[pg[1]], panel.pageDesc[pg[1]] = pg[2], pg[3]
   end
+  local div = panel:CreateTexture(nil, "ARTWORK")
+  div:SetWidth(1)
+  div:SetPoint("TOPLEFT", NAV_W + 14, -TOP + 4)
+  div:SetPoint("BOTTOMLEFT", NAV_W + 14, 18)
+  div:SetColorTexture(1, 1, 1, 0.06)
 
-  -- page heading and body
-  panel.pageTitle = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  panel.pageTitle:SetPoint("TOPLEFT", SIDE_W + 14, -46)
-  panel.pageNote = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  panel.pageNote:SetPoint("TOPLEFT", panel.pageTitle, "BOTTOMLEFT", 0, -3)
-  panel.body = CreateFrame("Frame", nil, panel)
-  panel.body:SetPoint("TOPLEFT", SIDE_W + 14, -86)
-  panel.body:SetSize(CONTENT_W, 1)
+  -- page heading, then the rows in a scrolling area
+  local x = NAV_W + 30
+  panel.pageTitle = St.Font(panel, 15, { 1, 1, 1 })
+  panel.pageTitle:SetPoint("TOPLEFT", x, -TOP)
+  panel.pageNote = St.Font(panel, 11, St.FAINT)
+  panel.pageNote:SetPoint("TOPLEFT", panel.pageTitle, "BOTTOMLEFT", 0, -4)
+  local scroll = CreateFrame("ScrollFrame", nil, panel)
+  scroll:SetPoint("TOPLEFT", x, -TOP - 44)
+  scroll:SetPoint("BOTTOMRIGHT", -24, 18)
+  panel.body = CreateFrame("Frame", nil, scroll)
+  panel.body:SetSize(CW, 1)
+  scroll:SetScrollChild(panel.body)
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local v = math.max(0, math.min(panel.maxScroll or 0, (self:GetVerticalScroll() or 0) - delta * 48))
+    self:SetVerticalScroll(v)
+    S.UpdateScrollBar()
+  end)
+  panel.scroll = scroll
+  local sb = panel:CreateTexture(nil, "OVERLAY")
+  sb:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\round")
+  sb:SetWidth(4)
+  sb:SetVertexColor(1, 1, 1, 0.18)
+  panel.scrollBar = sb
 
-  panel.checks, panel.choiceRows, panel.all = {}, {}, {}
-  panel.checksByPage, panel.rowsByPage = {}, {}
-  local byKey = {}
+  -- every row, on its page (Essentials gets its own copies)
+  panel.all, panel.pageRows, panel.advRows, panel.switches, panel.segs = {}, {}, {}, {}, {}
+  local function add(pg, r, adv)
+    r.adv = adv and true or false
+    panel.pageRows[pg] = panel.pageRows[pg] or {}
+    table.insert(panel.pageRows[pg], r)
+    panel.all[#panel.all + 1] = r
+    if type(r.switch) == "table" then panel.switches[#panel.switches + 1] = r.switch end
+    if type(r.seg) == "table" then panel.segs[#panel.segs + 1] = r.seg end
+  end
+  local byKey, choiceByKey = {}, {}
+  for _, c in ipairs(CHOICES) do
+    if c[1] ~= "basics" then
+      add(c[1], choiceRow(c), ADV[c[3]])
+      choiceByKey[c[3]] = choiceByKey[c[3]] or c
+    end
+  end
+  for _, k in ipairs(ESSENTIAL_CHOICES) do
+    if choiceByKey[k] then add("basics", choiceRow(choiceByKey[k]), false) end
+  end
   local head
   for _, o in ipairs(OPTIONS) do
-    if o.head then
-      head = o.head
+    if o.head then head = o.head
     else
       byKey[o.key] = o
-      local pg = pageOf(o, head)
-      local cb = makeCheck(o, panel.body)
-      panel.checksByPage[pg] = panel.checksByPage[pg] or {}
-      table.insert(panel.checksByPage[pg], cb)
-      panel.all[#panel.all + 1] = cb
+      add(pageOf(o, head), toggleRow(o), ADV[o.key])
     end
   end
-  panel.checksByPage.basics = panel.checksByPage.basics or {}
   for _, k in ipairs(BASICS) do
-    local o = byKey[k]
-    if o then
-      local cb = makeCheck(o, panel.body)
-      table.insert(panel.checksByPage.basics, cb)
-      panel.all[#panel.all + 1] = cb
-    end
+    if byKey[k] then add("basics", toggleRow(byKey[k]), false) end
   end
-  for _, c in ipairs(CHOICES) do
-    local row = makeChoiceRow(c, panel.body)
-    panel.rowsByPage[c[1]] = panel.rowsByPage[c[1]] or {}
-    table.insert(panel.rowsByPage[c[1]], row)
-    panel.all[#panel.all + 1] = row
-  end
-  -- tall enough for the fullest page
-  local most = 0
   for _, pg in ipairs(PAGES) do
-    local rows, rh = #(panel.rowsByPage[pg[1]] or {}), 0
-    for _, r in ipairs(panel.rowsByPage[pg[1]] or {}) do rh = rh + (r.h or 28) end
-    local h = rh + (rows > 0 and 8 or 0) + math.ceil(#(panel.checksByPage[pg[1]] or {}) / 2) * ROWH
-    most = math.max(most, h)
+    local a = advRow(pg[1])
+    panel.advRows[pg[1]] = a
+    panel.all[#panel.all + 1] = a
   end
-  panel:SetHeight(math.max(44 + #PAGES * 28 + 20, 96 + most + 20))
   relayout()
 
-  -- Gamepad: D-pad moves between options, A toggles, B closes.
+  -- Gamepad: D-pad moves, A changes the setting, LB/RB switch pages, B closes.
   if panel.EnableGamePadButton then
-    local selBox = panel:CreateTexture(nil, "BACKGROUND")
-    selBox:SetColorTexture(0.3, 0.7, 1, 0.25)
-    selBox:Hide()
     local idx = 0
     panel:EnableGamePadButton(true)
     panel:SetScript("OnGamePadButtonDown", function(self, button)
-      local vis = {}
-      for _, cb in ipairs(panel.checks) do if cb:IsShown() then vis[#vis + 1] = cb end end
-      if button == "PADDDOWN" or button == "PADDUP" or button == "PADDLEFT" or button == "PADDRIGHT" then
-        local step = (button == "PADDDOWN" and 1) or (button == "PADDUP" and -1) or (button == "PADDRIGHT" and math.ceil(#vis / 2)) or -math.ceil(#vis / 2)
-        idx = math.max(1, math.min(#vis, idx + step))
-      elseif button == "PAD1" then
-        local cb = vis[idx]
-        if cb then cb:Click() end
+      local vis = panel.visible or {}
+      local old = vis[idx]
+      if button == "PADDDOWN" then idx = math.min(#vis, idx + 1)
+      elseif button == "PADDUP" then idx = math.max(1, idx - 1)
+      elseif button == "PAD1" then local r = vis[idx] if r and r.Activate then r.Activate() end return
       elseif button == "PADRSHOULDER" or button == "PADLSHOULDER" then
         local i = 1
         for k, pg in ipairs(PAGES) do if pg[1] == page then i = k end end
@@ -427,34 +464,20 @@ local function create()
         if i < 1 then i = #PAGES elseif i > #PAGES then i = 1 end
         page, idx = PAGES[i][1], 0
         relayout()
-      elseif button == "PAD2" then
-        panel:Hide() return
-      else
         return
-      end
-      local cb = vis[idx]
-      if cb then
-        selBox:ClearAllPoints()
-        selBox:SetPoint("TOPLEFT", cb, "TOPLEFT", -2, 1)
-        selBox:SetSize(COLW - 6, ROWH)
-        selBox:Show()
-      end
+      elseif button == "PAD2" then panel:Hide() return
+      else return end
+      if old and old.bg then old.bg:SetColor(unpack(St.CARD)) end
+      local r = vis[idx]
+      if r and r.bg then r.bg:SetColor(unpack(St.CARD_HOVER)) end
     end)
   end
 end
 
 function S.Refresh()
   if not panel then return end
-  for _, cb in ipairs(panel.checks) do cb:SetChecked(isOn(cb.opt)) end
-  for _, row in ipairs(panel.choiceRows) do
-    local cur = SwiftLevelerDB[row.key]
-    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", layout = "cards", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest" })[row.key] end
-    for _, b in ipairs(row.buttons) do
-      local on = cur == b.value
-      if b.text then b.text:SetTextColor(on and 0.3 or 0.8, on and 0.85 or 0.8, on and 1 or 0.8) end
-      b:SetAlpha(on and 1 or 0.65)
-    end
-  end
+  for _, sw in ipairs(panel.switches) do sw:Sync() end
+  for _, sg in ipairs(panel.segs) do sg:Sync() end
 end
 
 -- Open on a page ("basics", "quests", "route", "look", "items", "screen", "group").
