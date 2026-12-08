@@ -65,6 +65,7 @@ local function hideAll()
   if not frame then return end
   for i = 1, N do marks[i]:Hide() glows[i]:Hide() end
   if hideStaticFn then hideStaticFn() end
+  if G.HideCheckUI then G.HideCheckUI() end
   endRing:Hide()
   beam:Hide()
   label:Hide()
@@ -274,6 +275,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     local d = math.sqrt(tdx * tdx + tdy * tdy)
     if d > 20 then axesOk = math.abs(ex - tdx) + math.abs(ey - tdy) < math.max(10, d * 0.1) end
   end
+  G.axesOk = axesOk
   -- world (x north, y west) to "x yards right, z yards ahead of you", and the height step
   local function relOf(p)
     local nx, wy = p.x - here.x, p.y - here.y
@@ -297,12 +299,18 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   local used, usedL = 0, 0
   local waveAt = prog + (calm and -100 or ((t * 22) % 45))
   local scr = {}
+  local chainZ = uz
   for i = math.max(1, pi_ - 2), #marks do
     local m = marks[i]
     if m.s > prog + AHEAD then break end
     local a = alphaAt(m.s)
+    -- the ground right under the mark (the route only knows heights at its corners), going on
+    -- from the last mark's so stairs and floors are followed, not jumped
+    local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(m.c, m.x, m.y, m.z or chainZ)
+    if gz then chainZ = gz elseif m.z then chainZ = m.z end
     if a > 0.01 and m.c == here.c then
       local x, z, ground = relOf(m)
+      if gz and uz then ground = math.max(-12, math.min(12, gz - uz)) end
       local sx, sy, scale = project(x, z, camBack, camUp, w, h, ground)
       if sx and sx > -80 and sx < w + 80 and sy > -80 and sy < h + 80 then
         scr[#scr + 1] = { sx, sy, scale, a, m }
@@ -387,6 +395,8 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       if tn.s > prog + 0.5 and tn.s < prog + AHEAD + 30 and not tn.stop and tn.c == here.c then
         shown = shown + 1
         local x, z, ground = relOf(tn)
+        local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(tn.c, tn.x, tn.y, tn.z or uz)
+        if gz and uz then ground = math.max(-12, math.min(12, gz - uz)) end
         local sx, sy, scale = project(x, z, camBack, camUp, w, h, ground)
         if sx and sx > -60 and sx < w + 60 then
           beams = beams + 1
@@ -418,24 +428,43 @@ end
 -- that we work out how far the camera is turned from your facing and how far it tilts, so the
 -- line is drawn where the route really is, even while you swing the camera around.
 ---------------------------------------------------------------------------------------------
-local cal = { yaw = 0, pitch = nil, seen = -1e9, placedAt = -1e9 }
+local cal = { yaw = 0, pitch = nil, zs = nil, seen = -1e9, placedAt = -1e9, phase = "far",
+  reads = 0, err = nil, errNear = nil, errFar = nil, lastErr = nil, tried = false }
 G.cal = cal
+
+-- The camera settings the line uses when the game's marker can't tell us: your own calibration
+-- (/sl calibrate), or the usual ones.
+local function manualPitch()
+  return PITCH + math.rad(tonumber(SwiftLevelerDB and SwiftLevelerDB.lineTilt) or 0)
+end
+local function manualDist()
+  local v = tonumber(SwiftLevelerDB and SwiftLevelerDB.lineDist)
+  return (v and v >= 0.3 and v <= 1.6) and v or 1
+end
+G.ManualPitch, G.ManualDist = manualPitch, manualDist
 
 local function navReady()
   return type(C_Navigation) == "table" and type(C_Navigation.GetFrame) == "function"
     and C_Map and C_Map.SetUserWaypoint and C_Map.GetMapPosFromWorldPos and C_Map.GetBestMapForUnit
     and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
 end
+G.NavReady = navReady
 
+-- Measuring runs for the exact line, and for the accuracy check (which measures even with the
+-- exact line off, to show how far the plain guess is).
 local function calOn()
   local db = SwiftLevelerDB
-  -- our own marker would move the map pin you asked for, so not while that's on
-  return db and db.exactLine ~= false and not db.blizzardPin and navReady()
+  if not db or db.blizzardPin or not navReady() then return false end
+  return db.exactLine ~= false or G.checkMode
+end
+local function calApplies()
+  return SwiftLevelerDB and SwiftLevelerDB.exactLine ~= false and not G.calMode
 end
 
 local function hideBlizzardMarker(hide)
   if SuperTrackedFrame and SuperTrackedFrame.SetAlpha then
-    pcall(SuperTrackedFrame.SetAlpha, SuperTrackedFrame, hide and 0 or 1)
+    -- the accuracy check shows the game's own marker next to ours
+    pcall(SuperTrackedFrame.SetAlpha, SuperTrackedFrame, (hide and not G.checkMode) and 0 or 1)
   end
 end
 
@@ -444,14 +473,23 @@ function G.StopExact()
     if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
     hideBlizzardMarker(false)
   end
-  cal.ours, cal.placed, cal.yaw, cal.pitch = nil, nil, 0, nil
+  cal.ours, cal.placed, cal.yaw, cal.pitch, cal.zs = nil, nil, 0, nil, nil
 end
 
--- Put our marker on `pt` (a world point with height z, or nil).
-local function placeMarker(pt, now)
-  if now - cal.placedAt < 1 then return end
+-- Height of the ground at a world point, from the walking maps (nil when not known).
+local function groundZ(pt, refZ)
+  if not pt or not pt.x then return nil end
+  if NS.Paths and NS.Paths.GroundAt then return NS.Paths.GroundAt(pt.c, pt.x, pt.y, refZ or pt.z) end
+  return pt.z
+end
+
+-- Put our marker on `pt` (a world point with height z, or nil). `phase` says which one it is:
+-- "near" (about 12 yd ahead: tells the camera's real distance) or "far" (20+ yd: its turn and tilt).
+local function placeMarker(pt, now, phase)
+  if now - cal.placedAt < 0.8 then return end
   -- a waypoint you set yourself stays yours
-  if not cal.ours and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then return end
+  if not cal.ours and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then cal.blocked = true return end
+  cal.blocked = nil
   local m = C_Map.GetBestMapForUnit("player")
   if not m then return end
   local ok, mid, mp = pcall(C_Map.GetMapPosFromWorldPos, pt.c, CreateVector2D(pt.x, pt.y), m)
@@ -462,7 +500,10 @@ local function placeMarker(pt, now)
   if not pcall(C_Map.SetUserWaypoint, point) then return end
   pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
   hideBlizzardMarker(true)
-  cal.ours, cal.placed, cal.placedAt = true, { c = pt.c, x = pt.x, y = pt.y, z = pt.z }, now
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  local z = groundZ(pt, pt.z or uz) or pt.z
+  cal.ours, cal.placed, cal.placedAt, cal.phase = true, { c = pt.c, x = pt.x, y = pt.y, z = z }, now, phase or "far"
+  cal.tried = true
 end
 
 -- Where the game draws our marker, in this frame's units (from its bottom-left), or nil.
@@ -475,25 +516,54 @@ local function markerOnScreen()
   local k = (nf:GetEffectiveScale() or 1) / (frame:GetEffectiveScale() or 1)
   return cx * k - (frame:GetLeft() or 0), cy * k - (frame:GetBottom() or 0)
 end
+G.MarkerOnScreen = function() if frame then return markerOnScreen() end end
 
--- Work out the camera's turn (yaw, from your facing) and tilt from where the marker is drawn.
-local function calibrate(now, facing, zoom, w, h)
+-- Where our own sums put the marker's spot, with the camera as the line now uses it.
+local function predict(pt, facing, zoom, pitch, yaw, w, h)
+  local ox, oy = NS.UI.Offset(pt)
+  if not ox then return nil end
+  local d = math.sqrt(ox * ox + oy * oy)
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  local ground = (pt.z and uz) and math.max(-15, math.min(15, pt.z - uz)) or 0
+  local r = math.atan2(-ox, -oy) - facing - yaw
+  local cb, cu = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local sx, sy = project(-math.sin(r) * d, math.cos(r) * d, cb, cu, w, h, ground)
+  return sx, sy, d, ground
+end
+G.Predict = predict
+G._project = project
+
+-- Work out the camera from where the marker is drawn: its turn (yaw, from your facing) and tilt
+-- from the far marker, and its real distance (walls and slopes pull it in closer than your zoom
+-- setting) from the near one. Also keeps how far the line was off (for the report and the check).
+local function calibrate(now, facing, zoomSet, w, h)
   if not cal.placed then return end
   local sx, sy = markerOnScreen()
   if not sx then return end
+  cal.lastSeen = now
+  local applies = calApplies()
+  local pitchNow = (applies and cal.pitch) or manualPitch()
+  local zsNow = (applies and cal.zs) or manualDist()
+  local yawNow = applies and cal.yaw or 0
+  local px, py, d, ground = predict(cal.placed, facing, zoomSet * zsNow, pitchNow, yawNow, w, h)
+  if not px or d < 7 then return end
+  -- how far off the line was just now, in pixels at a 1080-high screen
+  local e = math.sqrt((px - sx) ^ 2 + (py - sy) ^ 2) * 1080 / h
+  cal.lastErr, cal.reads, cal.errAt = e, cal.reads + 1, now
+  cal.err = cal.err and (cal.err * 0.9 + e * 0.1) or e
+  if cal.phase == "near" then cal.errNear = cal.errNear and (cal.errNear * 0.85 + e * 0.15) or e
+  else cal.errFar = cal.errFar and (cal.errFar * 0.85 + e * 0.15) or e end
+  cal.mx, cal.my, cal.qx, cal.qy = sx, sy, px, py
+  if not applies then cal.seen = now return end
   local ox, oy = NS.UI.Offset(cal.placed)
-  if not ox then return end
-  local d = math.sqrt(ox * ox + oy * oy)
-  if d < 8 then return end                          -- too close to tell the angles apart
   local bearing = math.atan2(-ox, -oy)
-  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
-  local ground = (cal.placed.z and uz) and math.max(-15, math.min(15, cal.placed.z - uz)) or 0
-  local pitch = cal.pitch or (PITCH + math.rad(tonumber(SwiftLevelerDB.lineTilt) or 0))
-  local function at(yaw, pt)
+  local function at(yaw, pt, zs)
     local r = bearing - facing - yaw
-    local cb, cu = zoom * math.cos(pt), zoom * math.sin(pt) + 1.6
+    local z = zoomSet * (zs or zsNow)
+    local cb, cu = z * math.cos(pt), z * math.sin(pt) + 1.6
     return project(-math.sin(r) * d, math.cos(r) * d, cb, cu, w, h, ground)
   end
+  local pitch = pitchNow
   -- yaw: the marker's left/right place (bisection; the screen x falls as the yaw grows)
   -- search the turns that keep the marker in front of the camera (up to ~65 degrees either side)
   local r0 = bearing - facing
@@ -509,24 +579,115 @@ local function calibrate(now, facing, zoom, w, h)
     if (xm - sx) * (xlo - sx) > 0 then lo, xlo = mid, xm else hi = mid end
   end
   local yaw = (lo + hi) / 2
-  -- tilt: the marker's height on the screen, with that yaw
-  local plo, phi = -0.2, 1.3
-  local _, ylo = at(yaw, plo)
-  local _, yhi = at(yaw, phi)
-  if ylo and yhi and (ylo - sy) * (yhi - sy) <= 0 then
-    for _ = 1, 24 do
-      local mid = (plo + phi) / 2
-      local _, ym = at(yaw, mid)
-      if not ym then break end
-      if (ym - sy) * (ylo - sy) > 0 then plo, ylo = mid, ym else phi = mid end
+  if cal.phase == "near" and d < 30 then
+    -- the camera's real distance: the near marker's height on the screen, with that tilt
+    local zlo, zhi = 0.25, 1.4
+    local _, ylo = at(yaw, pitch, zlo)
+    local _, yhi = at(yaw, pitch, zhi)
+    if ylo and yhi and (ylo - sy) * (yhi - sy) <= 0 then
+      for _ = 1, 24 do
+        local mid = (zlo + zhi) / 2
+        local _, ym = at(yaw, pitch, mid)
+        if not ym then break end
+        if (ym - sy) * (ylo - sy) > 0 then zlo, ylo = mid, ym else zhi = mid end
+      end
+      local z = (zlo + zhi) / 2
+      cal.zs = cal.zs and (cal.zs + (z - cal.zs) * 0.4) or z
+      cal.zsAt, cal.zoomAt = now, zoomSet
     end
-    local p = (plo + phi) / 2
-    cal.pitch = cal.pitch and (cal.pitch + (p - cal.pitch) * 0.35) or p
+  else
+    -- tilt: the far marker's height on the screen, with that yaw
+    local plo, phi = -0.2, 1.3
+    local _, ylo = at(yaw, plo)
+    local _, yhi = at(yaw, phi)
+    if ylo and yhi and (ylo - sy) * (yhi - sy) <= 0 then
+      for _ = 1, 24 do
+        local mid = (plo + phi) / 2
+        local _, ym = at(yaw, mid)
+        if not ym then break end
+        if (ym - sy) * (ylo - sy) > 0 then plo, ylo = mid, ym else phi = mid end
+      end
+      local p = (plo + phi) / 2
+      cal.pitch = cal.pitch and (cal.pitch + (p - cal.pitch) * 0.35) or p
+    end
   end
   local dy = yaw - cal.yaw
   dy = (dy + math.pi) % (2 * math.pi) - math.pi
   cal.yaw = cal.yaw + dy * 0.5
   cal.seen = now
+end
+
+-- A spot `yards` along the walk ahead of you (the walking route, or straight toward `aim`).
+local function spotAhead(cur, aim, here, yards)
+  local route = NS.Paths and NS.Paths.RouteAhead and NS.Paths.RouteAhead(cur.target.pt)
+  local prev = here
+  local left = yards
+  if route then
+    for i = 1, #route do
+      local q = route[i]
+      if q.c == here.c and q.x then
+        local len = math.sqrt((q.x - prev.x) ^ 2 + (q.y - prev.y) ^ 2)
+        if len >= left and len > 0 then
+          local t = left / len
+          local z = (prev.z and q.z) and (prev.z + (q.z - prev.z) * t) or q.z
+          return { c = here.c, x = prev.x + (q.x - prev.x) * t, y = prev.y + (q.y - prev.y) * t, z = z }
+        end
+        left = left - len
+        prev = q
+      end
+    end
+  end
+  local tx, ty = aim.x - here.x, aim.y - here.y
+  local len = math.sqrt(tx * tx + ty * ty)
+  if len < yards or len == 0 then return nil end
+  return { c = here.c, x = here.x + tx / len * yards, y = here.y + ty / len * yards, z = nil }
+end
+
+-- Which marker to show next: near and far in turn, each kept until the game has drawn it (or a
+-- couple of seconds pass), moved on when you walk up to it.
+local function steerMarker(now, cur, aim)
+  local here = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
+  if not here or not here.x then return end
+  local P = NS.Planner
+  local pd = cal.placed and P.dist(here, cal.placed) or nil
+  local read = cal.placed and (cal.seen or -1e9) > cal.placedAt + 0.15
+  local stale = now - cal.placedAt > 2.5
+  local passed = pd and ((cal.phase == "near" and pd < 7) or (cal.phase == "far" and (pd < 15 or pd > 90)))
+  if cal.placed and not read and not stale and not passed then return end
+  if cal.placed and read and now - cal.placedAt < 1.0 and not passed then return end
+  local want = (cal.placed and cal.phase == "far") and "near" or "far"
+  local spot
+  if want == "near" then
+    spot = spotAhead(cur, aim, here, 12)
+    if not spot then want = "far" end
+  end
+  if want == "far" then
+    local mark = aim ~= cur.target.pt and aim or cur.target.pt
+    local md = P.dist(here, mark) or 0
+    if md >= 20 then spot = mark
+    else spot = spotAhead(cur, aim, here, 25) end
+  end
+  if spot then placeMarker(spot, now, want) end
+end
+
+-- One line for the report: is the exact camera reading the game's marker, and how far off.
+function G.CalReport()
+  local db = SwiftLevelerDB or {}
+  local now = GetTime and GetTime() or 0
+  local state
+  if not navReady() then state = "not available in this game client (no waypoint marker API)"
+  elseif db.blizzardPin then state = "off (the map pin option uses the waypoint)"
+  elseif db.exactLine == false then state = "off (Exact ground line unticked)"
+  elseif cal.blocked then state = "waiting (your own map waypoint is set)"
+  elseif not cal.tried then state = "not started yet"
+  elseif not cal.lastSeen then state = "on, but the game's marker was never seen"
+  elseif now - cal.lastSeen > 3 then state = ("on, marker last seen %ds ago"):format(now - cal.lastSeen)
+  else state = "on, reading the marker" end
+  local function n(v, f) return v and (f or "%d"):format(v) or "-" end
+  return ("Exact camera: %s. Reads %d; off by %s px now, %s px on average (near %s, far %s). Tilt %s deg, turn %s deg, camera distance x%s. Manual: tilt %s, distance x%s."):format(
+    state, cal.reads or 0, n(cal.lastErr), n(cal.err), n(cal.errNear), n(cal.errFar),
+    n(cal.pitch and math.deg(cal.pitch)), n(cal.yaw and math.deg(cal.yaw)), n(cal.zs, "%.2f"),
+    tostring(db.lineTilt or 0), ("%.2f"):format(manualDist()))
 end
 
 local orbit = { on = false, x = nil, y = nil }
@@ -561,8 +722,217 @@ function G.CameraTurned(now)
   return orbit.on
 end
 
+---------------------------------------------------------------------------------------------
+-- Calibrate (/sl calibrate): for when the game's marker can't measure the camera. Rings at your
+-- feet and 10 and 20 yards ahead; you nudge the height and distance until the first ring sits
+-- around your character's feet and the far ones lie flat. Saved as lineTilt / lineDist.
+---------------------------------------------------------------------------------------------
+local calUI, calRings, checkUI
+
+local function ring(i)
+  calRings = calRings or {}
+  if not calRings[i] then
+    local r = frame:CreateTexture(nil, "OVERLAY")
+    r:SetTexture(MEDIA .. "target")
+    r:SetBlendMode("ADD")
+    calRings[i] = r
+  end
+  return calRings[i]
+end
+local function hideCalRings()
+  if calRings then for _, r in pairs(calRings) do r:Hide() end end
+end
+
+local function drawCalMode(elapsedTotal)
+  local w, h = frame:GetWidth(), frame:GetHeight()
+  if not w or w < 10 or not h or h < 10 then return end
+  hideAll()
+  readCamera(elapsedTotal)
+  local zoom = math.max(2, (GetCameraZoom and GetCameraZoom()) or 8) * manualDist()
+  local pitch = manualPitch()
+  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local k = h / 768
+  local spots = { { 0, 0, 1.2, { 0.3, 1, 0.5 } }, { 0, 10, 2.4, GOLD }, { 0, 20, 2.4, GOLD } }
+  for i, sp in ipairs(spots) do
+    local sx, sy, scale = project(sp[1], sp[2], camBack, camUp, w, h, 0)
+    local r = ring(i)
+    if sx then
+      local size = math.max(16 * k, math.min(260 * k, scale * sp[3]))
+      r:ClearAllPoints()
+      r:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+      r:SetSize(size * 1.9, size)
+      r:SetVertexColor(sp[4][1], sp[4][2], sp[4][3], 0.95)
+      r:Show()
+    else
+      r:Hide()
+    end
+  end
+  -- dots straight ahead, every 2 yards
+  local used = 0
+  for z = 2, 24, 2 do
+    local sx, sy, scale = project(0, z, camBack, camUp, w, h, 0)
+    if sx then
+      used = used + 1
+      local t, g = sMark(used)
+      local size = math.max(5 * k, math.min(30 * k, scale * 0.3))
+      t:SetTexture(MEDIA .. "dot") t:SetRotation(0)
+      t:ClearAllPoints() t:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+      t:SetSize(size, size * 0.55) t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.9) t:Show()
+      g:Hide()
+    end
+  end
+  for i = used + 1, #smarks do smarks[i]:Hide() sglows[i]:Hide() end
+end
+
+local function calText()
+  local db = SwiftLevelerDB
+  return ("Height %+d   ·   Distance x%.2f"):format(tonumber(db.lineTilt) or 0, manualDist())
+end
+
+function G.OpenCalibrate()
+  if not frame then create() end
+  if not calUI then
+    local f = CreateFrame("Frame", "SwiftLevelerLineCalibrate", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(400, 214)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -70)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+      f:SetBackdropColor(0.05, 0.06, 0.09, 0.95)
+      f:SetBackdropBorderColor(0.35, 0.45, 0.6, 1)
+    end
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -12)
+    title:SetText("Calibrate the ground line")
+    local tip = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tip:SetPoint("TOPLEFT", 14, -38)
+    tip:SetWidth(372)
+    tip:SetJustifyH("LEFT")
+    tip:SetText("Stand on flat ground with the camera behind you (don't drag it). 1. Move the green ring with Lower/Higher until it sits around your character's feet. 2. Then use Closer/Farther until the gold rings and dots lie flat on the ground, not tilted. The exact ground line (the game's marker) still corrects it where it can.")
+    local val = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    val:SetPoint("TOP", 0, -112)
+    f.val = val
+    local function nudge(key, d)
+      local db = SwiftLevelerDB
+      if key == "lineTilt" then
+        db.lineTilt = math.max(-15, math.min(25, (tonumber(db.lineTilt) or 0) + d))
+      else
+        db.lineDist = math.max(0.3, math.min(1.6, math.floor((manualDist() + d) * 100 + 0.5) / 100))
+      end
+      val:SetText(calText())
+    end
+    local btn = NS.UI.FlatButton
+    local defs = {
+      { "Lower", -150, -136, function() nudge("lineTilt", -1) end },
+      { "Higher", -50, -136, function() nudge("lineTilt", 1) end },
+      { "Closer", 50, -136, function() nudge("lineDist", -0.05) end },
+      { "Farther", 150, -136, function() nudge("lineDist", 0.05) end },
+      { "Reset", -55, -176, function() SwiftLevelerDB.lineTilt, SwiftLevelerDB.lineDist = 0, nil val:SetText(calText()) end },
+      { "Done", 55, -176, function() G.CloseCalibrate() end },
+    }
+    for _, d in ipairs(defs) do
+      local b = btn(f, d[1], 92)
+      b:SetPoint("TOP", f, "TOP", d[2], d[3])
+      b:SetScript("OnClick", d[4])
+    end
+    f:SetScript("OnHide", function() G.calMode = false hideCalRings() end)
+    if UISpecialFrames then table.insert(UISpecialFrames, "SwiftLevelerLineCalibrate") end
+    calUI = f
+  end
+  calUI.val:SetText(calText())
+  G.calMode = true
+  calUI:Show()
+end
+
+function G.CloseCalibrate()
+  G.calMode = false
+  hideCalRings()
+  if calUI then calUI:Hide() end
+end
+
+---------------------------------------------------------------------------------------------
+-- Accuracy check (/sl linecheck): the game's own marker stays visible, our sums put a cyan ring
+-- where we think the same spot is, and the gap is written next to it.
+---------------------------------------------------------------------------------------------
+function G.ToggleCheck(on)
+  if on == nil then on = not G.checkMode end
+  G.checkMode = on and true or false
+  if not G.checkMode then
+    if checkUI then checkUI.ring:Hide() checkUI.text:Hide() checkUI.info:Hide() end
+    if cal.ours then hideBlizzardMarker(true) end
+    if SwiftLevelerDB and SwiftLevelerDB.exactLine == false and cal.ours then G.StopExact() end
+  end
+  return G.checkMode
+end
+
+function G.HideCheckUI()
+  if checkUI then checkUI.ring:Hide() checkUI.text:Hide() checkUI.info:Hide() end
+end
+
+local function drawCheck(facing, zoom, pitch, camBack, camUp, w, h, k)
+  if not checkUI then
+    checkUI = {}
+    checkUI.ring = frame:CreateTexture(nil, "OVERLAY")
+    checkUI.ring:SetTexture(MEDIA .. "target")
+    checkUI.ring:SetBlendMode("ADD")
+    checkUI.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    checkUI.info = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    checkUI.info:SetWidth(900)
+  end
+  local info
+  local px, py, sx, sy
+  if cal.placed then
+    px, py = predict(cal.placed, facing, zoom, pitch, 0, w, h)
+    sx, sy = markerOnScreen()
+  end
+  if px then
+    local size = 46 * k
+    checkUI.ring:ClearAllPoints()
+    checkUI.ring:SetPoint("CENTER", frame, "BOTTOMLEFT", px, py)
+    checkUI.ring:SetSize(size * 1.9, size)
+    checkUI.ring:SetVertexColor(0.3, 0.9, 1, 0.95)
+    checkUI.ring:Show()
+    local gap = sx and math.sqrt((px - sx) ^ 2 + (py - sy) ^ 2) * 1080 / h
+    checkUI.text:SetText(gap and ("|cff66ddffSwift Leveler|r  %d px from the game's marker (%s)"):format(gap, cal.phase or "?")
+      or "|cff66ddffSwift Leveler|r  (the game's marker isn't on screen)")
+    checkUI.text:ClearAllPoints()
+    checkUI.text:SetPoint("TOP", frame, "BOTTOMLEFT", px, py - size * 0.6)
+    checkUI.text:Show()
+  else
+    checkUI.ring:Hide() checkUI.text:Hide()
+  end
+  local db = SwiftLevelerDB
+  if not navReady() then
+    info = "Accuracy check: this game client has no waypoint marker to measure against. Use /sl calibrate to set the line by eye."
+  elseif db.blizzardPin then
+    info = "Accuracy check: turn off \"map pin\" (the line uses the waypoint to measure)."
+  elseif cal.blocked then
+    info = "Accuracy check: remove your own map waypoint so the line can place its marker."
+  else
+    info = ("Accuracy check (%s): average %s px, near %s, far %s. The cyan ring should sit on the game's marker. /sl linecheck to stop."):format(
+      db.exactLine ~= false and "exact line on" or "exact line off: plain guess",
+      cal.err and ("%d"):format(cal.err) or "-", cal.errNear and ("%d"):format(cal.errNear) or "-",
+      cal.errFar and ("%d"):format(cal.errFar) or "-")
+  end
+  checkUI.info:SetText(info)
+  checkUI.info:ClearAllPoints()
+  checkUI.info:SetPoint("TOP", frame, "TOPLEFT", w / 2, -120 * k)
+  checkUI.info:Show()
+end
+
 function G.Update(elapsedTotal)
   local db = SwiftLevelerDB
+  if G.calMode and db then
+    if not frame then create() end
+    G.reason = "you're calibrating the line (/sl calibrate)"
+    drawCalMode(elapsedTotal)
+    return
+  end
   local cur = NS.Core.current
   -- G.reason says why nothing is drawn (for /sl why); nil while the line shows.
   local why
@@ -637,34 +1007,43 @@ function G.Update(elapsedTotal)
   local w, h = frame:GetWidth(), frame:GetHeight()
   if not w or w < 10 or not h or h < 10 then G.reason = "the game view has no size yet" hideAll() return end
   -- The exact camera, when the game's waypoint marker can tell us (see above).
-  if calOn() then
-    local ok = pcall(calibrate, elapsedTotal, facing, zoom, w, h)
-    -- the marker sits on the route ahead: 20 yd or more away, moved on when you near it
-    local mark = aim ~= cur.target.pt and aim or cur.target.pt
-    local md = NS.Planner.dist((NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos), mark) or 0
-    local pd = cal.placed and NS.Planner.dist((NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos), cal.placed) or 0
-    if md >= 20 and (not cal.placed or pd < 15 or pd > 90 or (NS.Planner.dist(cal.placed, mark) or 0) > 25) then
-      pcall(placeMarker, mark, elapsedTotal)
-    end
+  if calOn() and not G.calMode then
+    pcall(calibrate, elapsedTotal, facing, zoom, w, h)
+    pcall(steerMarker, elapsedTotal, cur, aim)
     if elapsedTotal - cal.seen > 1.5 then
       -- marker out of sight for a while: ease back to the usual camera
       cal.yaw = cal.yaw * 0.9
       if cal.pitch then cal.pitch = nil end
     end
+    -- you zoomed a lot since the camera distance was read: read it again (meanwhile your own)
+    if cal.zs and cal.zoomAt and math.abs(zoom - cal.zoomAt) > math.max(1.5, cal.zoomAt * 0.2) then cal.zs = nil end
+    if cal.zs and elapsedTotal - (cal.zsAt or 0) > 8 then cal.zs = nil end
   elseif cal.ours then
     G.StopExact()
   end
-  facing = facing + (cal.yaw or 0)
+  local applies = calApplies()
+  if not applies then cal.yawUse = 0 else cal.yawUse = cal.yaw or 0 end
+  facing = facing + (cal.yawUse or 0)
   local bearing = math.atan2(-dx, -dy)
   local rel = bearing - facing
   rel = (rel + math.pi) % (2 * math.pi) - math.pi   -- -pi..pi, positive = to your left
 
-  local pitch = cal.pitch or (PITCH + math.rad(tonumber(db.lineTilt) or 0))
+  local pitch = (applies and cal.pitch) or manualPitch()
+  zoom = zoom * ((applies and cal.zs) or manualDist())
   local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
   G.reason = nil
   local k = h / 768                                  -- sizes follow the screen, not the UI scale
   local near = realDist < 15
 
+  -- World axes check (x north, y west) against the map's offset to the stop, for the ground heights.
+  do
+    local here = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
+    local to = cur.target.pt
+    if here and here.x and to.x and to.c == here.c and tdx and realDist > 20 then
+      local ex, ey = -(to.y - here.y), -(to.x - here.x)
+      G.axesOk = math.abs(ex - tdx) + math.abs(ey - tdy) < math.max(10, realDist * 0.1)
+    end
+  end
   local lastShown
   local staticStyle = STATIC[db.lineStyle] and db.lineStyle or nil
   local here0 = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
@@ -766,11 +1145,29 @@ function G.Update(elapsedTotal)
     z = z + math.cos(heading) * stepLen
     pts[i] = { x, z, travelled }
   end
+  -- The ground under each arrow, from the walking maps: from your own height on, point by point.
+  local here1 = NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos
+  local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
+  if uz and here1 and here1.x and NS.Paths.GroundAt and G.axesOk ~= false then
+    local chainZ = uz
+    local ch, sh = math.cos(facing), math.sin(facing)
+    for i = 1, N + 1 do
+      local p = pts[i]
+      if not p then break end
+      -- back from "x right, z ahead" to the world (x north, y west)
+      local left = -p[1]
+      local wx = here1.x + p[2] * ch - left * sh
+      local wy = here1.y + p[2] * sh + left * ch
+      local gz = NS.Paths.GroundAt(here1.c, wx, wy, chainZ)
+      if gz then chainZ = gz end
+      p[4] = math.max(-12, math.min(12, chainZ - uz))
+    end
+  end
   for i = 1, N do
     local p, q = pts[i], pts[i + 1]
     local t, g = marks[i], glows[i]
     local sx, sy, scale
-    if p then sx, sy, scale = project(p[1], p[2], camBack, camUp, w, h) end
+    if p then sx, sy, scale = project(p[1], p[2], camBack, camUp, w, h, p[4]) end
     if sx and sx > -60 and sx < w + 60 and sy > -60 and sy < h + 60 then
       local along = p[3] / REACH                       -- 0 at your feet, 1 at the end
       local fadeIn = math.min(1, p[3] / 3)             -- soft start under the character
@@ -793,7 +1190,7 @@ function G.Update(elapsedTotal)
         -- point the chevron along the line as it appears on screen
         local nx, ny = sx, sy + 1
         if q then
-          local qx, qy = project(q[1], q[2], camBack, camUp, w, h)
+          local qx, qy = project(q[1], q[2], camBack, camUp, w, h, q[4])
           if qx then nx, ny = qx, qy end
         end
         t:SetRotation(math.atan2(ny - sy, nx - sx) - math.pi / 2)
@@ -823,7 +1220,8 @@ function G.Update(elapsedTotal)
       local r = math.atan2(-tdx, -tdy) - facing
       ex, ez = -math.sin(r) * realDist, math.cos(r) * realDist
       local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
-      local tz = cur.target.pt.z
+      local tp = cur.target.pt
+      local tz = (NS.Paths.GroundAt and NS.Paths.GroundAt(tp.c, tp.x, tp.y, tp.z or uz)) or tp.z
       if uz and tz then eg = math.max(-12, math.min(12, tz - uz)) end
     end
     local sx, sy, scale = project(ex, ez, camBack, camUp, w, h, eg)
@@ -846,6 +1244,9 @@ function G.Update(elapsedTotal)
   else
     endRing:Hide() beam:Hide()
   end
+
+  if G.checkMode then pcall(drawCheck, facing, zoom, pitch, camBack, camUp, w, h, k)
+  elseif checkUI then G.HideCheckUI() end
 
   -- Distance on a small tag just past the visible line.
   if lastShown and db.lineLabel ~= false then

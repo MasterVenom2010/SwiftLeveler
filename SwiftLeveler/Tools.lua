@@ -58,6 +58,10 @@ function T.ReportText()
     if P and cur and cur.target and cur.target.pt then
       local aim = P.Steer and P.Steer(cur.target.pt)
       if aim and aim ~= cur.target.pt then add(("Arrow aims at: %s"):format(at(aim))) end
+      if NS.GroundLine and NS.GroundLine.CalReport then
+        local ok, line = pcall(NS.GroundLine.CalReport)
+        if ok and line then add(line) end
+      end
       local under = P.Underground and P.Underground(cur.target.pt)
       add(("Floor: you %s, goal %s, underground %s, off route %s, route ahead %s"):format(
         tostring(P.PlayerZ and P.PlayerZ() and math.floor(P.PlayerZ())), tostring(P.GoalZ and P.GoalZ(cur.target.pt) and math.floor(P.GoalZ(cur.target.pt))),

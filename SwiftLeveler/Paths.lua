@@ -360,6 +360,53 @@ local function readSurfaces(c, x, y)
   return n
 end
 
+-- Height of the ground at a world point: the walking maps' surface there nearest to refZ (the
+-- height you expect: the route's, or the last mark's), within 6 yards of it. nil when the maps
+-- don't cover it, the part is still being read, or no surface is near refZ (then keep your own).
+-- Kept per 1.5-yard square, so the line's marks can ask every frame.
+local gcache, gcount = {}, 0
+local gsurf = {}
+local GCELL = 1.5
+function W.GroundAt(c, x, y, refZ)
+  if not c or not x or not y then return nil end
+  local cx, cy = floor(x / GCELL), floor(y / GCELL)
+  local byC = gcache[c]
+  if not byC then byC = {} gcache[c] = byC end
+  local col = byC[cx]
+  if not col then col = {} byC[cx] = col end
+  local hs = col[cy]
+  if hs == nil then
+    local e = navEngine()
+    if not e or type(e.SurfacesAt) ~= "function" then return nil end
+    local q = toEngine({ x = x, y = y })
+    local ok, n = pcall(e.SurfacesAt, c, q.x, q.y, gsurf)
+    if not ok then return nil end
+    if n == nil then return nil end                    -- still being read: ask again later
+    hs = {}
+    for i = 1, n do hs[i] = gsurf[i] end
+    if gcount > 4000 then
+      gcache, gcount = {}, 0
+      byC = {} gcache[c] = byC
+      col = {} byC[cx] = col
+    end
+    col[cy], gcount = hs, gcount + 1
+  end
+  if #hs == 0 then return nil end
+  if not refZ then
+    -- nothing to go by: the open ground on top
+    local top
+    for i = 1, #hs do if not top or hs[i] > top then top = hs[i] end end
+    return top
+  end
+  local best, bestD
+  for i = 1, #hs do
+    local d = math.abs(hs[i] - refZ)
+    if not bestD or d < bestD then best, bestD = hs[i], d end
+  end
+  if bestD and bestD <= 6 then return best end
+  return nil
+end
+
 -- The surface that continues from height z: nearest to it, at most RISE above it.
 local function continueFrom(z, n, onlyIndoor, moved, hint)
   -- you can climb RISE yd at once, plus a stair's worth for every yard you moved since the last look

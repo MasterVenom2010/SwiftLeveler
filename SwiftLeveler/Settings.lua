@@ -157,6 +157,14 @@ local CHOICES = {
   { "route", "Line", "lineStyle", { { "arrows", "Arrows" }, { "dots", "Dots" }, { "crumbs", "Breadcrumbs" },
     { "trail", "Trail" }, { "wave", "Light wave" }, { "beacons", "Beacons" } } },
   { "route", "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } } },
+  { "route", "Line fit", "lineFit", { { "calibrate", "Calibrate..." }, { "check", "Check accuracy" } }, function(v)
+    if not NS.GroundLine then return end
+    if v == "calibrate" then NS.GroundLine.OpenCalibrate()
+    else
+      local on = NS.GroundLine.ToggleCheck()
+      print("|cff33ccffSwift Leveler|r: accuracy check " .. (on and "on: the cyan ring shows where the line thinks the game's marker is. /sl linecheck to stop." or "off."))
+    end
+  end, true },
   { "route", "Walk", "routeStyle", { { "fastest", "Fastest" }, { "balanced", "Balanced" }, { "roads", "Roads" } }, function()
     if NS.Paths and NS.Paths.ResetRoute then NS.Paths.ResetRoute() end
   end },
@@ -213,7 +221,7 @@ local function makeCheck(o, parent)
 end
 
 local function makeChoiceRow(c, parent)
-  local pageKey, label, key, choices, after = c[1], c[2], c[3], c[4], c[5]
+  local pageKey, label, key, choices, after, action = c[1], c[2], c[3], c[4], c[5], c[6]
   local row = CreateFrame("Frame", nil, parent)
   row:SetSize(CONTENT_W, 24)
   local l = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -228,7 +236,8 @@ local function makeChoiceRow(c, parent)
     b:SetPoint("TOPLEFT", x, -line * 26)
     b.value = ch[1]
     b:SetScript("OnClick", function()
-      SwiftLevelerDB[key] = ch[1]
+      -- action rows run something (nothing to keep)
+      if not action then SwiftLevelerDB[key] = ch[1] end
       if after then after(ch[1]) end
       S.Refresh()
     end)

@@ -104,6 +104,7 @@ local defaults = {
   recordJourney = true,
   zoneArt = true,
   lineTilt = 0,
+  lineDist = 1,
   hideLineInArea = true,
   acceptOnGuide = true,
   objectiveFlash = true,
@@ -1078,7 +1079,8 @@ local function help()
   print("  /sl why  - why the ground line isn't showing")
   print("  /sl cleanup  - list quests that aren't worth it any more and drop them in one click")
   print("  /sl check  - switch on what Swift Leveler needs and list addons that get in the way")
-  print("  /sl tilt 8  - ground line sits too low or too high? move it (-15 to 25, 0 is normal)")
+  print("  /sl calibrate  - line off the ground? fit it to your camera in a few clicks")
+  print("  /sl linecheck  - show how far the line is from the game's own marker, in pixels")
   print("  /sl reset  - put the windows back in the middle")
 end
 
@@ -1290,9 +1292,17 @@ SlashCmdList.SWIFTLEVELER = function(input)
     if G and G.reason then
       msg("Ground line is off because " .. G.reason .. ".")
     elseif G then
-      msg("The ground line is on. It starts at your feet and runs toward the next stop. Can't see it? Zoom the camera out a little; if it sits too high or low, use /sl tilt.")
+      msg("The ground line is on. It starts at your feet and runs toward the next stop. Can't see it? Zoom the camera out a little; if it sits too high or low, use /sl calibrate.")
+      if G.CalReport then msg(G.CalReport()) end
     end
     if db.guide == "line" then msg("Tip: /sl guide both shows the arrow at the top of the screen too.") end
+  elseif cmd == "calibrate" or cmd == "calibrateline" then
+    if NS.GroundLine then NS.GroundLine.OpenCalibrate() end
+  elseif cmd == "linecheck" then
+    local on = NS.GroundLine and NS.GroundLine.ToggleCheck()
+    msg(on and "Accuracy check on: the game's own waypoint marker shows, with a cyan ring where the line thinks it is and the gap in pixels. Type /sl linecheck again to stop."
+      or "Accuracy check off.")
+    if on and NS.GroundLine.CalReport then msg(NS.GroundLine.CalReport()) end
   elseif cmd == "tilt" then
     local t = tonumber(arg)
     if t and t >= -15 and t <= 25 then

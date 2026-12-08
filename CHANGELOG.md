@@ -5,6 +5,13 @@
   **Breadcrumbs** (glowing dots every 3 yd), **Trail** (one solid painted line), **Light wave** (fixed arrows with a light running toward the stop) and **Beacons** (a thin dotted line with a beam of light at the next turn).
 - They follow the walking route (floors and heights included), go out behind you as you pass them and fade at the far end. **Arrows** and **Dots** work as before.
 
+## Ground line accuracy
+- **Ground heights**: every arrow, dot and mark sits on the ground under it (read from the walking maps), so the line follows hills, stairs and ramps instead of floating or sinking between corners.
+- **Exact ground line, two-point**: the hidden waypoint now alternates between a spot about 12 yd ahead and one 20+ yd ahead. The far one sets the camera's turn and tilt, the near one its real distance (walls and slopes pull the camera in closer than your zoom).
+- **/sl calibrate** (Settings → Route & line → Line fit → Calibrate...): rings at your feet and 10 and 20 yd ahead; Lower/Higher and Closer/Farther until they sit on the ground. Used wherever the game's marker can't measure the camera.
+- **/sl linecheck** (Line fit → Check accuracy): shows the game's own waypoint marker with a cyan ring where the line thinks it is, and the gap in pixels.
+- The **!** report and /sl why say whether the exact line is reading the game's marker and how far off the line was.
+
 # Swift Leveler 2.7.5
 
 **After updating, quit and restart the game once** (this version adds new files).
