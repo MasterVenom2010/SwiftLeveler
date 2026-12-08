@@ -395,10 +395,13 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   if #marks == 0 then return nil end
   local pi_, offBy = progressOn(marks, here, laid.i)
   laid.i = pi_
-  local prog = marks[pi_].s
-  -- walked past the nearest mark already? (you're beyond it along the walk)
+  -- How far along the walk you are, smoothly: your spot projected on the walk at the nearest
+  -- mark (not the mark itself, which would jump a mark at a time), and how far beside it you are.
   local m0 = marks[pi_]
-  if ((here.x - m0.x) * m0.dx + (here.y - m0.y) * m0.dy) > 0 then prog = prog + math.min(spec.gap, offBy) end
+  local ax, ay = here.x - m0.x, here.y - m0.y
+  local alongM = ax * m0.dx + ay * m0.dy
+  local prog = m0.s + math.max(-spec.gap, math.min(spec.gap, alongM))
+  offBy = math.min(offBy, math.abs(-ax * m0.dy + ay * m0.dx) + 0.5)
 
   local uz = easedPlayerZ()
   local ch, sh = math.cos(facing), math.sin(facing)
@@ -434,7 +437,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   local waveAt = prog + (calm and -100 or ((t * 22) % 45))
   -- Off the route (you walked beside it): a short link from your feet joins the line ahead,
   -- at about 45 degrees, instead of the line starting off to one side.
-  local joinS = (offBy > 3) and (prog + math.max(4, math.min(25, offBy))) or nil
+  local joinS = (offBy > 3) and (prog + math.max(4, math.min(25, AHEAD * 0.6, offBy))) or nil
   local pts = {}
   local first = math.max(1, pi_ - 2)
   for i = first, #marks do
@@ -700,48 +703,92 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       lastShown = { fx, ((ny and by) and math.min(ny, by) or fy) - 40 * k, fscale, 1, below = true }
     end
   elseif style == "wisp" then
-    -- the orb eases along ~7 yd ahead of you, bobs a little, and waits at the stop
-    local want = math.min(prog + 7.5, (laid.len or prog + 7.5) - 0.5)
-    local now = t
-    if not laid.wispS or math.abs(laid.wispS - want) > 25 then laid.wispS = want end
-    local dt = math.max(0, math.min(0.2, now - (laid.wispAt or now)))
-    laid.wispAt = now
-    laid.wispS = laid.wispS + (want - laid.wispS) * math.min(1, dt * 3)
-    local function orbAt(s_, bobT)
-      local p, g = along(s_)
-      if not p then return nil end
-      local bob = calm and 0 or 0.18 * math.sin(bobT * 3.2)
-      local sx, sy, scale = spot(p, (g or 0) + 1.7 + bob)
-      local gx, gy, gscale = spot(p, g or 0)
-      return sx, sy, scale, gx, gy, gscale
+    -- Where the wisp wants to be: 7.5 yd ahead of you along the way you'd walk (the walk itself,
+    -- or straight toward where you'd join it when you're off to the side).
+    local function onWalk(sv)
+      sv = math.max(0, math.min(sv, (laid.len or sv)))
+      local lo, hi = 1, #marks
+      while hi - lo > 1 do
+        local mid = math.floor((lo + hi) / 2)
+        if marks[mid].s <= sv then lo = mid else hi = mid end
+      end
+      local p, q = marks[lo], marks[hi]
+      local f = (q.s > p.s) and math.max(0, math.min(1, (sv - p.s) / (q.s - p.s))) or 0
+      return p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f
     end
-    -- trailing sparks first (behind the orb)
-    for i = 4, 1, -1 do
-      local sx, sy, scale = orbAt(laid.wispS - i * 0.6, t - i * 0.08)
+    local LEAD = 7.5
+    local tx, ty
+    if joinS then
+      local jx, jy = onWalk(joinS)
+      local D = math.sqrt((jx - here.x) ^ 2 + (jy - here.y) ^ 2)
+      if D > LEAD then
+        tx, ty = here.x + (jx - here.x) / D * LEAD, here.y + (jy - here.y) / D * LEAD
+      else
+        tx, ty = onWalk(joinS + (LEAD - D))
+      end
+    else
+      tx, ty = onWalk(prog + LEAD)
+    end
+    -- glide there: eased, and never faster than a fast run, so it floats rather than jumps
+    local now = t
+    local W_ = laid.wisp
+    if not W_ or W_.c ~= here.c or ((W_.x - tx) ^ 2 + (W_.y - ty) ^ 2) > 900 then
+      W_ = { c = here.c, x = tx, y = ty, z = nil, at = now, trail = {}, trailAt = now }
+      laid.wisp = W_
+    end
+    local dt = math.max(0, math.min(0.1, now - W_.at))
+    W_.at = now
+    local e = 1 - math.exp(-dt / 0.35)
+    local mx, my = (tx - W_.x) * e, (ty - W_.y) * e
+    local step = math.sqrt(mx * mx + my * my)
+    local cap = 16 * dt
+    if step > cap and step > 0 then mx, my = mx / step * cap, my / step * cap end
+    W_.x, W_.y = W_.x + mx, W_.y + my
+    -- the ground under it, eased too (no hopping over bumps)
+    local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, W_.x, W_.y, W_.z or uz)
+    if gz then
+      W_.z = W_.z and (W_.z + (gz - W_.z) * (1 - math.exp(-dt / 0.4))) or gz
+    elseif not W_.z then
+      W_.z = uz
+    end
+    local ground = (W_.z and uz) and math.max(-12, math.min(12, W_.z - uz)) or 0
+    -- a slow, small bob
+    local bob = calm and 0 or 0.1 * math.sin(now * 2.2)
+    -- a short trail of where it has been (a point every 0.08 s)
+    if now - W_.trailAt >= 0.08 then
+      W_.trailAt = now
+      table.insert(W_.trail, 1, { x = W_.x, y = W_.y, g = ground + 1.7 + bob })
+      if #W_.trail > 5 then table.remove(W_.trail) end
+    end
+    for i = #W_.trail, 2, -1 do
+      local tp = W_.trail[i]
+      local sx, sy, scale = spot({ c = here.c, x = tp.x, y = tp.y }, tp.g)
       if sx then
         local tex, glow = nextMark()
         if tex then
           tex:SetTexture(MEDIA .. "glow")
-          local size = math.max(4 * k, math.min(26 * k, scale * 0.22))
-          put(tex, glow, sx, sy, size, size, 0, c, 0.6 * (1 - i / 5), 0)
+          local size = math.max(4 * k, math.min(24 * k, scale * 0.2))
+          put(tex, glow, sx, sy, size, size, 0, c, 0.45 * (1 - i / 6), 0)
         end
       end
     end
-    local sx, sy, scale, gx, gy, gscale = orbAt(laid.wispS, t)
-    if sx then
-      if gx then
-        local tex, glow = nextMark()       -- its light on the ground
-        if tex then
-          tex:SetTexture(MEDIA .. "softglow")
-          local size = math.max(20 * k, math.min(160 * k, gscale * 2))
-          put(tex, glow, gx, gy, size, size * 0.4, 0, c, 0.35, 0)
-        end
+    local wp = { c = here.c, x = W_.x, y = W_.y }
+    local gx, gy, gscale = spot(wp, ground)
+    if gx then
+      local tex, glow = nextMark()          -- its light on the ground
+      if tex then
+        tex:SetTexture(MEDIA .. "softglow")
+        local size = math.max(20 * k, math.min(160 * k, gscale * 2))
+        put(tex, glow, gx, gy, size, size * 0.4, 0, c, 0.35, 0)
       end
+    end
+    local sx, sy, scale = spot(wp, ground + 1.7 + bob)
+    if sx then
       local tex, glow = nextMark()
       if tex then
         tex:SetTexture(MEDIA .. "glow")
         local size = math.max(10 * k, math.min(80 * k, scale * 0.6))
-        local pulse = calm and 1 or (0.85 + 0.15 * math.sin(t * 4))
+        local pulse = calm and 1 or (0.9 + 0.1 * math.sin(now * 3))
         put(tex, glow, sx, sy, size, size, 0, { 1, 0.95, 0.8 }, pulse, 0.6, size * 3.2, size * 3.2)
         lastShown = { sx, sy + size * 0.6, scale, 1 }
       end
@@ -889,6 +936,12 @@ local function calibrate(now, facing, zoomSet, w, h)
   else cal.errFar = cal.errFar and (cal.errFar * 0.85 + e * 0.15) or e end
   cal.mx, cal.my, cal.qx, cal.qy = sx, sy, px, py
   if not applies then cal.seen = now return end
+  -- the readings come every frame and wobble by a pixel; follow them over a fraction of a
+  -- second (time-based, the same at any frame rate) so the line doesn't shake
+  -- (at most a frame's worth: after a pause between readings it must not catch up in one go)
+  local dt = math.max(1 / 120, math.min(0.05, now - (cal.calT or now)))
+  cal.calT = now
+  local function ease(tau) return 1 - math.exp(-dt / tau) end
   local ox, oy = NS.UI.Offset(cal.placed)
   local bearing = math.atan2(-ox, -oy)
   local function at(yaw, pt, zs)
@@ -926,7 +979,8 @@ local function calibrate(now, facing, zoomSet, w, h)
         if (ym - sy) * (ylo - sy) > 0 then zlo, ylo = mid, ym else zhi = mid end
       end
       local z = (zlo + zhi) / 2
-      cal.zs = cal.zs and (cal.zs + (z - cal.zs) * 0.4) or z
+      local z0 = cal.zs or manualDist()             -- blend in from what the line used so far
+      cal.zs = z0 + (z - z0) * ease(0.6)
       cal.zsAt, cal.zoomAt = now, zoomSet
     end
   else
@@ -942,12 +996,14 @@ local function calibrate(now, facing, zoomSet, w, h)
         if (ym - sy) * (ylo - sy) > 0 then plo, ylo = mid, ym else phi = mid end
       end
       local p = (plo + phi) / 2
-      cal.pitch = cal.pitch and (cal.pitch + (p - cal.pitch) * 0.35) or p
+      local p0 = cal.pitch or manualPitch()
+      cal.pitch = p0 + (p - p0) * ease(0.5)
     end
   end
   local dy = yaw - cal.yaw
   dy = (dy + math.pi) % (2 * math.pi) - math.pi
-  cal.yaw = cal.yaw + dy * 0.5
+  -- tiny changes are the marker's own pixel rounding: leave them
+  if math.abs(dy) > 0.002 then cal.yaw = cal.yaw + dy * ease(0.12) end
   cal.seen = now
 end
 
@@ -1370,14 +1426,25 @@ function G.Update(elapsedTotal)
   if calOn() and not G.calMode then
     pcall(calibrate, elapsedTotal, facing, zoom, w, h)
     pcall(steerMarker, elapsedTotal, cur, aim)
+    -- Marker out of sight for a while, or the camera distance is old (8 s) or you zoomed a lot
+    -- since: glide back to your own camera settings over about a second, never in one jump.
+    local dtU = math.max(0, math.min(0.25, elapsedTotal - (cal.updT or elapsedTotal)))
+    cal.updT = elapsedTotal
+    local back = 1 - math.exp(-dtU / 0.8)
     if elapsedTotal - cal.seen > 1.5 then
-      -- marker out of sight for a while: ease back to the usual camera
-      cal.yaw = cal.yaw * 0.9
-      if cal.pitch then cal.pitch = nil end
+      cal.yaw = cal.yaw + (0 - cal.yaw) * back
+      if cal.pitch then
+        local mp = manualPitch()
+        cal.pitch = cal.pitch + (mp - cal.pitch) * back
+        if math.abs(cal.pitch - mp) < 0.002 then cal.pitch = nil end
+      end
     end
-    -- you zoomed a lot since the camera distance was read: read it again (meanwhile your own)
-    if cal.zs and cal.zoomAt and math.abs(zoom - cal.zoomAt) > math.max(1.5, cal.zoomAt * 0.2) then cal.zs = nil end
-    if cal.zs and elapsedTotal - (cal.zsAt or 0) > 8 then cal.zs = nil end
+    if cal.zs and ((cal.zoomAt and math.abs(zoom - cal.zoomAt) > math.max(1.5, cal.zoomAt * 0.2))
+        or elapsedTotal - (cal.zsAt or 0) > 8) then
+      local md = manualDist()
+      cal.zs = cal.zs + (md - cal.zs) * back
+      if math.abs(cal.zs - md) < 0.005 then cal.zs = nil end
+    end
   elseif cal.ours then
     G.StopExact()
   end

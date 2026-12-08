@@ -3,6 +3,8 @@
 ## Guide styles
 - Settings → Route & line → **Line** now offers, next to the original **Arrows**:
   **Wisp** (a glowing orb floats ahead of you along the way and waits when you stop), **Compass** (a ring at your feet with an arrowhead pointing the way), **Next turn** (a short stub ahead and a big arrow painted at the next turn, with "Turn left · 24 yd"), **Footprints** (glowing footprints along the next 14 yd, a light stepping along them) and **Comet** (every few seconds a streak runs along the way to the stop).
+- The Wisp glides through the world on its own (eased, never faster than a run) instead of hopping from mark to mark, bobs gently, and stays with you when you're far off to the side of the route.
+- Steadier for every style: your place along the route moves smoothly instead of a mark at a time, and the exact camera eases its readings in and out instead of snapping (no jolt when the game's marker comes into or goes out of view).
 - **Edge pointer** (on by default): when the way on is behind you or off screen, an arrow at the edge of the view points to it. Works with every style.
 - They follow the walking route, with the ground's height under every mark; when you're off to the side of the route, they join it from your feet.
 
