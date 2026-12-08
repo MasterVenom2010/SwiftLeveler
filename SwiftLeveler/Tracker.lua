@@ -14,8 +14,9 @@ local frame, header, rows = nil, nil, {}
 local dirty, lastBuild = true, 0
 
 local function db() return SwiftLevelerDB end
+local function cards() return NS.Cards and NS.Cards.On() end
 local function enabled()
-  return db() and db().tracker == true and not (SwiftLevelerCharDB and SwiftLevelerCharDB.hidden)
+  return db() and (db().tracker == true or cards()) and not (SwiftLevelerCharDB and SwiftLevelerCharDB.hidden)
 end
 
 local function levelColor(lvl)
@@ -753,6 +754,13 @@ function T.Refresh(force)
     return
   end
   if not (NS.Core and NS.Core.state and NS.Core.state.log) then return end
+  if cards() then
+    -- the card window shows your quest log: this window stays away, Questie's too
+    hideOther()
+    if frame then frame:Hide() end
+    for _, b in ipairs(itemBtns) do if not InCombatLockdown() then b:Hide() end end
+    return
+  end
   if not frame then create() end
   if db().trackerHideCombat and InCombatLockdown() then frame:Hide() return end
   hideOther()
@@ -923,3 +931,4 @@ ev:SetScript("OnUpdate", function(_, el)
 end)
 
 T._collect, T._items = collect, function() return items end
+T._openMenu, T._linkQuest, T._goTo = openMenu, linkQuest, goTo

@@ -148,6 +148,9 @@ local CHOICES = {
   { "look", "Skin", "skin", { { "swift", "Swift" }, { "blizzard", "Blizzard" }, { "classic", "Classic" }, { "glass", "Glass" } }, function() NS.UI.UserPickedLook() end },
   { "look", "Colours", "scheme", { { "dusk", "Dusk" }, { "night", "Night" }, { "graphite", "Graphite" }, { "ember", "Ember" } }, function() NS.UI.UserPickedLook() end },
   { "look", "Opacity", "opacity", { { 1, "100%" }, { 0.85, "85%" }, { 0.7, "70%" }, { 0.5, "50%" } }, function() NS.UI.UserPickedLook() end },
+  { "look", "Layout", "layout", { { "cards", "Cards" }, { "classic", "Classic" } }, function()
+    if NS.Cards then NS.Cards.Apply() end
+  end },
   { "look", "Window", "windowStyle", { { "standard", "Standard" }, { "transparent", "Transparent" } }, function() NS.UI.UserPickedLook() end },
   { "screen", "Quest tracker text", "trackerSize", { { "small", "Small" }, { "normal", "Normal" }, { "large", "Large" } }, function() if NS.Tracker then NS.Tracker.Refresh(true) end end },
   { "look", "Width", "frameWidth", { { 300, "Narrow" }, { 340, "Normal" }, { 400, "Wide" }, { 460, "Widest" } }, function() NS.UI.ApplyStyle() NS.UI.Update() end },
@@ -445,7 +448,7 @@ function S.Refresh()
   for _, cb in ipairs(panel.checks) do cb:SetChecked(isOn(cb.opt)) end
   for _, row in ipairs(panel.choiceRows) do
     local cur = SwiftLevelerDB[row.key]
-    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest" })[row.key] end
+    if cur == nil then cur = ({ guide = "line", skin = "swift", scheme = "dusk", opacity = 1, lineStyle = "arrows", layout = "cards", windowStyle = "standard", frameWidth = 340, font = "game", lineTilt = 0, routeStyle = "fastest" })[row.key] end
     for _, b in ipairs(row.buttons) do
       local on = cur == b.value
       if b.text then b.text:SetTextColor(on and 0.3 or 0.8, on and 0.85 or 0.8, on and 1 or 0.8) end

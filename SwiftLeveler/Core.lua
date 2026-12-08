@@ -79,6 +79,7 @@ local defaults = {
   showHeader = true,
   guideTabs = true,
   windowStyle = "standard",
+  layout = "cards",
   frameWidth = 340,
   font = "game",
   lineStyle = "arrows",

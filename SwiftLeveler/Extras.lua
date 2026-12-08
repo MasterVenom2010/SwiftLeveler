@@ -332,6 +332,17 @@ end
 
 E.FindQuestItem = findQuestItem
 
+-- Under the main window, or under the card window in the card layout; or where you dragged it.
+function E.AnchorItemButton()
+  if not itemBtn or InCombatLockdown() then return end
+  itemBtn:ClearAllPoints()
+  local pos = SwiftLevelerDB.itemPos
+  if pos then itemBtn:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) return end
+  local cards = NS.Cards and NS.Cards.On() and NS.Cards.Frame()
+  if cards then itemBtn:SetPoint("TOPRIGHT", cards, "TOPLEFT", -6, -30)
+  else itemBtn:SetPoint("TOPLEFT", SwiftLevelerFrame, "BOTTOMLEFT", 0, -6) end
+end
+
 local function createItemButton()
   itemBtn = CreateFrame("Button", "SwiftLevelerItemButton", UIParent, "SecureActionButtonTemplate")
   itemBtn:SetSize(40, 40)
@@ -347,13 +358,10 @@ local function createItemButton()
     local p, _, rp, x, y = self:GetPoint()
     SwiftLevelerDB.itemPos = { p, rp, x, y }
   end)
-  local pos = SwiftLevelerDB.itemPos
-  if pos then itemBtn:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-  else itemBtn:SetPoint("TOPLEFT", SwiftLevelerFrame, "BOTTOMLEFT", 0, -6) end
+  E.AnchorItemButton()
   NS.KeepOnScreen(itemBtn, function()
     SwiftLevelerDB.itemPos = nil
-    itemBtn:ClearAllPoints()
-    itemBtn:SetPoint("TOPLEFT", SwiftLevelerFrame, "BOTTOMLEFT", 0, -6)
+    E.AnchorItemButton()
   end)
   local icon = itemBtn:CreateTexture(nil, "ARTWORK")
   icon:SetAllPoints()

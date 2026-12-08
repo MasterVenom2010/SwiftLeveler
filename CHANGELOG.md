@@ -1,5 +1,12 @@
 # Next version (not released yet)
 
+### New look: cards
+- One window instead of two: the step you're on as a big card with a progress ring, the next three steps as small cards under it, and the rest of your quest log below that.
+- Your log is sorted with finished quests first, then nearest. Click one to go to it, shift-click to link it, right-click for more.
+- The separate quest tracker on the right is folded into the cards. Questie's tracker stays hidden.
+- The quest item button sits beside the card window.
+- Settings > Look > Layout switches back to the classic window and tracker.
+
 ## Speed route (Undead, levels 1-60)
 - Guides page → **Speed route**: a whole route from 1 to 60 for Undead, found by Swift Leveler's own route simulator. It plays many complete routes through on the real map (walking, fights, drops, flights, zeppelins, Hearthstone, mount at 40) and keeps the fastest: 839 quests, including WoW Forever's Riverglades and Mount Hyjal.
 - About 178 hours to 60 in the model (an estimate, not a measured time; close to the real pace Swift Leveler recorded in Hillsbrad).

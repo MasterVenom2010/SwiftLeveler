@@ -751,7 +751,9 @@ end
 
 function UI.ApplyVisibility()
   local hidden = SwiftLevelerCharDB.hidden
-  frame:SetShown(not hidden)
+  local cards = NS.Cards and NS.Cards.On()
+  frame:SetShown(not hidden and not cards)
+  if NS.Cards and NS.Cards.Visibility then NS.Cards.Visibility(hidden) end
   local cur = NS.Core.current
   local fp = NS.GroundLine and NS.GroundLine.firstPerson and SwiftLevelerDB.guide ~= "arrow"
   local flying = NS.GroundLine and NS.GroundLine.onTaxi
@@ -814,6 +816,7 @@ end
 
 function UI.SetStatus(text)
   if not frame then return end
+  UI.statusText = text
   local c = frame.card
   local cdb = SwiftLevelerCharDB
   frame.best:SetShown(cdb.focus ~= nil or cdb.dungeon ~= nil or cdb.guideList ~= nil or cdb.point ~= nil or cdb.route ~= nil)
@@ -833,6 +836,7 @@ function UI.Update()
   local steps = NS.Core.steps
   local cur = NS.Core.current
   local st = NS.Core.state
+  UI.statusText = nil
 
   if not cur then
     if not st.pos then
@@ -867,11 +871,13 @@ function UI.Update()
   c.kind:SetText(hex(col) .. UI.L(KINDTXT[cur.kind] or cur.kind) .. "|r")
   c.xp:SetText(cur.xp and fmtXP(cur.xp) or "")
   c.name:SetText(stepTitle(cur, questTitle))
+  local whereStr
   if cur.noTarget then
-    c.where:SetText("|cffff9933No location known for this quest. Check the quest text.|r")
+    whereStr = "|cffff9933No location known for this quest. Check the quest text.|r"
   else
-    c.where:SetText(whereText(cur) .. (cur.dist and ("  ·  " .. fmtDist(cur.dist)) or ""))
+    whereStr = whereText(cur) .. (cur.dist and ("  ·  " .. fmtDist(cur.dist)) or "")
   end
+  c.where:SetText(whereStr)
   local notes = {}
   if cur.note then notes[#notes + 1] = cur.note end
   if cur.danger then notes[#notes + 1] = ("|cffff5544Careful: level %d enemies there.|r"):format(cur.danger) end
@@ -967,6 +973,7 @@ function UI.Update()
     if okF and foot then todo[#todo + 1] = foot end
   end
   if st.logFull and cur.kind == "pickup" then notes[#notes + 1] = "Quest log full: no new quests until you turn some in (/sl cleanup)." end
+  -- the card window (CardUI.lua) shows the same things, laid out its own way
   for _, n in ipairs(notes) do todo[#todo + 1] = n end
   c.objectives:SetText(table.concat(todo, "\n"))
 
@@ -1025,6 +1032,28 @@ function UI.Update()
     if timed then rateText = "|cffff6655" .. timed .. "|r  ·  " .. rateText end
   end
   frame.rate:SetText(rateText)
+  -- the card window (CardUI.lua) shows the same things, laid out its own way
+  do
+    local up, seen = {}, {}
+    for i = 2, #steps do
+      local s = steps[i]
+      local key = s.kind .. (s.id or s.name or "")
+      if not seen[key] then
+        seen[key] = true
+        local kc = KINDCOL[s.kind] or DIM
+        up[#up + 1] = { kind = UI.L(KINDTXT[s.kind] or s.kind), col = kc, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
+          right = (s.xp and (fmtXP(s.xp) .. "  ") or "") .. (s.dist and fmtDist(s.dist) or "") }
+        if #up >= 3 then break end
+      end
+    end
+    local objLines = (cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete) and UI.ObjectiveLines(cur.id) or {}
+    UI.cardInfo = {
+      mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind), col = col,
+      xp = cur.xp and fmtXP(cur.xp) or "", name = stepTitle(cur, questTitle), where = whereStr,
+      instr = okI and instr or nil, objectives = objLines, notes = notes, have = have, need = need,
+      upcoming = up, rate = rateText, showBest = frame.best:IsShown(),
+    }
+  end
   layout(SwiftLevelerDB.compact and 0 or n)
   UI.ApplyVisibility()
 end

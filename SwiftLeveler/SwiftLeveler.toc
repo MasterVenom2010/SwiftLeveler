@@ -17,6 +17,7 @@ Locale.lua
 DungeonData.lua
 Planner.lua
 UI.lua
+CardUI.lua
 Markers.lua
 MapPins.lua
 GroundLine.lua
