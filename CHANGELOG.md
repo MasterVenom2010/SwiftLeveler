@@ -11,6 +11,8 @@
 - **/sl calibrate** (Settings → Route & line → Line fit → Calibrate...): rings at your feet and 10 and 20 yd ahead; Lower/Higher and Closer/Farther until they sit on the ground. Used wherever the game's marker can't measure the camera.
 - **/sl linecheck** (Line fit → Check accuracy): shows the game's own waypoint marker with a cyan ring where the line thinks it is, and the gap in pixels.
 - The **!** report and /sl why say whether the exact line is reading the game's marker and how far off the line was.
+- The camera height follows your race (a Tauren's camera sits higher than a Gnome's) and goes up on a mount, so the line lines up with the ground for every character.
+- The static styles reach 60 yd only while the game's marker shows the line is accurate; 45 yd once you've calibrated it; otherwise 30 yd, so the far end is never visibly off.
 
 # Swift Leveler 2.7.5
 

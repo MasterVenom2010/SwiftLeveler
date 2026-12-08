@@ -95,9 +95,34 @@ local function readCamera(now)
   shoulder = cvarNum("test_cameraOverShoulder") or 0
 end
 
+-- How tall you are, for the camera: it turns around a point at your head and looks at your chest,
+-- and both sit higher for a Tauren than a Gnome, and higher again on a mount. Relative to a
+-- Human (pivot 1.6 yd, chest 1.2 yd), by race; a mount adds about a yard.
+local RACE_H = {
+  Human = 1, Orc = 1.02, Dwarf = 0.78, NightElf = 1.15, Scourge = 0.95, Undead = 0.95,
+  Tauren = 1.3, Gnome = 0.55, Troll = 1.08, BloodElf = 0.98, Draenei = 1.15, Goblin = 0.65,
+}
+local PIVOT, CHEST, MOUNT = 1.6, 1.2, 1.1
+local bodyH, lookH = PIVOT, CHEST
+local raceScale
+local function readBody()
+  if not raceScale then
+    local race
+    if UnitRace then race = select(2, UnitRace("player")) end
+    raceScale = (race and RACE_H[race]) or 1
+    if not race then raceScale = nil end           -- not known yet: ask again next time
+  end
+  local scale = raceScale or 1
+  local up = (IsMounted and IsMounted()) and MOUNT or 0
+  bodyH, lookH = PIVOT * scale + up, CHEST * scale + up
+  return bodyH
+end
+G.ReadBody = readBody
+function G.Body() return bodyH, lookH, raceScale end
+
 local function project(x, z, camBack, camUp, w, h, ground)
   -- camera sits behind and above the player, looking at the player's chest
-  local lookY, lookZ = 1.2 - camUp, camBack
+  local lookY, lookZ = lookH - camUp, camBack
   local len = math.sqrt(lookY * lookY + lookZ * lookZ)
   local fy, fz = lookY / len, lookZ / len           -- forward
   local uy, uz = fz, -fy                             -- up (perpendicular, in the y/z plane)
@@ -127,7 +152,7 @@ local STATIC = {
   beacons = { gap = 1.3 },
 }
 G.STATIC = STATIC
-local AHEAD = 60          -- yards of line drawn ahead of you (it fades over the last 20)
+local AHEAD = 60          -- most yards of line drawn ahead of you (it fades over the last 20)
 local SMAX = 64           -- most marks drawn at once
 local smarks, sglows, slines, sglowLines, sbeams = {}, {}, {}, {}, {}
 local canLine
@@ -227,6 +252,7 @@ end
 -- Draw a static style. Returns the screen spot of the farthest mark shown (for the label), or nil.
 local axesOk = true      -- world x = north, y = west (checked against the map each frame)
 local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, t, tdx, tdy)
+  local AHEAD = G.Ahead()
   local spec = STATIC[style]
   local db = SwiftLevelerDB
   local calm = db.reduceMotion
@@ -526,7 +552,7 @@ local function predict(pt, facing, zoom, pitch, yaw, w, h)
   local uz = NS.Paths and NS.Paths.PlayerZ and NS.Paths.PlayerZ()
   local ground = (pt.z and uz) and math.max(-15, math.min(15, pt.z - uz)) or 0
   local r = math.atan2(-ox, -oy) - facing - yaw
-  local cb, cu = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local cb, cu = zoom * math.cos(pitch), zoom * math.sin(pitch) + bodyH
   local sx, sy = project(-math.sin(r) * d, math.cos(r) * d, cb, cu, w, h, ground)
   return sx, sy, d, ground
 end
@@ -560,7 +586,7 @@ local function calibrate(now, facing, zoomSet, w, h)
   local function at(yaw, pt, zs)
     local r = bearing - facing - yaw
     local z = zoomSet * (zs or zsNow)
-    local cb, cu = z * math.cos(pt), z * math.sin(pt) + 1.6
+    local cb, cu = z * math.cos(pt), z * math.sin(pt) + bodyH
     return project(-math.sin(r) * d, math.cos(r) * d, cb, cu, w, h, ground)
   end
   local pitch = pitchNow
@@ -670,6 +696,26 @@ local function steerMarker(now, cur, aim)
   if spot then placeMarker(spot, now, want) end
 end
 
+-- How far ahead the static styles reach. Errors grow with distance, so the line only reaches far
+-- when it's known to be right: 60 yd while the game's marker shows it within ~25 px, 45 yd when
+-- you've calibrated it yourself, else 30 yd. It grows and shrinks gently, not in jumps.
+local aheadNow, aheadAt = 30, nil
+function G.Ahead()
+  local now = GetTime and GetTime() or 0
+  local db = SwiftLevelerDB or {}
+  local want = 30
+  if calApplies() and now - (cal.seen or -1e9) < 2 and cal.err and cal.err < 25 then
+    want = AHEAD
+  elseif (tonumber(db.lineTilt) or 0) ~= 0 or manualDist() ~= 1 then
+    want = 45
+  end
+  local dt = aheadAt and math.max(0, math.min(0.5, now - aheadAt)) or 0
+  aheadAt = now
+  if aheadNow < want then aheadNow = math.min(want, aheadNow + 15 * dt)
+  elseif aheadNow > want then aheadNow = math.max(want, aheadNow - 15 * dt) end
+  return aheadNow
+end
+
 -- One line for the report: is the exact camera reading the game's marker, and how far off.
 function G.CalReport()
   local db = SwiftLevelerDB or {}
@@ -684,10 +730,12 @@ function G.CalReport()
   elseif now - cal.lastSeen > 3 then state = ("on, marker last seen %ds ago"):format(now - cal.lastSeen)
   else state = "on, reading the marker" end
   local function n(v, f) return v and (f or "%d"):format(v) or "-" end
-  return ("Exact camera: %s. Reads %d; off by %s px now, %s px on average (near %s, far %s). Tilt %s deg, turn %s deg, camera distance x%s. Manual: tilt %s, distance x%s."):format(
+  local bh, lh, rs = G.Body()
+  if G.Ahead then G.Ahead() end
+  return ("Exact camera: %s. Reads %d; off by %s px now, %s px on average (near %s, far %s). Tilt %s deg, turn %s deg, camera distance x%s. Manual: tilt %s, distance x%s. Body x%s, pivot %.1f yd. Static line %d yd ahead."):format(
     state, cal.reads or 0, n(cal.lastErr), n(cal.err), n(cal.errNear), n(cal.errFar),
     n(cal.pitch and math.deg(cal.pitch)), n(cal.yaw and math.deg(cal.yaw)), n(cal.zs, "%.2f"),
-    tostring(db.lineTilt or 0), ("%.2f"):format(manualDist()))
+    tostring(db.lineTilt or 0), ("%.2f"):format(manualDist()), rs and ("%.2f"):format(rs) or "?", bh or 0, aheadNow)
 end
 
 local orbit = { on = false, x = nil, y = nil }
@@ -748,9 +796,10 @@ local function drawCalMode(elapsedTotal)
   if not w or w < 10 or not h or h < 10 then return end
   hideAll()
   readCamera(elapsedTotal)
+  readBody()
   local zoom = math.max(2, (GetCameraZoom and GetCameraZoom()) or 8) * manualDist()
   local pitch = manualPitch()
-  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + bodyH
   local k = h / 768
   local spots = { { 0, 0, 1.2, { 0.3, 1, 0.5 } }, { 0, 10, 2.4, GOLD }, { 0, 20, 2.4, GOLD } }
   for i, sp in ipairs(spots) do
@@ -963,6 +1012,7 @@ function G.Update(elapsedTotal)
     hideAll() return
   end
   readCamera(elapsedTotal)
+  readBody()
   local zoomNow = (GetCameraZoom and GetCameraZoom()) or 8
   -- First person: the camera's angle isn't known, so the arrow takes over (UI.lua shows it).
   local fp = zoomNow < 0.8
@@ -1030,7 +1080,7 @@ function G.Update(elapsedTotal)
 
   local pitch = (applies and cal.pitch) or manualPitch()
   zoom = zoom * ((applies and cal.zs) or manualDist())
-  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + 1.6
+  local camBack, camUp = zoom * math.cos(pitch), zoom * math.sin(pitch) + bodyH
   G.reason = nil
   local k = h / 768                                  -- sizes follow the screen, not the UI scale
   local near = realDist < 15
@@ -1213,7 +1263,7 @@ function G.Update(elapsedTotal)
 
   -- Beacon at the stop when it's close enough to be on the line.
   local c = near and GREEN or GOLD
-  if realDist <= (staticStyle and AHEAD or REACH) and (aim == cur.target.pt or staticStyle) then
+  if realDist <= (staticStyle and G.Ahead() or REACH) and (aim == cur.target.pt or staticStyle) then
     local ex, ez, eg = -math.sin(rel) * dist, math.cos(rel) * dist, 0
     if staticStyle and tdx then
       -- the stop itself (the static line runs all the way there), at its own height
