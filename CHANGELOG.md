@@ -1,9 +1,10 @@
 # Next version (not released yet)
 
-## Ground line: static styles
-- Settings → Route & line → **Line** now has four more looks that stay fixed on the ground from you to the stop, instead of arrows that move with you:
-  **Breadcrumbs** (glowing dots every 3 yd), **Trail** (one solid painted line), **Light wave** (fixed arrows with a light running toward the stop) and **Beacons** (a thin dotted line with a beam of light at the next turn).
-- They follow the walking route (floors and heights included), go out behind you as you pass them and fade at the far end. **Arrows** and **Dots** work as before.
+## Guide styles
+- Settings → Route & line → **Line** now offers, next to the original **Arrows**:
+  **Wisp** (a glowing orb floats ahead of you along the way and waits when you stop), **Compass** (a ring at your feet with an arrowhead pointing the way), **Next turn** (a short stub ahead and a big arrow painted at the next turn, with "Turn left · 24 yd"), **Footprints** (glowing footprints along the next 14 yd, a light stepping along them) and **Comet** (every few seconds a streak runs along the way to the stop).
+- **Edge pointer** (on by default): when the way on is behind you or off screen, an arrow at the edge of the view points to it. Works with every style.
+- They follow the walking route, with the ground's height under every mark; when you're off to the side of the route, they join it from your feet.
 
 ## Ground line accuracy
 - **Ground heights**: every arrow, dot and mark sits on the ground under it (read from the walking maps), so the line follows hills, stairs and ramps instead of floating or sinking between corners.
@@ -12,10 +13,8 @@
 - **/sl linecheck** (Line fit → Check accuracy): shows the game's own waypoint marker with a cyan ring where the line thinks it is, and the gap in pixels.
 - The **!** report and /sl why say whether the exact line is reading the game's marker and how far off the line was.
 - Ground heights are smoothed along the line (no more zigzag where the walking maps step up and down a little), and your own height is eased so the line doesn't hop.
-- Static styles: when you're off to the side of the route, a short link runs from your feet to the line ahead instead of the line starting off to one side.
-- Static styles: no more doubling back. They wait for the real walk (a straight line meanwhile, not the rough first guess), and out-and-back loops in the walk are cut where the walking maps say the straight way is walkable.
 - The camera height follows your race (a Tauren's camera sits higher than a Gnome's) and goes up on a mount, so the line lines up with the ground for every character.
-- The static styles reach 60 yd only while the game's marker shows the line is accurate; 45 yd once you've calibrated it; otherwise 30 yd, so the far end is never visibly off.
+- The Comet reaches 60 yd only while the game's marker shows the line is accurate; 45 yd once you've calibrated it; otherwise 30 yd, so the far end is never visibly off. Route styles wait for the real walk (not the rough first guess) and skip out-and-back loops where the straight way is walkable.
 
 # Swift Leveler 2.7.5
 

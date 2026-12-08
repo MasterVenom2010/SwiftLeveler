@@ -15,6 +15,7 @@ local REACH = N * STEP
 local PITCH = math.rad(22)
 
 local frame, marks, glows, endRing, beam, label, pill
+local turnLabel, turnPill, edgeArrow, edgeGlow, edgeLabel
 local hideStaticFn
 
 -- The line lives on the 3D view (WorldFrame), not on UIParent: ultrawide and "keep the UI
@@ -59,6 +60,26 @@ local function create()
   label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   label:SetDrawLayer("OVERLAY", 7)
   label:SetShadowOffset(1, -1)
+  -- the next-turn sign
+  turnPill = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+  turnPill:SetColorTexture(0.03, 0.04, 0.06, 0.72)
+  turnLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  turnLabel:SetDrawLayer("OVERLAY", 7)
+  turnLabel:SetShadowOffset(1, -1)
+  -- the edge pointer
+  edgeGlow = frame:CreateTexture(nil, "OVERLAY")
+  edgeGlow:SetTexture(MEDIA .. "softglow")
+  edgeGlow:SetBlendMode("ADD")
+  edgeArrow = frame:CreateTexture(nil, "OVERLAY", nil, 5)
+  edgeArrow:SetTexture(MEDIA .. "chevron")
+  edgeLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  edgeLabel:SetDrawLayer("OVERLAY", 7)
+  edgeLabel:SetShadowOffset(1, -1)
+  for _, x in ipairs({ turnPill, turnLabel, edgeGlow, edgeArrow, edgeLabel }) do x:Hide() end
+end
+
+local function hideEdge()
+  if edgeArrow then edgeArrow:Hide() edgeGlow:Hide() edgeLabel:Hide() end
 end
 
 local function hideAll()
@@ -66,6 +87,7 @@ local function hideAll()
   for i = 1, N do marks[i]:Hide() glows[i]:Hide() end
   if hideStaticFn then hideStaticFn() end
   if G.HideCheckUI then G.HideCheckUI() end
+  hideEdge()
   endRing:Hide()
   beam:Hide()
   label:Hide()
@@ -137,19 +159,21 @@ end
 local function mix(a, b, t) return a + (b - a) * t end
 
 ---------------------------------------------------------------------------------------------
--- Static line styles: marks fixed to the ground along the walk to the stop (instead of a
--- short set of arrows that moves with you). You walk along them; the ones behind you go out,
--- the far end fades. lineStyle picks one:
---   crumbs  : glowing dots every 3 yd
---   trail   : one solid painted line
---   wave    : arrows that stay put, with a light running along them toward the stop
---   beacons : a thin dotted line, with a beam of light at the next turn
+-- Guide styles that follow the walking route (lineStyle; "arrows" is the original moving line):
+--   wisp       : a glowing orb floats ~7 yd ahead at chest height and waits when you stop
+--   compass    : a ring at your feet with one arrowhead pointing the way
+--   nextturn   : a short stub ahead, and a big arrow painted at the next turn ("Turn left · 24 yd")
+--   footprints : glowing footprints appear step by step ahead of you
+--   comet      : every few seconds a streak races along the way to the stop
+-- They all work from marks laid along the walk once (fixed on the ground, heights from the
+-- walking maps), so they don't swim as you move.
 ---------------------------------------------------------------------------------------------
 local STATIC = {
-  crumbs = { gap = 3 },
-  trail = { gap = 1.6 },
-  wave = { gap = 2.5 },
-  beacons = { gap = 1.3 },
+  wisp = { gap = 1.5, reach = 14 },
+  compass = { gap = 1.5, reach = 12 },
+  nextturn = { gap = 1.0, reach = 90 },
+  footprints = { gap = 1.2, reach = 18 },
+  comet = { gap = 0.8 },            -- reaches as far as the line is known to be right (G.Ahead)
 }
 G.STATIC = STATIC
 local AHEAD = 60          -- most yards of line drawn ahead of you (it fades over the last 20)
@@ -158,6 +182,7 @@ local smarks, sglows, slines, sglowLines, sbeams = {}, {}, {}, {}, {}
 local canLine
 
 local function hideStatic()
+  if turnLabel then turnLabel:Hide() turnPill:Hide() end
   for i = 1, #smarks do smarks[i]:Hide() sglows[i]:Hide() end
   for i = 1, #slines do slines[i]:Hide() sglowLines[i]:Hide() end
   for i = 1, #sbeams do sbeams[i]:Hide() end
@@ -227,7 +252,11 @@ local function layOut(route, gap)
       local len2 = math.sqrt((c.x - b.x) ^ 2 + (c.y - b.y) ^ 2)
       if len2 > 2 then
         local dot = ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / (len * len2)
-        if dot < 0.82 then turns[#turns + 1] = { c = b.c, x = b.x, y = b.y, z = b.z, s = s } end
+        if dot < 0.82 then
+          -- left or right: the turn's sense seen from above (x north, y west, z up)
+          local cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+          turns[#turns + 1] = { c = b.c, x = b.x, y = b.y, z = b.z, s = s, left = cross > 0 }
+        end
       end
     end
   end
@@ -251,8 +280,8 @@ end
 
 -- Heights along a line, smoothed: the walking maps give a height per cell, and next to each other
 -- they can step up and down by a yard or so. Right in front of you that would draw as a zigzag,
--- so gaps are filled in from the neighbours, then a median of 5 takes out single spikes, an average
--- of 3 rounds it off, and no step climbs faster than a steep stair (about 1 yd per yd).
+-- so gaps are filled in from the neighbours, then a median over ~5 yd takes out spikes, an average
+-- over ~5 yd rounds it off, and no step climbs faster than a steep stair (about 1 yd per yd).
 -- zs[i] (a height or nil) for points `gap` yards apart; returns the smoothed list, or nil when
 -- none was known.
 local function smoothHeights(zs, n, gap)
@@ -276,11 +305,14 @@ local function smoothHeights(zs, n, gap)
     end
   end
   for j = lastI + 1, n do f[j] = zs[lastI] end
+  -- the windows are in yards, not points: about 2.4 yd either side, for the median and the mean
+  local hw = math.max(2, math.ceil(2.4 / gap))
+  local hw2 = math.max(1, math.floor(2.4 / gap + 0.5))
   local med = {}
   local win = {}
   for i = 1, n do
     local c = 0
-    for j = math.max(1, i - 2), math.min(n, i + 2) do c = c + 1 win[c] = f[j] end
+    for j = math.max(1, i - hw), math.min(n, i + hw) do c = c + 1 win[c] = f[j] end
     for a = 2, c do                                  -- tiny insertion sort
       local v, b = win[a], a - 1
       while b >= 1 and win[b] > v do win[b + 1] = win[b] b = b - 1 end
@@ -290,8 +322,9 @@ local function smoothHeights(zs, n, gap)
   end
   local out = {}
   for i = 1, n do
-    local a, b, c = med[math.max(1, i - 1)], med[i], med[math.min(n, i + 1)]
-    out[i] = (a + 2 * b + c) / 4
+    local sum, cnt = 0, 0
+    for j = math.max(1, i - hw2), math.min(n, i + hw2) do sum, cnt = sum + med[j], cnt + 1 end
+    out[i] = sum / cnt
   end
   local rise = 1.0 * gap
   for i = 2, n do out[i] = math.max(out[i - 1] - rise, math.min(out[i - 1] + rise, out[i])) end
@@ -320,7 +353,8 @@ G.EasedPlayerZ = easedPlayerZ
 -- Draw a static style. Returns the screen spot of the farthest mark shown (for the label), or nil.
 local axesOk = true      -- world x = north, y = west (checked against the map each frame)
 local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, t, tdx, tdy)
-  local AHEAD = G.Ahead()
+  local spec0 = STATIC[style]
+  local AHEAD = spec0.reach or G.Ahead()
   local spec = STATIC[style]
   local db = SwiftLevelerDB
   local calm = db.reduceMotion
@@ -431,122 +465,292 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     zs[i] = gz
   end
   local sm = uz and smoothHeights(zs, #pts, spec.gap)
+  local shownTurn = false
   local scr = {}
   for i, q in ipairs(pts) do
     local m = q.m
     local a
     if q.link then a = 0.8 * math.min(1, q.link / 2.5)        -- the link fades in from your feet
     else a = alphaAt(q.s) end
+    q.ground = sm and math.max(-12, math.min(12, sm[i] - uz)) or select(3, relOf(m))
     if a > 0.01 then
-      local x, z, ground = relOf(m)
-      if sm then ground = math.max(-12, math.min(12, sm[i] - uz)) end
-      local sx, sy, scale = project(x, z, camBack, camUp, w, h, ground)
+      local x, z = relOf(m)
+      local sx, sy, scale = project(x, z, camBack, camUp, w, h, q.ground)
       if sx and sx > -80 and sx < w + 80 and sy > -80 and sy < h + 80 then
-        scr[#scr + 1] = { sx, sy, scale, a, m, q.s }
+        scr[#scr + 1] = { sx, sy, scale, a, m, q.s, q }
       end
     end
   end
-  if style == "trail" and canLine ~= false and sLine(1) then
-    -- one solid line: segments from mark to mark, a soft glow under a bright core
-    for i = 1, #scr - 1 do
-      local p, q = scr[i], scr[i + 1]
-      if q[6] - p[6] <= spec.gap * 1.5 and usedL < SMAX then
-        usedL = usedL + 1
-        local l, g = sLine(usedL)
-        local sc = (p[3] + q[3]) / 2
-        local a = math.min(p[4], q[4])
-        l:SetStartPoint("BOTTOMLEFT", frame, p[1], p[2])
-        l:SetEndPoint("BOTTOMLEFT", frame, q[1], q[2])
-        l:SetThickness(math.max(2, math.min(26 * k, sc * 0.45)))
-        l:SetVertexColor(c[1], c[2], c[3], 0.9 * a)
-        l:Show()
-        g:SetStartPoint("BOTTOMLEFT", frame, p[1], p[2])
-        g:SetEndPoint("BOTTOMLEFT", frame, q[1], q[2])
-        g:SetThickness(math.max(5, math.min(60 * k, sc * 1.4)))
-        g:SetVertexColor(c[1], c[2], c[3], 0.16 * a)
-        g:Show()
-        lastShown = { q[1], q[2], q[3], a }
+  -- a point `yd` along the line (world point and its height step), between the laid points
+  local function along(yd)
+    for i = 2, #pts do
+      local p, q = pts[i - 1], pts[i]
+      if q.s >= yd then
+        local f = (q.s > p.s) and math.max(0, math.min(1, (yd - p.s) / (q.s - p.s))) or 1
+        local pm, qm = p.m, q.m
+        return { c = pm.c, x = pm.x + (qm.x - pm.x) * f, y = pm.y + (qm.y - pm.y) * f,
+          dx = qm.dx or pm.dx, dy = qm.dy or pm.dy }, (p.ground or 0) + ((q.ground or 0) - (p.ground or 0)) * f
       end
     end
-  else
-    for i, p in ipairs(scr) do
-      if used >= SMAX then break end
-      used = used + 1
-      local tex, glow = sMark(used)
-      local sx, sy, scale, a, m = p[1], p[2], p[3], p[4], p[5]
-      tex:ClearAllPoints()
-      tex:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+    local l = pts[#pts]
+    if l then return l.m, l.ground or 0 end
+  end
+  -- screen spot of a world point (with a height step), or nil
+  local function spot(p, ground)
+    local x, z = relOf(p)
+    return project(x, z, camBack, camUp, w, h, ground)
+  end
+  -- which way the walk runs on screen at world point p: the angle to turn an "up" texture by
+  local function screenTurn(p, ground, sx, sy)
+    local q = { c = p.c, x = p.x + (p.dx or 0) * 1.5, y = p.y + (p.dy or 0) * 1.5 }
+    local nx, ny = spot(q, ground)
+    return nx and (math.atan2(ny - sy, nx - sx) - math.pi / 2) or 0
+  end
+  local function put(tex, glow, sx, sy, w_, h_, rot, col, a, glowA, glowW, glowH)
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+    tex:SetSize(w_, h_)
+    tex:SetRotation(rot or 0)
+    tex:SetVertexColor(col[1], col[2], col[3], a)
+    tex:Show()
+    if glowA and glowA > 0 then
       glow:ClearAllPoints()
       glow:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
-      local col, size, glowA = c, nil, 0.3
-      if style == "crumbs" then
-        size = math.max(6 * k, math.min(40 * k, scale * 0.55))
-        tex:SetTexture(MEDIA .. "dot")
-        tex:SetRotation(0)
-        tex:SetSize(size, size * 0.55)
-        glow:SetSize(size * 2.6, size * 1.2)
-      elseif style == "beacons" then
-        size = math.max(4 * k, math.min(18 * k, scale * 0.22))
-        tex:SetTexture(MEDIA .. "dot")
-        tex:SetRotation(0)
-        tex:SetSize(size, size * 0.55)
-        glow:SetSize(size * 1.8, size)
-        glowA = 0.15
-      else -- wave: fixed arrows pointing along the walk; a light runs along them
-        local ms = p[6] or m.s or prog
-        local wv = (ms > prog) and math.exp(-((ms - waveAt) / 2.2) ^ 2) or 0
-        size = math.max(10 * k, math.min(56 * k, scale * 0.6)) * (1 + 0.25 * wv)
-        col = { mix(c[1], 1, wv * 0.8), mix(c[2], 1, wv * 0.8), mix(c[3], 0.85, wv * 0.8) }
-        a = a * (0.6 + 0.4 * wv)
-        tex:SetTexture(MEDIA .. "chevron")
-        local q = scr[i + 1]
-        local nx, ny
-        if q then nx, ny = q[1], q[2] else
-          local x2, z2, g2 = relOf({ x = m.x + m.dx * 2, y = m.y + m.dy * 2, z = m.z })
-          nx, ny = project(x2, z2, camBack, camUp, w, h, g2)
-        end
-        tex:SetRotation(nx and (math.atan2(ny - sy, nx - sx) - math.pi / 2) or 0)
-        tex:SetSize(size, size)
-        glow:SetSize(size * 2.4, size * 1.1)
-        glowA = 0.28
-      end
-      tex:SetVertexColor(col[1], col[2], col[3], a)
-      tex:Show()
+      glow:SetSize(glowW or w_ * 2.4, glowH or h_ * 1.1)
       glow:SetVertexColor(c[1], c[2], c[3], a * glowA)
       glow:Show()
-      lastShown = { sx, sy, scale, a }
+    else
+      glow:Hide()
     end
   end
-  -- Beacons: a beam of light at the next turn (and dimmer ones at the two after it).
-  local beams = 0
-  if style == "beacons" then
-    local shown = 0
-    for _, tn in ipairs(turns) do
-      if tn.s > prog + 0.5 and tn.s < prog + AHEAD + 30 and not tn.stop and tn.c == here.c then
-        shown = shown + 1
-        local x, z, ground = relOf(tn)
-        local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(tn.c, tn.x, tn.y, tn.z or uz)
-        if gz and uz then ground = math.max(-12, math.min(12, gz - uz)) end
-        local sx, sy, scale = project(x, z, camBack, camUp, w, h, ground)
-        if sx and sx > -60 and sx < w + 60 then
-          beams = beams + 1
-          local b = sBeam(beams)
-          local first = shown == 1
-          local pulse = (calm or not first) and 1 or (0.75 + 0.25 * math.sin(t * 5))
-          local bw = math.max(8 * k, math.min(60 * k, scale * (first and 0.6 or 0.4)))
-          b:ClearAllPoints()
-          b:SetPoint("BOTTOM", frame, "BOTTOMLEFT", sx, sy)
-          b:SetSize(bw, bw * (first and 9 or 6))
-          b:SetVertexColor(c[1], c[2], c[3], (first and 0.75 or 0.35) * pulse)
-          b:Show()
+  local function nextMark()
+    if used >= SMAX then return nil end
+    used = used + 1
+    return sMark(used)
+  end
+  G.wayPoint = nil
+  do local wp = along(prog + 10) if wp then G.wayPoint = wp end end
+
+  if style == "footprints" then
+    -- left, right, left... laid on the ground (fixed), shown step by step ahead of you
+    -- all prints of the next 14 yd show; a light steps along them, one print after the other
+    local span = 14
+    local step = calm and -100 or ((t * 9) % (span + 4))
+    for _, p in ipairs(scr) do
+      local m, ms = p[5], p[6]
+      local din = ms - (prog + 1.5)
+      if din >= 0 and din <= span and not p[7].link then
+        local side = (math.floor(ms / spec.gap + 0.5) % 2 == 0) and 1 or -1
+        local fp = { c = m.c, x = m.x - (m.dy or 0) * 0.3 * side, y = m.y + (m.dx or 0) * 0.3 * side, dx = m.dx, dy = m.dy }
+        local sx, sy, scale = spot(fp, p[7].ground)
+        if sx then
+          local lit = math.exp(-((din - step) / 1.6) ^ 2)
+          local a = p[4] * (0.55 + 0.45 * lit) * math.min(1, (span - din) / 3 + 0.2)
+          local tex, glow = nextMark()
+          if not tex then break end
+          tex:SetTexture(MEDIA .. "footprint")
+          local size = math.max(8 * k, math.min(48 * k, scale * 0.75))
+          put(tex, glow, sx, sy, size, size, screenTurn(fp, p[7].ground, sx, sy), c, a, 0.25, size * 1.6, size)
+          lastShown = { sx, sy, scale, a }
         end
-        if shown >= 3 then break end
+      end
+    end
+  elseif style == "comet" then
+    -- a streak runs from you to the stop every few seconds (with reduce motion: a short still one)
+    -- runs the length of the line in about 1.6 s, then a pause; every 3.2 s
+    local tail = 16
+    local phase = t % 3.2
+    local head = calm and (prog + 16) or (phase < 1.8 and (prog + 1 + (phase / 1.8) * (AHEAD + tail)) or -1e9)
+    local prev
+    for _, p in ipairs(scr) do
+      local ms = p[6]
+      if ms <= head and ms >= head - tail then
+        local f = (ms - (head - tail)) / tail
+        local a = p[4] * f * (calm and 0.5 or 1)
+        if prev and canLine ~= false and sLine(1) and usedL < SMAX and ms - prev[6] <= spec.gap * 1.6 then
+          usedL = usedL + 1
+          local l, g = sLine(usedL)
+          local sc = (prev[3] + p[3]) / 2
+          l:SetStartPoint("BOTTOMLEFT", frame, prev[1], prev[2])
+          l:SetEndPoint("BOTTOMLEFT", frame, p[1], p[2])
+          l:SetThickness(math.max(2, math.min(30 * k, sc * 0.6)))
+          l:SetVertexColor(c[1], c[2], c[3], 0.95 * a)
+          l:Show()
+          g:SetStartPoint("BOTTOMLEFT", frame, prev[1], prev[2])
+          g:SetEndPoint("BOTTOMLEFT", frame, p[1], p[2])
+          g:SetThickness(math.max(6, math.min(70 * k, sc * 1.8)))
+          g:SetVertexColor(c[1], c[2], c[3], 0.2 * a)
+          g:Show()
+        elseif canLine == false then
+          local tex, glow = nextMark()
+          if tex then
+            tex:SetTexture(MEDIA .. "dot")
+            local size = math.max(4 * k, math.min(30 * k, p[3] * 0.4))
+            put(tex, glow, p[1], p[2], size, size * 0.55, 0, c, a, 0.3)
+          end
+        end
+        prev = p
+      end
+    end
+    if prev then
+      -- the bright head
+      local tex, glow = nextMark()
+      if tex then
+        tex:SetTexture(MEDIA .. "glow")
+        local size = math.max(14 * k, math.min(90 * k, prev[3] * 1.2))
+        put(tex, glow, prev[1], prev[2], size, size * 0.6, 0, { 1, 0.95, 0.75 }, calm and 0.5 or 1, 0.5, size * 2.2, size * 1.1)
+      end
+    end
+    local near10 = along(prog + 8)
+    if near10 then
+      local sx, sy, scale = spot(near10, select(2, along(prog + 8)))
+      if sx then lastShown = { sx, sy, scale, 1 } end
+    end
+  elseif style == "nextturn" then
+    -- a short stub of arrows ahead of you
+    for _, p in ipairs(scr) do
+      local ms = p[6]
+      if ms >= prog + 2 and ms <= prog + 6 then
+        local tex, glow = nextMark()
+        if not tex then break end
+        tex:SetTexture(MEDIA .. "chevron")
+        local size = math.max(10 * k, math.min(56 * k, p[3] * 0.6))
+        put(tex, glow, p[1], p[2], size, size, screenTurn(p[5], p[7].ground, p[1], p[2]), c, p[4] * (1 - (ms - prog - 2) / 6), 0.28)
+        lastShown = { p[1], p[2], p[3], p[4] }
+      end
+    end
+    -- the next turn: a big arrow painted round it, and a sign over it
+    local tn
+    for _, x in ipairs(turns) do
+      if not x.stop and x.s > prog + 1.5 and x.s < prog + spec.reach and x.c == here.c then tn = x break end
+    end
+    G.nextTurn = tn
+    if tn then
+      local pulse = calm and 1 or (0.85 + 0.15 * math.sin(t * 5))
+      local lastP
+      for _, p in ipairs(scr) do
+        local ms = p[6]
+        if ms >= tn.s - 5 and ms <= tn.s + 4.5 then
+          local tex, glow = nextMark()
+          if not tex then break end
+          tex:SetTexture(MEDIA .. "chevron")
+          local size = math.max(12 * k, math.min(80 * k, p[3] * 0.95))
+          put(tex, glow, p[1], p[2], size, size, screenTurn(p[5], p[7].ground, p[1], p[2]), c, pulse, 0.35)
+          lastP = p
+        end
+      end
+      if lastP then
+        -- the arrow's head, bigger, at the end of the bend
+        local tex, glow = nextMark()
+        if tex then
+          tex:SetTexture(MEDIA .. "chevron")
+          local size = math.max(18 * k, math.min(120 * k, lastP[3] * 1.6))
+          put(tex, glow, lastP[1], lastP[2], size, size, screenTurn(lastP[5], lastP[7].ground, lastP[1], lastP[2]), { 1, 0.9, 0.5 }, pulse, 0.4)
+        end
+      end
+      local gz = select(2, along(tn.s)) or 0
+      local sx, sy = spot(tn, gz + 2.6)
+      if sx and turnLabel then
+        turnLabel:SetText(("%s  ·  %d yd"):format(tn.left and "Turn left" or "Turn right", math.max(0, tn.s - prog)))
+        turnLabel:SetTextColor(c[1], c[2], c[3])
+        turnLabel:ClearAllPoints()
+        turnLabel:SetPoint("BOTTOM", frame, "BOTTOMLEFT", sx, sy)
+        turnPill:ClearAllPoints()
+        turnPill:SetPoint("TOPLEFT", turnLabel, "TOPLEFT", -8, 4)
+        turnPill:SetPoint("BOTTOMRIGHT", turnLabel, "BOTTOMRIGHT", 8, -4)
+        turnLabel:Show() turnPill:Show()
+        shownTurn = true
+      end
+    end
+  elseif style == "compass" then
+    -- a ring around your feet, an arrowhead on it pointing the way (to the walk ~6 yd ahead)
+    local fx, fy, fscale = project(0, 0, camBack, camUp, w, h, 0)
+    local wp, wg = along(prog + 6)
+    if fx then
+      local R = 1.8
+      local ex = project(R, 0, camBack, camUp, w, h, 0)
+      local _, ny = project(0, R, camBack, camUp, w, h, 0)
+      local _, by = project(0, -R, camBack, camUp, w, h, 0)
+      local rw = ex and (ex - fx) * 2 or fscale * R * 2
+      local rh = (ny and by) and math.abs(ny - by) or rw * 0.45
+      local tex, glow = nextMark()
+      if tex then
+        tex:SetTexture(MEDIA .. "target")
+        put(tex, glow, fx, (ny and by) and (ny + by) / 2 or fy, rw * 1.35, rh * 1.35, 0, c, 0.9, 0.25, rw * 1.7, rh * 1.7)
+      end
+      if wp then
+        local x, z = relOf(wp)
+        local d = math.sqrt(x * x + z * z)
+        if d > 0.5 then
+          local ux, uz2 = x / d, z / d
+          local ax, ay, as = project(ux * (R + 0.4), uz2 * (R + 0.4), camBack, camUp, w, h, 0)
+          local bx, by2 = project(ux * (R + 1.6), uz2 * (R + 1.6), camBack, camUp, w, h, 0)
+          if ax then
+            local arrow, ag = nextMark()
+            if arrow then
+              arrow:SetTexture(MEDIA .. "chevron")
+              local size = math.max(16 * k, math.min(90 * k, as * 1.5))
+              local rot = bx and (math.atan2(by2 - ay, bx - ax) - math.pi / 2) or 0
+              put(arrow, ag, ax, ay, size, size, rot, { 1, 0.88, 0.4 }, 1, 0.35)
+            end
+          end
+        end
+      end
+      -- the distance goes under the ring
+      lastShown = { fx, ((ny and by) and math.min(ny, by) or fy) - 40 * k, fscale, 1, below = true }
+    end
+  elseif style == "wisp" then
+    -- the orb eases along ~7 yd ahead of you, bobs a little, and waits at the stop
+    local want = math.min(prog + 7.5, (laid.len or prog + 7.5) - 0.5)
+    local now = t
+    if not laid.wispS or math.abs(laid.wispS - want) > 25 then laid.wispS = want end
+    local dt = math.max(0, math.min(0.2, now - (laid.wispAt or now)))
+    laid.wispAt = now
+    laid.wispS = laid.wispS + (want - laid.wispS) * math.min(1, dt * 3)
+    local function orbAt(s_, bobT)
+      local p, g = along(s_)
+      if not p then return nil end
+      local bob = calm and 0 or 0.18 * math.sin(bobT * 3.2)
+      local sx, sy, scale = spot(p, (g or 0) + 1.7 + bob)
+      local gx, gy, gscale = spot(p, g or 0)
+      return sx, sy, scale, gx, gy, gscale
+    end
+    -- trailing sparks first (behind the orb)
+    for i = 4, 1, -1 do
+      local sx, sy, scale = orbAt(laid.wispS - i * 0.6, t - i * 0.08)
+      if sx then
+        local tex, glow = nextMark()
+        if tex then
+          tex:SetTexture(MEDIA .. "glow")
+          local size = math.max(4 * k, math.min(26 * k, scale * 0.22))
+          put(tex, glow, sx, sy, size, size, 0, c, 0.6 * (1 - i / 5), 0)
+        end
+      end
+    end
+    local sx, sy, scale, gx, gy, gscale = orbAt(laid.wispS, t)
+    if sx then
+      if gx then
+        local tex, glow = nextMark()       -- its light on the ground
+        if tex then
+          tex:SetTexture(MEDIA .. "softglow")
+          local size = math.max(20 * k, math.min(160 * k, gscale * 2))
+          put(tex, glow, gx, gy, size, size * 0.4, 0, c, 0.35, 0)
+        end
+      end
+      local tex, glow = nextMark()
+      if tex then
+        tex:SetTexture(MEDIA .. "glow")
+        local size = math.max(10 * k, math.min(80 * k, scale * 0.6))
+        local pulse = calm and 1 or (0.85 + 0.15 * math.sin(t * 4))
+        put(tex, glow, sx, sy, size, size, 0, { 1, 0.95, 0.8 }, pulse, 0.6, size * 3.2, size * 3.2)
+        lastShown = { sx, sy + size * 0.6, scale, 1 }
       end
     end
   end
   for i = used + 1, #smarks do smarks[i]:Hide() sglows[i]:Hide() end
   for i = usedL + 1, #slines do slines[i]:Hide() sglowLines[i]:Hide() end
-  for i = beams + 1, #sbeams do sbeams[i]:Hide() end
+  for i = 1, #sbeams do sbeams[i]:Hide() end
+  if not shownTurn and turnLabel then turnLabel:Hide() turnPill:Hide() end
   return lastShown
 end
 
@@ -1079,8 +1283,10 @@ local function drawCheck(facing, zoom, pitch, camBack, camUp, w, h, k)
   checkUI.info:Show()
 end
 
+local REMOVED = { dots = true, crumbs = true, trail = true, wave = true, beacons = true }
 function G.Update(elapsedTotal)
   local db = SwiftLevelerDB
+  if db and REMOVED[db.lineStyle] then db.lineStyle = "arrows" end
   if G.calMode and db then
     if not frame then create() end
     G.reason = "you're calibrating the line (/sl calibrate)"
@@ -1126,7 +1332,6 @@ function G.Update(elapsedTotal)
     if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end
   end
   if fp then G.reason = "the camera is in first person: zoom out a little (the arrow shows meanwhile)" hideAll() return end
-  local dots = db.lineStyle == "dots"
   local aim = NS.Paths and NS.Paths.Steer(cur.target.pt) or cur.target.pt
   local dx, dy = NS.UI.Offset(aim)
   local facing = GetPlayerFacing and GetPlayerFacing()
@@ -1343,23 +1548,16 @@ function G.Update(elapsedTotal)
       local size = math.max(10 * k, math.min(56 * k, scale * 0.6))
       t:ClearAllPoints()
       t:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
-      if dots then
-        -- round dots, a little flattened as if lying on the ground
-        t:SetTexture(MEDIA .. "dot")
-        t:SetRotation(0)
-        t:SetSize(size * 0.75, size * 0.5)
-      else
-        t:SetTexture(MEDIA .. "chevron")
-        -- point the chevron along the line as it appears on screen
-        local nx, ny = sx, sy + 1
-        if q then
-          local qx, qy = project(q[1], q[2], camBack, camUp, w, h, q[4])
-          if qx then nx, ny = qx, qy end
-        end
-        t:SetRotation(math.atan2(ny - sy, nx - sx) - math.pi / 2)
-        -- flattened a little, as if lying on the ground
-        t:SetSize(size, size)
+      t:SetTexture(MEDIA .. "chevron")
+      -- point the chevron along the line as it appears on screen
+      local nx, ny = sx, sy + 1
+      if q then
+        local qx, qy = project(q[1], q[2], camBack, camUp, w, h, q[4])
+        if qx then nx, ny = qx, qy end
       end
+      t:SetRotation(math.atan2(ny - sy, nx - sx) - math.pi / 2)
+      -- flattened a little, as if lying on the ground
+      t:SetSize(size, size)
       t:SetVertexColor(r, gg, b, alpha * pulse)
       t:Show()
       g:ClearAllPoints()
@@ -1408,6 +1606,56 @@ function G.Update(elapsedTotal)
     endRing:Hide() beam:Hide()
   end
 
+  -- Edge pointer: when the way on is off screen (you faced away, say in a fight), an arrow at the
+  -- edge of the view points to it.
+  if db.edgePointer ~= false and not near then
+    local x, z
+    local wp = staticStyle and G.wayPoint
+    if wp and here0 and here0.x then
+      local nx, wy = wp.x - here0.x, wp.y - here0.y
+      local ch, sh = math.cos(facing), math.sin(facing)
+      z = nx * ch + wy * sh
+      x = -(-nx * sh + wy * ch)
+    else
+      local d = math.min(dist, 12)
+      x, z = -math.sin(rel) * d, math.cos(rel) * d
+    end
+    local sx, sy = project(x, z, camBack, camUp, w, h, 0)
+    local m = 60 * k
+    local off = not sx or sx < m or sx > w - m or sy < m or sy > h - m
+    if off and (x * x + z * z) > 1 then
+      local len = math.sqrt(x * x + z * z)
+      local dx, dy = x / len, z / len                -- on screen: ahead is up
+      local cx, cy = w / 2, h / 2
+      local kx = dx ~= 0 and (w / 2 - 80 * k) / math.abs(dx) or 1e9
+      local ky = dy ~= 0 and (h / 2 - 90 * k) / math.abs(dy) or 1e9
+      local kk = math.min(kx, ky)
+      local ex, ey = cx + dx * kk, cy + dy * kk
+      local pulse = db.reduceMotion and 1 or (0.8 + 0.2 * math.sin(elapsedTotal * 6))
+      local size = 64 * k
+      edgeArrow:ClearAllPoints()
+      edgeArrow:SetPoint("CENTER", frame, "BOTTOMLEFT", ex, ey)
+      edgeArrow:SetSize(size, size)
+      edgeArrow:SetRotation(math.atan2(dy, dx) - math.pi / 2)
+      edgeArrow:SetVertexColor(1, 0.86, 0.35, pulse)
+      edgeArrow:Show()
+      edgeGlow:ClearAllPoints()
+      edgeGlow:SetPoint("CENTER", frame, "BOTTOMLEFT", ex, ey)
+      edgeGlow:SetSize(size * 2.2, size * 2.2)
+      edgeGlow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.35 * pulse)
+      edgeGlow:Show()
+      edgeLabel:SetText("Quest this way")
+      edgeLabel:SetTextColor(1, 0.9, 0.5)
+      edgeLabel:ClearAllPoints()
+      edgeLabel:SetPoint("CENTER", frame, "BOTTOMLEFT", ex - dx * 70 * k, ey - dy * 70 * k)
+      edgeLabel:Show()
+    else
+      hideEdge()
+    end
+  else
+    hideEdge()
+  end
+
   if G.checkMode then pcall(drawCheck, facing, zoom, pitch, camBack, camUp, w, h, k)
   elseif checkUI then G.HideCheckUI() end
 
@@ -1427,7 +1675,7 @@ function G.Update(elapsedTotal)
     label:SetText(text)
     label:SetTextColor(c[1], c[2], c[3])
     label:ClearAllPoints()
-    label:SetPoint("BOTTOM", frame, "BOTTOMLEFT", lastShown[1], lastShown[2] + 14)
+    label:SetPoint("BOTTOM", frame, "BOTTOMLEFT", lastShown[1], lastShown[2] + (lastShown.below and 0 or 14))
     pill:ClearAllPoints()
     pill:SetPoint("TOPLEFT", label, "TOPLEFT", -6, 3)
     pill:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 6, -3)
