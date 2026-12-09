@@ -60,6 +60,7 @@ Style.lua
 CardUI.lua
 Markers.lua
 MapPins.lua
+MapClick.lua
 GroundLine.lua
 Dungeons.lua
 Travel.lua

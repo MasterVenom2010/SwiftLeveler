@@ -84,6 +84,10 @@ PLATES = {}
 C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u] end, GetNamePlates = function() local r={} for u,p in pairs(PLATES) do r[#r+1]=p end return r end }
 GUIDS = {}
 UnitGUID = function(u) return GUIDS[u] end
+MAPHOOKS = {}
+WorldMapFrame.ScrollContainer = { Child = newStub(), HookScript = function(self, n, fn) MAPHOOKS[n] = fn end,
+  GetNormalizedCursorPosition = function() return 0.45, 0.58 end }
+WorldMapFrame.GetMapID = function() return 1413 end
 -- every file in the toc's order (the engine first)
 local toc = {}
 for line in io.lines("/home/claude/build/SwiftLeveler/SwiftLeveler.toc") do
@@ -171,4 +175,11 @@ for _, it in ipairs(Sv.MenuItems()) do
   print(" goto:", it.text, it.right or "", it.disabled and "(disabled)" or "")
   if it.submenu then for _, x in ipairs(it.submenu()) do print("    ", x.text, x.right or "") end end
 end
+-- Alt-click on the map
+IsAltKeyDown = function() return true end
+assert(MAPHOOKS.OnMouseDown and MAPHOOKS.OnMouseUp, "map not hooked")
+MAPHOOKS.OnMouseDown(WorldMapFrame.ScrollContainer, "LeftButton")
+MAPHOOKS.OnMouseUp(WorldMapFrame.ScrollContainer, "LeftButton")
+print("map click ->", SwiftLevelerCharDB.point and SwiftLevelerCharDB.point.label, C.steps[1] and C.steps[1].name)
+assert(SwiftLevelerCharDB.point and C.steps[1].name:find("45.0"), "alt-click didn't lead there")
 print("SMOKE56 OK")
