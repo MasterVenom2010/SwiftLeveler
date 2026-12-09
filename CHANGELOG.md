@@ -1,5 +1,34 @@
 # Next version (not released yet)
 
+### Speed routes for every race
+- A planned 1-60 route for every race on both factions: Human, Dwarf, Gnome, Night Elf, Orc, Troll, Tauren and Undead. Quest givers are now checked against your faction.
+- Each route knows when it expects you to reach each level, so the card window can say how you're doing against the plan.
+
+### Time and pace
+- The card window's last line: time to the next level, time to 60, and how far ahead of or behind the plan you are.
+- Plan a session (··· menu, or /sl session 60): say how long you can play, and the guide sends you to the nearest inn in time to log out rested.
+- Your last session's summary at login and on the Home page: time, XP, XP an hour, quests, levels and your best zone.
+
+### Never in the way
+- Every per-frame job runs safely: an error is noted once (and kept for /sl report) instead of flooding the screen, and a job that takes too long each frame backs off on its own.
+- Values the game hides in combat no longer cause errors anywhere.
+- /sl check (or About > Check my setup) checks quest data, maps, walking maps, your race's route, errors, frame times and clashes with other addons. It also runs quietly at login and only speaks up about a problem.
+
+### Help on each quest
+- On the world map, a glow on every spawn of your quest's mobs and objects: the brightest spots are the busiest (Settings > Maps & markers).
+- On the card: which item to use, when your quest is in a cave, and warnings for elite enemies or enemies well above your level.
+
+### Groups and dungeons
+- Your group on the card window: each member's level and the quest they're on, marked when it's the same as yours.
+- Follow the group leader (Settings > Group & social): you do the quest your leader is on when you have it too.
+- Dungeon pages list bosses in the order you usually meet them, with the quests that need each, and what to loot inside for your quests.
+- Inside a dungeon, a card shows your quests there, the next boss they need, and when they're all done so you can leave.
+
+### Looks and languages
+- Colour-blind safe colours for the step kinds (Settings > Card window > Colours) and a text size setting.
+- A short tour of the card window after the setup, from About or the ··· menu, or /sl tour.
+- The card window, menus and Settings' pages and main options in German, French, Spanish, Portuguese, Russian, Korean, Chinese (simplified and traditional) and Italian.
+
 ### New look: cards
 - One window instead of two: the step you're on as a big card with a progress ring, the next three steps as small cards under it, and the rest of your quest log below that.
 - Your log is sorted with finished quests first, then nearest. Click one to go to it, shift-click to link it, right-click for more.

@@ -436,11 +436,12 @@ local seenRares = {}
 local function rareCheck(unit)
   if SwiftLevelerDB.rareAlerts == false then return end
   local okC, class = pcall(UnitClassification, unit)
-  if not okC or (class ~= "rare" and class ~= "rareelite") then return end
+  class = okC and NS.Open(class)
+  if not class or (class ~= "rare" and class ~= "rareelite") then return end
   if UnitIsDead(unit) then return end
   local name = UnitName(unit)
   if not name or (issecretvalue and issecretvalue(name)) then return end
-  local level = UnitLevel(unit)
+  local level = NS.Open(UnitLevel(unit))
   local key = name .. (level or "")
   if seenRares[key] and GetTime() - seenRares[key] < 300 then return end
   seenRares[key] = GetTime()

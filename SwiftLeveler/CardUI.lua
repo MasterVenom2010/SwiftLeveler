@@ -41,6 +41,7 @@ local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|
 
 local function font(parent, template, size, col, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+  if size then size = math.floor(size * St.TextScale() + 0.5) end
   if size and fs.GetFont then
     local f, _, flags = fs:GetFont()
     if f then fs:SetFont(f, size, flags) end
@@ -147,6 +148,15 @@ local function bigCard(parent)
   f.detail:SetPoint("TOPLEFT", f.line, "BOTTOMLEFT", 0, -3)
   f.detail:SetPoint("RIGHT", -10, 0)
   f.detail:SetWordWrap(false)
+  -- help lines under it: the item to use, a cave, enemies to watch out for
+  f.help = {}
+  for i = 1, 3 do
+    local ic = St.Icon(f, "info", 10, DIM)
+    local fs = font(f, "GameFontHighlightSmall", 10, DIM)
+    fs:SetWordWrap(true)
+    ic:Hide() fs:Hide()
+    f.help[i] = { icon = ic, text = fs }
+  end
   return f
 end
 
@@ -282,6 +292,18 @@ local function create()
   other:Hide()
   frame.other = other
 
+  -- inside a dungeon
+  local dcard = CreateFrame("Frame", nil, frame)
+  dcard:SetHeight(28)
+  St.Rounded(dcard, 8, { 0.2, 0.12, 0.3, 0.9 })
+  dcard.icon = St.Icon(dcard, "dungeon", 12, { 0.8, 0.6, 1 })
+  dcard.icon:SetPoint("TOPLEFT", 10, -8)
+  dcard.text = font(dcard, "GameFontHighlightSmall", 11, { 0.9, 0.82, 1 })
+  dcard.text:SetPoint("TOPLEFT", 28, -7) dcard.text:SetPoint("RIGHT", -10, 0)
+  dcard.text:SetWordWrap(true)
+  dcard:Hide()
+  frame.dungeonCard = dcard
+
   -- cards: the one leaving, the one now, and the ones after
   frame.ghost = bigCard(frame)
   frame.ghost:EnableMouse(false)
@@ -313,7 +335,7 @@ local function create()
     if info.instr then GameTooltip:AddLine(plain(info.instr), 1, 0.88, 0.4, true) end
     for _, l in ipairs(info.objectives or {}) do GameTooltip:AddLine(l, 1, 1, 1, true) end
     for _, n in ipairs(info.notes or {}) do GameTooltip:AddLine(n, 0.7, 0.74, 0.8, true) end
-    GameTooltip:AddLine("Click: show it on the map", 0.55, 0.6, 0.68)
+    GameTooltip:AddLine(St.T("Click: show it on the map"), 0.55, 0.6, 0.68)
     GameTooltip:Show()
   end)
   frame.now:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
@@ -329,11 +351,20 @@ local function create()
       if not self.u then return end
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:SetText(plain(self.u.name))
-      if self.u.id then GameTooltip:AddLine("Click: do this one now", 0.55, 0.6, 0.68) end
+      if self.u.id then GameTooltip:AddLine(St.T("Click: do this one now"), 0.55, 0.6, 0.68) end
       GameTooltip:Show()
     end)
     n:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
     frame.next[i] = n
+  end
+
+  -- your group, when they have Swift Leveler too
+  frame.partyTitle = font(frame, "GameFontNormalSmall", 10, DIM)
+  frame.party = {}
+  for i = 1, 4 do
+    local r = font(frame, "GameFontHighlightSmall", 11, DIM)
+    r:SetWordWrap(false)
+    frame.party[i] = r
   end
 
   -- your quest log, quiet, under the route
@@ -371,7 +402,7 @@ local function create()
         GameTooltip:AddDoubleLine(o.name, (o.need or 0) > 1 and ("%d/%d"):format(o.have or 0, o.need) or "", 1, 1, 1, 1, 0.82, 0)
       end end
       if e.zone then GameTooltip:AddLine(e.zone, 0.55, 0.6, 0.68) end
-      GameTooltip:AddLine("Click: go there  ·  Shift-click: link  ·  Right-click: more", 0.55, 0.6, 0.68)
+      GameTooltip:AddLine(St.T("Click: go there  ·  Shift-click: link  ·  Right-click: more"), 0.55, 0.6, 0.68)
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function(self)
@@ -395,7 +426,7 @@ local function create()
   frame.anim = 1
   frame.hover = 0
   frame.upcoming = {}
-  frame:SetScript("OnUpdate", function(self, dt) update(self, math.min(dt or 0, 0.1)) end)
+  frame:SetScript("OnUpdate", NS.Guard("card window", function(self, dt) update(self, math.min(dt or 0, 0.1)) end, 1.5))
   if UI.WindowScale then pcall(function() frame:SetScale(UI.WindowScale()) end) end
 end
 
@@ -443,7 +474,30 @@ local function fillBig(card, info)
   -- one or two lines of instruction
   local lineH = line ~= "" and (card.line:GetStringHeight() or 0) or 0
   if lineH < 1 and line ~= "" then lineH = 14 end
-  card.h = math.max(BIG_H, 12 + 12 + 3 + 17 + 4 + lineH + 3 + 12 + 12)
+  local h = 12 + 12 + 3 + 17 + 4 + lineH + 3 + 12
+  local prev = card.detail
+  for i, hl in ipairs(card.help) do
+    local it = info.help and info.help[i]
+    if it then
+      hl.icon:SetTexture(St.IconPath(it[1]))
+      hl.icon:SetVertexColor(it[3][1], it[3][2], it[3][3], 1)
+      hl.text:SetText(it[2])
+      hl.text:SetTextColor(it[3][1], it[3][2], it[3][3], 1)
+      hl.icon:ClearAllPoints()
+      hl.icon:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", prev == card.detail and 0 or -14, -5)
+      hl.text:ClearAllPoints()
+      hl.text:SetPoint("TOPLEFT", hl.icon, "TOPRIGHT", 4, 1)
+      hl.text:SetPoint("RIGHT", card, "RIGHT", -10, 0)
+      hl.icon:Show() hl.text:Show()
+      local th = hl.text:GetStringHeight() or 0
+      if th < 1 then th = 12 end
+      h = h + th + 5
+      prev = hl.text
+    else
+      hl.icon:Hide() hl.text:Hide()
+    end
+  end
+  card.h = math.max(BIG_H, h + 12)
   card:SetHeight(card.h)
 end
 
@@ -511,7 +565,9 @@ function C.Refresh()
   local info = UI.cardInfo
   local status = UI.statusText
   local top, sec = headerText()
-  if SwiftLevelerCharDB.paused then top = "PAUSED  ·  " .. top end
+  if SwiftLevelerCharDB.paused then top = St.T("PAUSED") .. "  ·  " .. top end
+  local left = NS.Session and NS.Session.Left()
+  if left then top = top .. ("  ·  %s"):format(left > 0 and (St.T("%d MIN LEFT")):format(math.ceil(left / 60)) or St.T("TIME TO STOP")) end
   frame.route:SetText(top)
   frame.section:SetText(sec or "")
 
@@ -573,21 +629,52 @@ function C.Refresh()
       end
     end
   end
+  -- inside a dungeon: your quests here, the next boss they need, and when you can leave
+  frame.dungeonText = nil
+  local okD, inside = pcall(NS.Planner.DungeonInside, NS.Core.state or {})
+  if okD and inside and inside.quests then
+    if #inside.quests == 0 then
+      frame.dungeonText = ("%s  ·  " .. St.T("no quests of yours here")):format(inside.name)
+    elseif inside.canLeave then
+      frame.dungeonText = St.Hex(GREEN) .. (St.T("All %d of your quests here are done: you can leave")):format(#inside.quests) .. "|r"
+    else
+      frame.dungeonText = ("%s  ·  %d/%d " .. St.T("quests done")):format(inside.name, inside.done, #inside.quests)
+        .. (inside.nextBoss and ("\n" .. St.T("Next boss for them:") .. " " .. inside.nextBoss.name) or "")
+    end
+  end
   frame.otherTab = nil
   if TB and TB.NearbyOther then
     local t, d = TB.NearbyOther(60)
     if t then
       frame.otherTab = t
       frame.other.tab = t
-      frame.other.text:SetText(("Other tab  ·  %d yd  ·  %s"):format(d, t.name))
+      frame.other.text:SetText((St.T("Other tab") .. "  ·  %d yd  ·  %s"):format(d, t.name))
     end
   end
+
+  -- your group
+  frame.nParty = 0
+  local info2 = NS.Plus and NS.Plus.PartyInfo and NS.Plus.PartyInfo() or {}
+  local mine = NS.Core.current and NS.Core.current.id
+  local names = {}
+  for name in pairs(info2) do names[#names + 1] = name end
+  table.sort(names)
+  for i, name in ipairs(names) do
+    if i > #frame.party then break end
+    local p = info2[name]
+    local doing = p.id and (NS.Planner.QuestName(p.id) or ("quest " .. p.id)) or St.T("between steps")
+    local same = p.id and p.id == mine
+    frame.party[i]:SetText(("%s  |cff8899aa%d|r  ·  %s%s|r"):format(name, p.level or 0, same and St.Hex(GREEN) or "|cffc8ccd4", doing)
+      .. (same and ("  " .. St.Hex(GREEN) .. St.T("same as you") .. "|r") or ""))
+    frame.nParty = i
+  end
+  frame.partyTitle:SetText(St.T("YOUR GROUP"))
 
   -- quest log
   local entries = logEntries()
   local st = NS.Core.state or {}
   frame.nLog = math.min(#entries, LOG_ROWS, logCount())
-  frame.logTitle:SetText(("IN YOUR LOG  ·  %d/%d"):format(st.logCount or #entries, st.logMax or 20))
+  frame.logTitle:SetText((St.T("IN YOUR LOG") .. "  ·  %d/%d"):format(st.logCount or #entries, st.logMax or 20))
   for i, b in ipairs(frame.log) do
     local e = entries[i]
     b.e = e
@@ -597,7 +684,7 @@ function C.Refresh()
     end
   end
   frame.extra = #entries - frame.nLog
-  frame.more:SetText(frame.extra > 0 and ("+%d more"):format(frame.extra) or "")
+  frame.more:SetText(frame.extra > 0 and (St.T("+%d more")):format(frame.extra) or "")
   frame.foot:SetText(info and info.rate or ("Level %d"):format(UnitLevel("player") or 1))
   frame.dirty = true
 end
@@ -640,6 +727,20 @@ function update(self, dt)
     end
   end
   if n > 0 then y = y + TABS_H end
+  if self.dungeonText then
+    local dc = self.dungeonCard
+    dc.text:SetText(self.dungeonText)
+    local th = dc.text:GetStringHeight() or 14
+    if th < 1 then th = 14 end
+    dc:SetHeight(th + 14)
+    dc:ClearAllPoints()
+    dc:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
+    dc:SetPoint("RIGHT", self, "RIGHT")
+    dc:Show()
+    y = y + dc:GetHeight() + GAP
+  else
+    self.dungeonCard:Hide()
+  end
   if self.otherTab then
     self.other:ClearAllPoints()
     self.other:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
@@ -679,6 +780,27 @@ function update(self, dt)
       y = y + SMALL_H + GAP
     else
       n:Hide()
+    end
+  end
+  -- your group
+  if (self.nParty or 0) > 0 then
+    y = y + 6
+    self.partyTitle:Show()
+    self.partyTitle:ClearAllPoints()
+    self.partyTitle:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -y)
+    y = y + 16
+  else
+    self.partyTitle:Hide()
+  end
+  for i, r in ipairs(self.party) do
+    if i <= (self.nParty or 0) then
+      r:Show()
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", self, "TOPLEFT", 4, -y)
+      r:SetPoint("RIGHT", self, "RIGHT", -4, 0)
+      y = y + 16
+    else
+      r:Hide()
     end
   end
   -- quest log

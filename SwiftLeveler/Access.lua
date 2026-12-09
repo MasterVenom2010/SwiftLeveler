@@ -19,7 +19,11 @@ WN.NOTES = {
     { "move", "Move frames", "Drag every Swift Leveler window at once, with a grid and snapping." },
     { "book", "Guides menu Home", "Continue where you were, guides suggested for your level, favourites and recent guides." },
     { "dots", "The ··· menu", "Pause, all steps, hand in finished quests, clean up your log, nearby services and Quick settings." },
-    { "logo", "Speed route", "A full 1-60 route for your race that follows your level by itself." },
+    { "logo", "Speed routes for every race", "A planned 1-60 route for all eight races, following your level by itself." },
+    { "clock", "Time and pace", "Time to your next level and to 60, how you're doing against the plan, and a session timer that sends you to an inn." },
+    { "check", "Never in the way", "No more error floods; /sl check looks over everything." },
+    { "map", "Where the mobs are", "A glow on the world map on every spawn your quest needs, and warnings for elites." },
+    { "users", "Groups and dungeons", "Your group on the card, follow your leader, boss order and when to leave a dungeon." },
   },
 }
 
@@ -212,7 +216,12 @@ local function buildSetup()
     setup.dots[i] = d
   end
   setup.next:SetScript("OnClick", function()
-    if setup.i >= PAGES then SwiftLevelerDB.setupDone = true setup:Hide() if NS.Core then NS.Core.Replan(true) end return end
+    if setup.i >= PAGES then
+      SwiftLevelerDB.setupDone = true setup:Hide()
+      if NS.Core then NS.Core.Replan(true) end
+      if NS.Tour and not SwiftLevelerDB.tourDone then C_Timer.After(0.5, NS.Tour.Start) end
+      return
+    end
     SU.Go(setup.i + 1)
   end)
   setup.back:SetScript("OnClick", function() SU.Go(math.max(1, setup.i - 1)) end)
@@ -267,7 +276,8 @@ local function aboutPage(parent)
     { "Run setup again", "play", function() if NS.Settings then NS.Settings.Toggle() end SU.Show() end },
     { "Report a problem", "bug", function() if NS.Tools then NS.Tools.ShowReport() end end },
     { "Commands", "terminal", function() NS.CommandBox.Show() end },
-    { "Check my setup", "check", function() if NS.Compat then NS.Compat.Run(true) end end },
+    { "Take the tour", "compass", function() if NS.Settings then NS.Settings.Toggle() end NS.Tour.Start() end },
+    { "Check my setup", "check", function() if NS.Health then NS.Health.Check(true) end end },
   }
   f.btns = {}
   for i, b in ipairs(buttons) do
@@ -372,7 +382,7 @@ end
 local CB = {}
 NS.CommandBox = CB
 local box
-local COMMANDS = { "skip", "best", "guides", "settings", "pause", "lookup", "dungeons", "rares", "talents", "professions",
+local COMMANDS = { "check", "tour", "session", "skip", "best", "guides", "settings", "pause", "lookup", "dungeons", "rares", "talents", "professions",
   "stats", "tracker", "cleanup", "unskip", "report", "why", "calibrate", "linecheck", "lock", "unlock", "scale", "welcome",
   "route", "zones", "gear", "travel", "alts", "shopping", "import", "play" }
 function CB.Show(text)

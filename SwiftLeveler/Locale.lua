@@ -5,6 +5,46 @@ local ADDON, NS = ...
 -- The WoW Forever client moved some old functions into C_ namespaces. These work on both.
 local API = {}
 NS.API = API
+
+-- Per-frame work that must never flood the error log. An error is kept for /sl report, shown
+-- once in chat, and that piece rests 5 seconds before it tries again. Each piece's time per
+-- frame is measured (NS.perf, in ms); one that goes over its budget runs every other frame
+-- (or less often) until it's back under.
+NS.perf = {}
+local told = {}
+function NS.Guard(name, fn, budget)
+  budget = budget or 2
+  local rest, every, n = 0, 1, 0
+  return function(...)
+    local now = GetTime()
+    if now < rest then return end
+    n = n + 1
+    if every > 1 and n % every ~= 0 then return end
+    local t0 = debugprofilestop and debugprofilestop()
+    local ok, err = pcall(fn, ...)
+    if t0 then
+      local ms = debugprofilestop() - t0
+      local avg = (NS.perf[name] or ms) * 0.95 + ms * 0.05
+      NS.perf[name] = avg
+      if avg > budget and every < 4 then every = every + 1
+      elseif avg < budget * 0.5 and every > 1 then every = every - 1 end
+    end
+    if not ok then
+      rest = now + 5
+      if NS.Tools and NS.Tools.AddError then NS.Tools.AddError(name .. ": " .. tostring(err)) end
+      if not told[name] then
+        told[name] = true
+        print(("|cff33ccffSwift Leveler:|r a problem in %s. It's paused for a moment and kept for /sl report."):format(name))
+      end
+    end
+  end
+end
+
+-- A game value the client hides in combat ("secret"), as nil, so it can't break a comparison.
+function NS.Open(v)
+  if v ~= nil and issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
 function API.GetItemCount(...)
   local f = _G.GetItemCount or (C_Item and C_Item.GetItemCount)
   return f and f(...) or 0

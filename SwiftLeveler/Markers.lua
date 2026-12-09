@@ -402,7 +402,7 @@ end
 
 local giverTick = CreateFrame("Frame")
 local acc = 0
-giverTick:SetScript("OnUpdate", function(_, e)
+giverTick:SetScript("OnUpdate", NS.Guard("markers", function(_, e)
   acc = acc + e
   if acc < 0.5 then return end
   acc = 0
@@ -421,7 +421,7 @@ giverTick:SetScript("OnUpdate", function(_, e)
     lastGiver = key
     M.RefreshAll()
   end
-end)
+end, 1.5))
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("NAME_PLATE_UNIT_ADDED")

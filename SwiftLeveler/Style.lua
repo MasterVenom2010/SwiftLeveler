@@ -18,6 +18,12 @@ S.CARD = { 0.09, 0.105, 0.15, 1 }
 S.CARD_HOVER = { 0.125, 0.145, 0.2, 1 }
 S.TRACK = { 0.16, 0.18, 0.24, 1 }
 
+-- The window text in the game's language when we have it (LocaleUI.lua), else English.
+function S.T(text)
+  if type(text) ~= "string" then return text end
+  return (NS.L and NS.L[text]) or text
+end
+
 function S.Hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
 
 -- A rounded panel on frame f, drawn on `layer`. Adds f:SetPanelColor(r, g, b, a).
@@ -58,8 +64,12 @@ function S.Rounded(f, r, col, layer, inset, sub)
   return api
 end
 
+-- Text size (Settings > Card window): every Swift Leveler font is scaled by it.
+function S.TextScale() return (SwiftLevelerDB and tonumber(SwiftLevelerDB.textSize)) or 1 end
+
 function S.Font(parent, size, col, justify, template)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlight")
+  if size then size = math.floor(size * S.TextScale() + 0.5) end
   if size and fs.GetFont then
     local f, _, flags = fs:GetFont()
     if f then fs:SetFont(f, size, flags) end
@@ -87,10 +97,10 @@ function S.Window(name, w, h, kicker, title)
   if UISpecialFrames then tinsert(UISpecialFrames, name) end
   f.kicker = S.Font(f, 10, S.GOLD, "LEFT", "GameFontNormalSmall")
   f.kicker:SetPoint("TOPLEFT", 18, -14)
-  f.kicker:SetText(kicker or "SWIFT LEVELER")
+  f.kicker:SetText(S.T(kicker or "SWIFT LEVELER"))
   f.title = S.Font(f, 17, { 1, 1, 1 }, "LEFT", "GameFontHighlightLarge")
   f.title:SetPoint("TOPLEFT", f.kicker, "BOTTOMLEFT", 0, -3)
-  f.title:SetText(title or "")
+  f.title:SetText(S.T(title or ""))
   local close = CreateFrame("Button", nil, f)
   close:SetSize(26, 26)
   close:SetPoint("TOPRIGHT", -10, -10)
@@ -117,7 +127,7 @@ function S.Button(parent, text, w, h, style)
   local bg = S.Rounded(b, math.floor(h / 2), base)
   b.text = S.Font(b, 12, style == "primary" and { 0.08, 0.07, 0.04 } or { 1, 1, 1, 0.92 }, "CENTER")
   b.text:SetPoint("CENTER", 0, 0)
-  b.text:SetText(text or "")
+  b.text:SetText(S.T(text or ""))
   b:SetScript("OnEnter", function(self)
     bg:SetColor(over[1], over[2], over[3], over[4])
     if self.tip then
@@ -128,7 +138,7 @@ function S.Button(parent, text, w, h, style)
     end
   end)
   b:SetScript("OnLeave", function() bg:SetColor(base[1], base[2], base[3], base[4]) GameTooltip_Hide() end)
-  function b:SetLabel(t) self.text:SetText(t) end
+  function b:SetLabel(t) self.text:SetText(S.T(t)) end
   b.bg = bg
   return b
 end
@@ -188,7 +198,7 @@ function S.Segmented(parent, choices, get, set, width, action)
     b.bg = S.Rounded(b, 11, { 1, 1, 1, 0 }, "OVERLAY", 0, -1)
     b.text = S.Font(b, 11, S.DIM, "CENTER")
     b.text:SetPoint("CENTER")
-    b.text:SetText(ch[2])
+    b.text:SetText(S.T(ch[2]))
     b.value = ch[1]
     b:SetScript("OnClick", function() set(ch[1]) f:Sync() end)
     b:SetScript("OnEnter", function(self) if not self.on then self.text:SetTextColor(1, 1, 1) end end)
@@ -232,7 +242,7 @@ function S.Nav(parent, text, w)
   b.text:SetPoint("LEFT", 12, 0)
   b.text:SetPoint("RIGHT", -6, 0)
   b.text:SetWordWrap(false)
-  b.text:SetText(text)
+  b.text:SetText(S.T(text))
   function b:SetSelected(on)
     self.on = on
     self.bar:SetShown(on)
@@ -257,7 +267,7 @@ function S.Search(parent, name, w, hint)
   e:SetTextInsets(0, 0, 0, 0)
   e.hint = S.Font(holder, 11, S.FAINT)
   e.hint:SetPoint("LEFT", 12, 0)
-  e.hint:SetText(hint or "Search")
+  e.hint:SetText(S.T(hint or "Search"))
   local function sync() e.hint:SetShown((e:GetText() or "") == "" and not e:HasFocus()) end
   e:HookScript("OnEditFocusGained", sync)
   e:HookScript("OnEditFocusLost", sync)
@@ -290,7 +300,7 @@ function S.Badge(parent, text, col)
   local f = CreateFrame("Frame", nil, parent)
   col = col or S.GOLD
   local fs = S.Font(f, 9, { 0.08, 0.07, 0.04 }, "CENTER", "GameFontNormalSmall")
-  fs:SetText(text)
+  fs:SetText(S.T(text))
   fs:SetPoint("CENTER", 0, 0)
   local w = math.max(28, (fs:GetStringWidth() or 20) + 12)
   f:SetSize(w, 14)
@@ -393,7 +403,8 @@ function S.Menu(anchor, items, where)
     else
       if r.line then r.line:Hide() end
       local col = it.header and S.FAINT or (it.danger and { 1, 0.45, 0.4 } or { 1, 1, 1, it.disabled and 0.4 or 0.95 })
-      r.text:SetText(it.header and tostring(it.text or ""):upper() or (it.text or ""))
+      local txt = S.T(it.text or "")
+      r.text:SetText(it.header and tostring(txt):upper() or txt)
       r.text:SetTextColor(col[1], col[2], col[3], col[4] or 1)
       r.text:ClearAllPoints()
       r.text:SetPoint("LEFT", (it.icon and not it.header) and 32 or 10, 0)
@@ -439,8 +450,8 @@ function S.Confirm(title, text, yesText, onYes, danger)
     dialog.yes = S.Button(dialog, "OK", 120, 28, "primary")
     dialog.yes:SetPoint("RIGHT", dialog.no, "LEFT", -8, 0)
   end
-  dialog.title:SetText(title or "")
-  dialog.body:SetText(text or "")
+  dialog.title:SetText(S.T(title or ""))
+  dialog.body:SetText(S.T(text or ""))
   dialog.yes:SetLabel(yesText or "OK")
   dialog.yes:SetScript("OnClick", function() dialog:Hide() if onYes then onYes() end end)
   local h = 62 + math.max(20, dialog.body:GetStringHeight() or 20) + 64
@@ -649,7 +660,7 @@ function S.Cards(parent, cards, get, set, cw, ch)
     if c.draw then pcall(c.draw, b.art) end
     b.label = S.Font(b, 11, { 1, 1, 1, 0.92 }, "CENTER")
     b.label:SetPoint("BOTTOM", 0, 8)
-    b.label:SetText(c.label)
+    b.label:SetText(S.T(c.label))
     b.value = c.value
     b:SetScript("OnClick", function() set(c.value) f:Sync() end)
     b:SetScript("OnEnter", function(self)
@@ -698,6 +709,7 @@ S.DEFAULT_GOLD = { S.GOLD[1], S.GOLD[2], S.GOLD[3] }
 function S.ApplyAccent()
   local c = SwiftLevelerDB and SwiftLevelerDB.accent or S.DEFAULT_GOLD
   S.GOLD[1], S.GOLD[2], S.GOLD[3] = c[1], c[2], c[3]
+  if NS.UI and NS.UI.ApplyColors then NS.UI.ApplyColors() end
 end
 local accentEv = CreateFrame("Frame")
 accentEv:RegisterEvent("ADDON_LOADED")
@@ -724,8 +736,8 @@ function S.Prompt(title, text, default, onOK)
     prompt.yes = S.Button(prompt, "OK", 110, 28, "primary")
     prompt.yes:SetPoint("RIGHT", prompt.no, "LEFT", -8, 0)
   end
-  prompt.title:SetText(title or "")
-  prompt.body:SetText(text or "")
+  prompt.title:SetText(S.T(title or ""))
+  prompt.body:SetText(S.T(text or ""))
   prompt.edit:SetText(default or "")
   local function ok()
     local t = (prompt.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")

@@ -118,7 +118,8 @@ local function recordRareLoot()
   local npc = ok and npcIDFromGUID(guid)
   if not npc then return end
   local okC, class = pcall(UnitClassification, "target")
-  if not okC or (class ~= "rare" and class ~= "rareelite") or not UnitIsDead("target") then return end
+  class = okC and NS.Open(class)
+  if not class or (class ~= "rare" and class ~= "rareelite") or not UnitIsDead("target") then return end
   SwiftLevelerDB.rareLoot = SwiftLevelerDB.rareLoot or {}
   local rec = SwiftLevelerDB.rareLoot[npc] or {}
   SwiftLevelerDB.rareLoot[npc] = rec

@@ -100,13 +100,18 @@ function M.Main(anchor, where)
   add({ header = true, text = "Guide" })
   add({ text = "All steps", icon = "list", onClick = function() M.ShowSteps() end })
   local ready = readyQuests()
-  add({ text = #ready > 0 and ("Hand in finished quests (%d)"):format(#ready) or "None to hand in", icon = "question", disabled = #ready == 0,
+  add({ text = #ready > 0 and (NS.Style.T("Hand in finished quests (%d)")):format(#ready) or "None to hand in", icon = "question", disabled = #ready == 0,
     tip = "Takes you to the nearest place to hand in a finished quest.",
     onClick = function() NS.Core.Focus(ready[1].id) end })
   local drop = NS.Plus and NS.Plus.LowValueCount and NS.Plus.LowValueCount() or 0
-  add({ text = drop > 0 and ("Clean up quest log (%d)"):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
+  add({ text = drop > 0 and (NS.Style.T("Clean up quest log (%d)")):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
     onClick = function() NS.Plus.CheckDrops(true) end })
   add({ text = "Nearby services", icon = "pin", submenu = M.Services })
+  if NS.Session and NS.Session.Left() then
+    add({ text = "Stop the session timer", icon = "clock", right = (NS.Style.T("%d min left")):format(math.ceil(NS.Session.Left() / 60)), onClick = function() NS.Session.Stop() end })
+  else
+    add({ text = "Plan a session...", icon = "clock", tip = "Say how long you can play: the guide sends you to an inn in time to log out rested.", onClick = function() NS.Session.AskStart() end })
+  end
   local last = NS.Tabs and NS.Tabs.LastClosed and NS.Tabs.LastClosed()
   if last then add({ text = "Reopen closed tab", icon = "reset", right = last.name, onClick = function() NS.Tabs.ReopenLast() end }) end
   add({ text = "Skip this step", icon = "skip", disabled = not NS.Core.current, onClick = function() NS.Core.SkipCurrent() end })
@@ -120,6 +125,7 @@ function M.Main(anchor, where)
     if NS.Cards and NS.Cards.ResetPosition then NS.Cards.ResetPosition() end
   end })
   add({ text = "Reload UI", icon = "reload", onClick = function() ReloadUI() end })
+  add({ text = "Take the tour", icon = "compass", onClick = function() NS.Tour.Start() end })
   add({ text = "Report a problem", icon = "bug", onClick = function() if NS.Tools then NS.Tools.ShowReport() end end })
   add({ text = "Reset guide progress", icon = "reset", danger = true,
     confirm = "Bring back every quest you skipped and start the guide from your level again?",

@@ -520,11 +520,11 @@ end
 do
   local t = 0
   local f = CreateFrame("Frame")
-  f:SetScript("OnUpdate", function(_, elapsed)
+  f:SetScript("OnUpdate", NS.Guard("quest timers", function(_, elapsed)
     t = t + elapsed
     if t < 0.5 then return end
     t = 0
     if _G.linePool1 then pcall(X.MarkQuestieTracker) end
-  end)
+  end, 1))
 end
 X.LowValueCount = function() local ok, l = pcall(lowValue) return ok and type(l) == "table" and #l or 0 end

@@ -388,6 +388,28 @@ function P.IsDungeonZone(zone)
   return dungeonZone[zone] == true
 end
 
+-- What a quest's objectives make you fight: the highest level, and whether any is elite.
+local dangerCache = {}
+function P.ObjectiveDanger(id)
+  if dangerCache[id] then return dangerCache[id][1], dangerCache[id][2] end
+  local maxLvl, elite = 0, false
+  local obj = get(QDB, id, "objectives")
+  local creatures = type(obj) == "table" and obj[1]
+  if type(creatures) == "table" then
+    for _, c in pairs(creatures) do
+      local nid = type(c) == "table" and c[1]
+      if nid then
+        local lv = get(NDB, nid, "maxLevel") or get(NDB, nid, "minLevel") or 0
+        if lv > maxLvl then maxLvl = lv end
+        local rank = get(NDB, nid, "rank")
+        if rank and rank > 0 then elite = true end
+      end
+    end
+  end
+  dangerCache[id] = { maxLvl, elite }
+  return maxLvl, elite
+end
+
 function P.IsAvailable(entry, st, relaxed)
   local id = entry.id
   if st.done[id] or st.log[id] or st.ignored[id] then return false end
@@ -1765,16 +1787,31 @@ end
 -- Dungeon details: bosses (elites in the dungeon that quests ask for, or boss rank) and rewards.
 function P.DungeonDetails(d)
   local bosses, seen = {}, {}
-  local wanted = {}
+  local wanted = {}   -- npc -> { quest ids that need it }
+  local items = {}    -- what to loot inside: { item, name, from = { npc names }, quest }
+  local function want(npc, qid)
+    wanted[npc] = wanted[npc] or {}
+    table.insert(wanted[npc], qid)
+  end
   for _, e in ipairs(d.quests) do
     local obj = get(QDB, e.id, "objectives")
     if type(obj) == "table" and type(obj[1]) == "table" then
-      for _, c in pairs(obj[1]) do if type(c) == "table" then wanted[c[1]] = true end end
+      for _, c in pairs(obj[1]) do if type(c) == "table" then want(c[1], e.id) end end
     end
     if type(obj) == "table" and type(obj[3]) == "table" then
       for _, it in pairs(obj[3]) do
         local drops = type(it) == "table" and get(IDB, it[1], "npcDrops")
-        if type(drops) == "table" then for _, npc in pairs(drops) do wanted[npc] = true end end
+        local from = {}
+        if type(drops) == "table" then
+          for _, npc in pairs(drops) do
+            want(npc, e.id)
+            local z = get(NDB, npc, "zoneID")
+            if z and d.ids[z] and #from < 3 then from[#from + 1] = get(NDB, npc, "name") end
+          end
+        end
+        if type(it) == "table" and #from > 0 then
+          items[#items + 1] = { item = it[1], name = get(IDB, it[1], "name"), from = from, quest = e.id }
+        end
       end
     end
   end
@@ -1790,7 +1827,7 @@ function P.DungeonDetails(d)
       -- A boss: boss rank, or an elite that stands in one place (one or two spawns).
       if not seen[npc] and (rank == 3 or (rank == 1 and spawnCount(npc) <= 2)) then
         seen[npc] = true
-        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel") }
+        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel"), forQuests = wanted[npc] }
       end
     end
   end
@@ -1799,7 +1836,7 @@ function P.DungeonDetails(d)
       local z = get(NDB, npc, "zoneID")
       if z and d.ids[z] then
         seen[npc] = true
-        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel") }
+        bosses[#bosses + 1] = { id = npc, name = get(NDB, npc, "name"), level = get(NDB, npc, "maxLevel"), forQuests = wanted[npc] }
       end
     end
   end
@@ -1824,7 +1861,39 @@ function P.DungeonDetails(d)
       rewards = P.rewards[e.id], chain = #P.ChainTo(e.id) }
   end
   table.sort(quests, function(a, b) return (a.level or 0) < (b.level or 0) end)
-  return bosses, quests
+  return bosses, quests, items
+end
+
+-- Inside a dungeon: which one, your quests for it (done or not), the next boss they need,
+-- and whether you can leave. nil outside dungeons.
+function P.DungeonInside(st)
+  local inInstance, kind = IsInInstance()
+  if not inInstance or kind ~= "party" then return nil end
+  local name = GetInstanceInfo and GetInstanceInfo() or (GetRealZoneText and GetRealZoneText())
+  if not name then return nil end
+  local d
+  for _, x in ipairs(P.BuildDungeons() or {}) do
+    if x.name == name or name:find(x.name, 1, true) or x.name:find(name, 1, true) then d = x break end
+  end
+  if not d then return { name = name } end
+  local bosses = P.DungeonDetails(d)
+  local mine, done = {}, 0
+  for _, e in ipairs(d.quests) do
+    local l = st.log and st.log[e.id]
+    if l then
+      mine[#mine + 1] = { id = e.id, name = get(QDB, e.id, "name"), complete = l.complete }
+      if l.complete then done = done + 1 end
+    end
+  end
+  local open = {}
+  for _, q in ipairs(mine) do if not q.complete then open[q.id] = true end end
+  local nextBoss
+  for _, b in ipairs(bosses) do
+    for _, qid in ipairs(b.forQuests or {}) do
+      if open[qid] then nextBoss = nextBoss or { name = b.name, level = b.level, quest = get(QDB, qid, "name") } end
+    end
+  end
+  return { name = d.name, d = d, quests = mine, done = done, nextBoss = nextBoss, canLeave = #mine > 0 and done == #mine }
 end
 
 function P.Entities() return QDB, NDB, ODB, IDB end

@@ -76,6 +76,7 @@ local hearthCast = false
 function T.HearthReady()
   if (GetItemCount(HEARTHSTONE) or 0) == 0 then return false end
   local start, duration = NS.API.GetItemCooldown(HEARTHSTONE)
+  start, duration = NS.Open(start), NS.Open(duration)
   return not start or start == 0 or (duration or 0) <= 1.5
 end
 
@@ -149,6 +150,7 @@ local function spellReady(id)
   elseif GetSpellCooldown then
     start, duration = GetSpellCooldown(id)
   end
+  start, duration = NS.Open(start), NS.Open(duration)
   return not start or start == 0 or (duration or 0) <= 1.5
 end
 

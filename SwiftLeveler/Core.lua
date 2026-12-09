@@ -1066,6 +1066,9 @@ local function help()
   print("  /sl rares | professions | talents  - open that page of the hub")
   print("  /sl undo  - take back the last skip")
   print("  /sl report  - a bug report to copy and send")
+  print("  /sl check   - check that everything works")
+  print("  /sl tour    - a tour of the card window")
+  print("  /sl session 60 - play 60 minutes, then go to an inn to log out rested")
   print("  /sl grind  - go to the best grind spot near you")
   print("  /sl perf  - what the addon costs (memory and time)")
   print("  /sl quicksetup  - the three setup questions again")
@@ -1142,6 +1145,13 @@ SlashCmdList.SWIFTLEVELER = function(input)
     local cells, passes = NS.Paths.Stats()
     msg(("Learned %d path spots and %d zone passes. Shortest Path Forever: %s."):format(cells, passes,
       NS.Paths.SPFInstalled() and (NS.Paths.SPFActive() and "doing the walking route" or "installed, not used") or "not installed"))
+  elseif cmd == "tour" then
+    if NS.Tour then NS.Tour.Start() end
+  elseif cmd == "session" then
+    local n = tonumber(arg)
+    if n and n >= 5 then NS.Session.Start(math.floor(n)) elseif NS.Session.Left() then NS.Session.Stop() else NS.Session.AskStart() end
+  elseif cmd == "check" or cmd == "health" then
+    if NS.Health then NS.Health.Check(true) end
   elseif cmd == "report" or cmd == "bug" then
     NS.Tools.ShowReport()
   elseif cmd == "alts" then

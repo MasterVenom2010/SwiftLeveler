@@ -73,6 +73,25 @@ local KINDTXT = {
 local QUESTKIND = { pickup = true, ["do"] = true, turnin = true }
 UI.KINDTXT, UI.KINDCOL = KINDTXT, KINDCOL
 
+-- Colours that also work for red-green colour blindness (the Okabe-Ito set), or the usual ones.
+local STANDARD = {}
+for k, c in pairs(KINDCOL) do STANDARD[k] = { c[1], c[2], c[3] } end
+local SAFE = {
+  pickup = { 0.94, 0.89, 0.26 }, ["do"] = { 0.34, 0.71, 0.91 }, turnin = { 0.9, 0.62, 0 }, ["goto"] = { 0.8, 0.47, 0.65 },
+  zone = { 0.84, 0.37, 0 }, talent = { 0, 0.62, 0.45 },
+}
+function UI.ApplyColors()
+  local safe = SwiftLevelerDB and SwiftLevelerDB.colors == "safe"
+  for k, c in pairs(STANDARD) do
+    local src = safe and SAFE[k] or c
+    KINDCOL[k][1], KINDCOL[k][2], KINDCOL[k][3] = src[1], src[2], src[3]
+  end
+  if NS.Style then
+    local g = safe and { 0.34, 0.71, 0.91 } or { 0.35, 0.95, 0.55 }
+    NS.Style.GREEN[1], NS.Style.GREEN[2], NS.Style.GREEN[3] = g[1], g[2], g[3]
+  end
+end
+
 -- Capital cities (Undercity is underground by nature; a "cave under the hill" note is wrong there).
 local CITY_MAPS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
 function UI.InCity(pt)
@@ -547,12 +566,12 @@ function UI.Create()
   dtext:SetPoint("TOP", tex, "BOTTOM", 0, -2)
   arrow.dist = dtext
   local elapsed = 0
-  arrow:SetScript("OnUpdate", function(self, e)
+  arrow:SetScript("OnUpdate", NS.Guard("arrow", function(self, e)
     elapsed = elapsed + e
     if elapsed < 0.04 then return end
     elapsed = 0
     UI.UpdateArrow()
-  end)
+  end, 1.5))
 
   placeFrames()
   UI.ApplyScale()
@@ -1019,8 +1038,12 @@ function UI.Update()
   local rateText
   if perHour then
     rateText = ("Level %d in ~%d min  ·  %.1fk XP/hr"):format(UnitLevel("player") + 1, math.ceil(minutes), perHour / 1000)
-    local cmp = NS.Growth and NS.Growth.CompareText and NS.Growth.CompareText(perHour)
-    if cmp then rateText = rateText .. "  ·  " .. cmp end
+    local pace = NS.Session and NS.Session.PaceText()
+    if pace then rateText = rateText .. "  ·  " .. pace
+    else
+      local cmp = NS.Growth and NS.Growth.CompareText and NS.Growth.CompareText(perHour)
+      if cmp then rateText = rateText .. "  ·  " .. cmp end
+    end
   else
     rateText = ("Level %d  ·  Quests %d/%d"):format(UnitLevel("player"), st.logCount or 0, st.logMax or 20)
   end
@@ -1048,7 +1071,29 @@ function UI.Update()
       end
     end
     local objLines = (cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete) and UI.ObjectiveLines(cur.id) or {}
+    -- help for the card: the item to use, a cave's mouth, mobs to watch out for
+    local help = {}
+    if cur.kind == "do" and NS.Extras and NS.Extras.FindQuestItem then
+      local item = NS.Extras.FindQuestItem(cur)
+      if type(item) == "number" then
+        local name = NS.API.GetItemInfo(item)
+        help[#help + 1] = { "bag", (NS.Style.T("Use %s (the button beside this window)")):format(name or "the quest item"), { 0.6, 0.85, 1 } }
+      end
+    end
+    if cur.target and cur.target.pt and NS.Paths and NS.Paths.CaveEntrance then
+      local okC, cave = pcall(NS.Paths.CaveEntrance, cur.target.pt)
+      if okC and cave and not (NS.Paths.InsideCave and NS.Paths.InsideCave(cave)) then
+        help[#help + 1] = { "dungeon", (NS.Style.T("In a cave%s: the line goes in through its mouth")):format(cave.caveName and (" (" .. cave.caveName .. ")") or ""), { 0.6, 0.85, 1 } }
+      end
+    end
+    if cur.kind == "do" and cur.id and NS.Planner.ObjectiveDanger then
+      local lv, elite = NS.Planner.ObjectiveDanger(cur.id)
+      local me = UnitLevel("player") or 1
+      if elite then help[#help + 1] = { "skull", NS.Style.T("Elite enemies here: bring a friend, or pull one at a time"), { 1, 0.45, 0.4 } }
+      elseif lv >= me + 3 then help[#help + 1] = { "warning", (NS.Style.T("Enemies here are up to level %d")):format(lv), { 1, 0.65, 0.3 } } end
+    end
     UI.cardInfo = {
+      help = help,
       mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind), col = col, kindKey = cur.kind,
       key = cur.kind .. (cur.id or cur.name or ""), id = cur.id, level = cur.id and NS.Planner.QuestLevel(cur.id),
       title = stepTitle(cur, function(x) return x.name or "" end), label = cur.target and cur.target.label,

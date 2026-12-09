@@ -122,6 +122,8 @@ function T.ReportText()
     math.floor((GetPhysicalScreenSize and select(1, GetPhysicalScreenSize())) or 0),
     math.floor((GetPhysicalScreenSize and select(2, GetPhysicalScreenSize())) or 0),
     UIParent:GetEffectiveScale() or 0))
+  add("Time per frame:")
+  for _, l in ipairs(NS.Health and NS.Health.PerfLines() or {}) do add(l) end
   add("Last errors:")
   if #NS.errors == 0 then add("  none") end
   for _, e in ipairs(NS.errors) do add("  " .. e:gsub("\n", " | ")) end

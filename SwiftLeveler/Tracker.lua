@@ -918,7 +918,7 @@ ev:SetScript("OnEvent", function(_, event, name)
   end
 end)
 local acc, accMove = 0, 0
-ev:SetScript("OnUpdate", function(_, el)
+ev:SetScript("OnUpdate", NS.Guard("tracker", function(_, el)
   acc, accMove = acc + el, accMove + el
   if acc < 0.1 then return end
   acc = 0
@@ -928,7 +928,7 @@ ev:SetScript("OnUpdate", function(_, el)
   if cur ~= lastCur then lastCur = cur dirty = true T.Refresh(true) return end
   if accMove >= 2 then accMove = 0 dirty = true end
   if dirty then T.Refresh() end
-end)
+end, 1.5))
 
 T._collect, T._items = collect, function() return items end
 T._openMenu, T._linkQuest, T._goTo = openMenu, linkQuest, goTo

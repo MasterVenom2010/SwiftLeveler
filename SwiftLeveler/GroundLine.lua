@@ -1759,11 +1759,11 @@ end
 function G.Init()
   local total, acc = 0, 0
   local ticker = CreateFrame("Frame")
-  ticker:SetScript("OnUpdate", function(_, e)
+  ticker:SetScript("OnUpdate", NS.Guard("ground line", function(_, e)
     total = total + e
     acc = acc + e
     if acc < 0.016 then return end
     acc = 0
     G.Update(total)
-  end)
+  end, 3))
 end

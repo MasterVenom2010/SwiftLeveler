@@ -402,7 +402,7 @@ ev:SetScript("OnEvent", function(_, event, name)
   end
 end)
 local acc = 0
-ev:SetScript("OnUpdate", function(_, e)
+ev:SetScript("OnUpdate", NS.Guard("growth", function(_, e)
   acc = acc + e
   if acc >= 5 then tick(acc) acc = 0 end
-end)
+end, 1))

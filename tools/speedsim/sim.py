@@ -100,8 +100,15 @@ class World:
         want = "H" if faction == "H" else "A"
         self.inns = [tuple(i["pt"]) for i in json.load(open(inns)) if want in (i.get("faction") or "AH")]
         # zeppelins (Horde): Orgrimmar - Undercity, Orgrimmar - Grom'gol, Undercity - Grom'gol
-        zep = [((1411, 0.508, 0.136), (1420, 0.607, 0.588)), ((1411, 0.505, 0.124), (1434, 0.314, 0.296)),
-               ((1420, 0.617, 0.591), (1434, 0.316, 0.291))]
+        if faction == "H":
+            zep = [((1411, 0.508, 0.136), (1420, 0.607, 0.588)), ((1411, 0.505, 0.124), (1434, 0.314, 0.296)),
+                   ((1420, 0.617, 0.591), (1434, 0.316, 0.291))]
+        else:
+            # boats: Menethil - Auberdine, Menethil - Theramore, Rut'theran - Auberdine; the Deeprun Tram
+            zep = [((1437, 0.046, 0.571), (1439, 0.323, 0.437)), ((1437, 0.051, 0.633), (1445, 0.718, 0.565)),
+                   ((1438, 0.548, 0.968), (1439, 0.330, 0.400)), ((1453, 0.690, 0.320), (1455, 0.765, 0.510))]
+        # both factions: Booty Bay - Ratchet
+        zep = zep + [((1434, 0.257, 0.730), (1413, 0.636, 0.389))]
         self.zeps = []
         for a, b in zep:
             pa, pb = self.mpt(*a), self.mpt(*b)

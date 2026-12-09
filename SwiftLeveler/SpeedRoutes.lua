@@ -26,7 +26,7 @@ function S.Install()
   local steps = {}
   for i, s in ipairs(r.steps) do steps[i] = { s[1], s[2], s[3] } end
   SwiftLevelerDB.routes[key(raceID)] = { name = r.name, race = raceID, speed = true, shipped = true,
-    from = r.from, to = r.to, steps = steps, hours = r.hours, sections = r.sections }
+    from = r.from, to = r.to, steps = steps, hours = r.hours, sections = r.sections, levelHours = r.levelHours }
 end
 
 function S.For(raceID)

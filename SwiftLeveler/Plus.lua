@@ -451,8 +451,8 @@ local function pumpNames()
 end
 
 local function npcIdOf(unit)
-  local guid = UnitGUID and UnitGUID(unit)
-  if not guid then return nil end
+  local guid = UnitGUID and NS.Open(UnitGUID(unit))
+  if type(guid) ~= "string" then return nil end
   local kind, _, _, _, _, id = strsplit("-", guid)
   if kind == "Creature" then return tonumber(id) end
 end
@@ -460,7 +460,8 @@ end
 local function learnUnit(unit)
   if english then return end
   local id = npcIdOf(unit)
-  if id then X.Learn("n", id, UnitName(unit)) end
+  local name = NS.Open(UnitName(unit))
+  if id and name then X.Learn("n", id, name) end
 end
 
 ---------------------------------------------------------------------------------------------
@@ -850,7 +851,7 @@ function X.Game(show)
       t:Hide()
       game.objs[i] = { tex = t }
     end
-    f:SetScript("OnUpdate", gameTick)
+    f:SetScript("OnUpdate", NS.Guard("game", gameTick, 1))
     f:SetScript("OnMouseUp", function() if game.over then newGame() end end)
     newGame()
   end

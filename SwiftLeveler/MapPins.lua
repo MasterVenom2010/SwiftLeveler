@@ -14,6 +14,7 @@ local GREEN = { 0.3, 1, 0.45 }
 ---------------------------------------------------------------------------------------------
 
 local mapPin, pathDots, mapArea = nil, {}, nil
+local heatDots = {}
 
 -- OpenMap stitches every zone into one world map. Its canvas still belongs to one zone map,
 -- but the view reaches past it, so points are placed through OpenMap's own API (stitched
@@ -237,6 +238,7 @@ local function drawSpots(canvas, mapID)
 end
 
 local function hideMap()
+  for _, t in ipairs(heatDots) do t:Hide() end
   for _, d in ipairs(spotDots) do d.edge:Hide() d.fill:Hide() end
   if spotPin then spotPin:Hide() end
   if mapPin then mapPin:Hide() end
@@ -246,6 +248,9 @@ end
 
 function MP.UpdateWorldMap()
   if not WorldMapFrame or not WorldMapFrame:IsShown() then hideMap() return end
+  if not (SwiftLevelerDB.mapPins and NS.Core.current and NS.Core.current.kind == "do") then
+    for _, t in ipairs(heatDots) do t:Hide() end
+  end
   local cur = NS.Core.current
   local canvas = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
   local mapID = WorldMapFrame:GetMapID()
@@ -313,6 +318,44 @@ function MP.UpdateWorldMap()
   elseif mapArea then
     mapArea:Hide()
   end
+
+  -- Where the quest's mobs and objects actually are: a soft glow per spawn, so busy spots
+  -- show up brighter (a heat map of the area).
+  local nh = 0
+  if cur.kind == "do" and cur.id and SwiftLevelerDB.mobHeat ~= false and NS.Planner.objectivePoints then
+    local okP, pts = pcall(NS.Planner.objectivePoints, cur.id, cur.open)
+    local p = cur.target.pt
+    local ax, ay = mapPosFor({ c = p.c, x = p.x + 100, y = p.y, m = -1 }, mapID, p.m)
+    if okP and type(pts) == "table" and ax then
+      local per100 = math.sqrt(((ax - tx) * w) ^ 2 + ((ay - ty) * h) ^ 2)
+      local size = math.max(6, per100 * 0.6)
+      local reach = math.max(250, (tonumber(cur.target.areaR) or 0) * 3)
+      for _, sp in ipairs(pts) do
+        if nh >= 120 then break end
+        local q = sp.pt
+        local d = q and q.c == p.c and math.sqrt((q.x - p.x) ^ 2 + (q.y - p.y) ^ 2)
+        if d and d <= reach then
+          local sx, sy = mapPosFor(q, mapID)
+          if sx then
+            nh = nh + 1
+            local t = heatDots[nh]
+            if not t then
+              t = overlayOn(canvas):CreateTexture(nil, "OVERLAY")
+              t:SetTexture(MEDIA .. "softglow")
+              t:SetBlendMode("ADD")
+              heatDots[nh] = t
+            end
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", canvas, "TOPLEFT", sx * w, -sy * h)
+            t:SetSize(size, size)
+            t:SetVertexColor(1, 0.45, 0.2, 0.28)
+            t:Show()
+          end
+        end
+      end
+    end
+  end
+  for i = nh + 1, #heatDots do heatDots[i]:Hide() end
 
   -- Dotted path from you to the stop
   local here = NS.Core.PlayerPoint()
@@ -542,14 +585,14 @@ end
 function MP.Init()
   local t = 0
   local ticker = CreateFrame("Frame")
-  ticker:SetScript("OnUpdate", function(_, e)
+  ticker:SetScript("OnUpdate", NS.Guard("map pins", function(_, e)
     t = t + e
     MP.UpdateTrail(e)
     if t < 0.05 then return end
     t = 0
     MP.UpdateMinimap()
     if WorldMapFrame and WorldMapFrame:IsShown() then MP.UpdateWorldMap() end
-  end)
+  end, 1.5))
   if WorldMapFrame then
     WorldMapFrame:HookScript("OnHide", hideMap)
   end

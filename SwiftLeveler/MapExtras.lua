@@ -346,11 +346,11 @@ end
 function X.Init()
   local t, tw = 0, 0
   local ticker = CreateFrame("Frame")
-  ticker:SetScript("OnUpdate", function(_, e)
+  ticker:SetScript("OnUpdate", NS.Guard("map extras", function(_, e)
     t, tw = t + e, tw + e
     if t >= 0.1 then t = 0 pcall(updateMini) pcall(updateCoords) end
     if tw >= 0.5 then tw = 0 pcall(updateWorld) pcall(updateReveal) end
-  end)
+  end, 1.5))
   -- Remember what this character has explored in its current zone.
   C_Timer.After(20, function()
     local m = C_Map.GetBestMapForUnit("player")

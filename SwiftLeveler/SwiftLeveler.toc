@@ -14,6 +14,7 @@
 ## SavedVariablesPerCharacter: SwiftLevelerCharDB
 
 Locale.lua
+LocaleUI.lua
 DungeonData.lua
 Planner.lua
 UI.lua
@@ -38,6 +39,9 @@ Assist.lua
 Access.lua
 Tabs.lua
 Tools.lua
+Health.lua
+Session.lua
+Tour.lua
 Routes.lua
 Goals.lua
 Plus.lua

@@ -79,7 +79,7 @@ def make_sections(W, steps, min_len=8):
 
 def export(race, tuned_pkl, target=60, out="SpeedRoutes_part.lua"):
     raceID, faction, start, qfile = RACES[race]
-    W = sim.World(quests=qfile)
+    W = sim.World(quests=qfile, faction="A" if faction == "Alliance" else "H")
     W.start = W.mpt(*start)
     best = pickle.load(open(tuned_pkl, "rb"))
     route = best[2]
@@ -91,13 +91,22 @@ def export(race, tuned_pkl, target=60, out="SpeedRoutes_part.lua"):
         steps.append((KIND[kind], qid, L))
     # hours to reach each level (for "on pace" later)
     hours = round(st.t / 3600, 1)
+    # hours into the route when each level is reached (for "ahead of / behind the plan")
+    lvh = {}
+    for kind, qid, pos, t, L, how in st.steps:
+        lvh.setdefault(L, round(t / 3600, 2))
     sections = make_sections(W, steps)
+    # the first part is named after the zone you start in (starting valleys can map to a city)
+    smap = json.load(open("maps.json"))["maps"].get(str(start[0]))
+    if sections and smap and sections[0]["from"] <= 3:
+        sections[0]["zone"] = smap["name"]
     est = sum(1 for k, q, L in steps if k == "turnin" and W.Q[q].get("xpEstimated"))
     lines = []
     lines.append("  [%d] = {" % raceID)
     lines.append("    name = %s," % lua_str("%s speed route 1-%d" % (race, target)))
     lines.append("    from = 1, to = %d, hours = %s, grind = %s, quests = %d, estimatedXP = %d," % (
         target, hours, round(st.grind / 3600, 1), len(st.done), est))
+    lines.append("    levelHours = { %s }," % ", ".join("[%d] = %s" % (L, lvh[L]) for L in sorted(lvh)))
     lines.append("    sections = {")
     for sec in sections:
         lines.append('      { i = %d, zone = %s, from = %d, to = %d },' % (sec["i"], lua_str(sec["zone"]), sec["from"], sec["to"]))

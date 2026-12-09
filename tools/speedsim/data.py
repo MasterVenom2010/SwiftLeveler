@@ -78,6 +78,7 @@ def build(race="Troll", faction_mask=HORDE_MASK, maxlevel=32, out="quests.json",
     xp = quest_xp()
     world = World(maps)
     rbit = RACE_BIT[race]
+    fac = "H" if faction_mask == HORDE_MASK else "A"
 
     def q(id, key):
         r = Q.get(id)
@@ -120,7 +121,10 @@ def build(race="Troll", faction_mask=HORDE_MASK, maxlevel=32, out="quests.json",
         npcs = refs[0] if len(refs) > 0 and refs[0] else []
         objs = refs[1] if len(refs) > 1 and refs[1] else []
         for nid in npcs:
-            # friendly to the faction (Horde givers)
+            # only givers friendly to your faction ("A", "H", "AH"; none listed: anyone)
+            f = n(nid, "friendlyToFaction")
+            if f and fac not in f:
+                continue
             pts += [("n", nid, p) for p in spawns_world(n(nid, "spawns"))]
         for oid in objs:
             pts += [("o", oid, p) for p in spawns_world(o(oid, "spawns"))]

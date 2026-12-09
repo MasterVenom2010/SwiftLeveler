@@ -16,6 +16,9 @@ local OPTIONS = {
   { key = "autoReward", text = "Auto pick the best reward", tip = "Takes an upgrade for your class, or the one that sells for the most." },
   { key = "worthyOnly", text = "Only worthy, high-XP quests", replan = true },
   { key = "skipElite", text = "Skip quests with elite enemies", replan = true },
+  { key = "mobHeat", text = "Show where the mobs are", tip = "On the world map, a glow on every spawn of the mobs and objects your quest needs: the brightest spots are the busiest." },
+  { key = "partyFollow", text = "Follow the group leader", default = false, new = true,
+    tip = "In a group, do the quest your group leader is on (when you have it too), so you stay on the same step." },
   { key = "dungeonQuests", text = "Pick up dungeon quests", default = false, replan = true,
     tip = "Quests done inside a dungeon need a group. Off: the route leaves them out. The Dungeons page plans a run with them either way." },
   { key = "avoidDanger", text = "Avoid much higher-level areas", replan = true },
@@ -237,6 +240,11 @@ local EXTRA = {
   lineDist = { kind = "slider", label = "Line distance", tip = "How far ahead the line's points sit. Lower if the line runs ahead of where you walk.", min = 0.3, max = 1.6, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end },
   opacity = { kind = "slider", label = "Opacity", min = 0.3, max = 1, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() NS.UI.UserPickedLook() end },
   frameWidth = { kind = "slider", label = "Width", min = 280, max = 480, step = 20, default = 340, after = function() NS.UI.ApplyStyle() NS.UI.Update() end },
+  textSize = { kind = "slider", label = "Text size", tip = "Every Swift Leveler window's text. Takes effect after /reload.", min = 0.85, max = 1.4, step = 0.05, default = 1,
+    fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, new = true },
+  colors = { kind = "choice", label = "Colours", tip = "Colour-blind safe: step colours that stay apart with red-green colour blindness.",
+    choices = { { "standard", "Standard" }, { "safe", "Colour-blind safe" } }, default = "standard",
+    after = function() NS.UI.ApplyColors() NS.UI.Update() if NS.Cards then NS.Cards.Refresh() end end, new = true },
   launcher = { kind = "toggle", label = "Floating button", tip = "A small Swift Leveler button you can put anywhere on the screen. Click: show or hide. Right-click: the menu.", default = false, after = function() if NS.Launcher then NS.Launcher.Apply() end end, new = true },
   gameMenuButton = { kind = "toggle", label = "Button in the game menu (Esc)", tip = "A Swift Leveler button in the menu Escape opens: it opens the Guides menu.", default = true, new = true },
   moveFrames = { kind = "action", label = "Move frames", tip = "Shows a box over every Swift Leveler window: drag them where you want, with a grid and snapping.", buttons = { { "Move frames", function() if NS.Movers then NS.Movers.Start() end end } } },
@@ -262,20 +270,20 @@ local LAYOUT = {
     { "Travel", { "useFlights", "useBoats", "useHearth", "useTeleports", "transitAlerts" } },
     { "Walking", { "usePolestarNav", "avoidEnemyTowns", "routeStyle", "learnPaths", "usePaths" } } },
   cards = { { "Presets", { "cardPresets" } },
-    { "Window", { "layout", "scale", "cardOpacity", "accent", "compact", "locked", "moveFrames", "resetPositions" } },
+    { "Window", { "layout", "scale", "textSize", "cardOpacity", "accent", "colors", "compact", "locked", "moveFrames", "resetPositions" } },
     { "What it shows", { "cardNext", "cardLogRows", "itemButton", "extraButtons", "guideTabs" } },
     { "Ways to open it", { "minimapButton", "launcher", "gameMenuButton" } } },
   line = { { "Line", { "lineStyle", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
     { "Fit", { "lineTilt", "lineDist", "lineFit", "exactLine" } },
     { "Map and minimap", { "mapPins", "miniTrail" } } },
-  screen = { { "Markers", { "markers", "markerScale", "far", "markQuestMobs", "bagGlow" } },
+  screen = { { "Markers", { "markers", "markerScale", "far", "markQuestMobs", "bagGlow", "mobHeat" } },
     { "Maps", { "questMarkers", "miniMarkers", "mapServices", "mapRares", "mapTreasure", "mapCoords", "revealMap" } },
     { "Alerts", { "rareAlerts", "zoneBanner", "zoneArt", "flightTimer", "hideErrors", "gameOnFlights" } } },
   classic = { { "Classic window", { "skin", "scheme", "opacity", "windowStyle", "frameWidth", "font", "showBorder", "showHeader" } },
     { "Quest tracker", { "tracker", "trackerHideCombat", "trackerSize" } } },
   items = { { "Vendors", { "sellJunk", "autoRepair", "guildRepair", "restock" } },
     { "Gear and bags", { "equipOffer", "gearAdvice", "tooltips", "xpBarMark", "disenchantButton", "bagWarning" } } },
-  group = { { "Party", { "partySync", "partyPanel" } },
+  group = { { "Party", { "partySync", "partyFollow", "partyPanel" } },
     { "Friends and strangers", { "acceptSummons", "acceptRes", "acceptInvites", "declineInvites", "declineDuels", "declineGuild", "bgRelease" } },
     { "Recording", { "recorder", "recordJourney", "autoRoute", "localNames" } } },
   bindings = { { "Keys", { "bind:SWIFTLEVELER_TOGGLE", "bind:SWIFTLEVELER_HUB", "bind:SWIFTLEVELER_SKIP", "bind:SWIFTLEVELER_BEST", "bind:SWIFTLEVELER_SETTINGS", "bind:SWIFTLEVELER_PAD" } } },
@@ -413,7 +421,7 @@ local function titleTip(r, sp, rightPad)
   r.title = St.Font(r, 13, { 1, 1, 1, 0.95 })
   r.title:SetPoint(sp.tip and "TOPLEFT" or "LEFT", indent, sp.tip and -9 or 0)
   r.title:SetWordWrap(false)
-  r.title:SetText(sp.label)
+  r.title:SetText(St.T(sp.label))
   if sp.child then
     local bar = r:CreateTexture(nil, "ARTWORK")
     bar:SetColorTexture(1, 1, 1, 0.12)
@@ -429,7 +437,7 @@ local function titleTip(r, sp, rightPad)
     r.tip:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -4)
     r.tip:SetPoint("RIGHT", -rightPad, 0)
     r.tip:SetWordWrap(false)
-    r.tip:SetText(sp.tip)
+    r.tip:SetText(St.T(sp.tip))
   end
   r.title:SetPoint("RIGHT", -rightPad - (sp.new and 40 or 0), 0)
   r:SetScript("OnEnter", function(self)
@@ -738,7 +746,7 @@ local function sectionHead(parent, name)
   h:SetHeight(28)
   h.text = St.Font(h, 11, St.GOLD, "LEFT", "GameFontNormalSmall")
   h.text:SetPoint("BOTTOMLEFT", 4, 6)
-  h.text:SetText(name:upper())
+  h.text:SetText(St.T(name):upper())
   h.reset = St.Button(h, "Reset", 60, 20, "link")
   h.reset.text:SetTextColor(St.FAINT[1], St.FAINT[2], St.FAINT[3])
   h.reset:SetPoint("BOTTOMRIGHT", 0, 3)
@@ -796,7 +804,7 @@ end
 local function extraHead(i, text, resetKeysList, linkPage)
   local h = panel.extraHeads[i]
   if not h then h = sectionHead(panel.body, "") panel.extraHeads[i] = h end
-  h.text:SetText(text:upper())
+  h.text:SetText(St.T(text):upper())
   h.reset:SetShown(resetKeysList ~= nil)
   if resetKeysList then h.reset:SetScript("OnClick", function() resetKeys(resetKeysList) end) end
   return h
@@ -818,7 +826,7 @@ local function relayout()
   for _, n in ipairs(panel.navs) do n:SetSelected(view == "page" and n.key == page) end
   if view == "search" then
     panel.kicker2:SetText("SEARCH")
-    panel.pageTitle:SetText(("Results for \"%s\""):format(filter))
+    panel.pageTitle:SetText((St.T("Results for \"%s\"")):format(filter))
     local hits, seen, ehi = {}, {}, 0
     for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
       local b = buildPage(pg)
@@ -840,7 +848,7 @@ local function relayout()
     end
   elseif view == "changed" then
     panel.kicker2:SetText("SETTINGS")
-    panel.pageTitle:SetText("Changed settings")
+    panel.pageTitle:SetText(St.T("Changed settings"))
     local n, ehi = 0, 0
     for _, g in ipairs(GROUPS) do for _, pg in ipairs(g[2]) do
       if pg ~= "basics" then
@@ -862,9 +870,9 @@ local function relayout()
     local info = PAGE_INFO[page]
     local groupName = ""
     for _, g in ipairs(GROUPS) do for _, k in ipairs(g[2]) do if k == page then groupName = g[1] end end end
-    panel.kicker2:SetText(groupName:upper())
-    panel.pageTitle:SetText(info[1])
-    panel.pageNote:SetText(info[2])
+    panel.kicker2:SetText(St.T(groupName):upper())
+    panel.pageTitle:SetText(St.T(info[1]))
+    panel.pageNote:SetText(St.T(info[2]))
     local b = buildPage(page)
     if b.preview then b.preview:Sync() y = place(b.preview, y) + 4 end
     if b.custom then
@@ -890,7 +898,7 @@ local function relayout()
     end
     if #adv > 0 then
       local a = panel.advRow
-      a.text:SetText(("ADVANCED  ·  %d"):format(#adv))
+      a.text:SetText(("%s  ·  %d"):format(St.T("ADVANCED"), #adv))
       a.chev:SetTexture(St.IconPath(openAdv[page] and "chevron-down" or "chevron-right"))
       y = place(a, y + 6) list[#list + 1] = a
       if openAdv[page] then for _, r in ipairs(adv) do if visibleRow(r) then addRow(r) end end end
@@ -931,7 +939,7 @@ function S.UpdateNav()
     total = total + c
     n.count:SetText(c > 0 and tostring(c) or "")
   end
-  panel.changedBtn:SetLabel(total > 0 and ("Changed  " .. total) or "Changed")
+  panel.changedBtn:SetLabel(total > 0 and (St.T("Changed") .. "  " .. total) or "Changed")
   panel.changedBtn.bg:SetColor(unpack(view == "changed" and { St.GOLD[1], St.GOLD[2], St.GOLD[3], 0.25 } or St.CARD))
   panel.undoBtn:SetShown(#undo > 0)
 end
@@ -1013,7 +1021,7 @@ local function showDrop()
   local items = {}
   for i = 1, math.min(2, #places) do
     local pg = places[i]
-    items[#items + 1] = { text = "Go to page: " .. PAGE_INFO[pg][1], icon = PAGE_INFO[pg][3], onClick = function()
+    items[#items + 1] = { text = St.T("Go to page:") .. " " .. St.T(PAGE_INFO[pg][1]), icon = PAGE_INFO[pg][3], onClick = function()
       page, view = pg, "page" panel.search:SetText("") relayout() end }
   end
   for i = 1, math.min(8 - #items, #hits) do
@@ -1094,7 +1102,7 @@ local function create()
   word:SetText("Swift Leveler")
   local wordSub = St.Font(panel, 10, St.FAINT)
   wordSub:SetPoint("TOPLEFT", word, "BOTTOMLEFT", 0, -2)
-  wordSub:SetText("Settings")
+  wordSub:SetText(St.T("Settings"))
   -- opened from the Guides menu: a way back, in the same place
   local back = St.Button(panel, "Guides", 104, 28, "ghost")
   back:SetPoint("TOPLEFT", 14, -18)
@@ -1187,7 +1195,7 @@ local function create()
     head:SetSize(NAV_W - 20, 22)
     head.text = St.Font(head, 10, St.FAINT, "LEFT", "GameFontNormalSmall")
     head.text:SetPoint("LEFT", 6, 0)
-    head.text:SetText(g[1]:upper())
+    head.text:SetText(St.T(g[1]):upper())
     head.chev = St.Icon(head, "chevron-down", 9, St.FAINT)
     head.chev:SetPoint("RIGHT", -6, 0)
     head:SetScript("OnClick", function() folded[g[1]] = not folded[g[1]] layoutNav() end)

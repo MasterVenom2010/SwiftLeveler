@@ -338,8 +338,17 @@ local function sendInfo()
   pcall(C_ChatInfo.SendAddonMessage, PPREFIX, text, IsInRaid() and "RAID" or "PARTY")
 end
 
+-- Groupmates with Swift Leveler: [name] = { level, kind, id, quests = {...}, time }
+function X.PartyInfo()
+  local out = {}
+  for name, p in pairs(party) do
+    if GetTime() - p.time < 300 and UnitInParty and (UnitInParty(name) or (UnitInRaid and UnitInRaid(name))) then out[name] = p end
+  end
+  return out
+end
+
 function X.UpdatePartyPanel()
-  if SwiftLevelerDB.partyPanel == false or not IsInGroup or not IsInGroup() or not next(party) then
+  if SwiftLevelerDB.partyPanel == false or not IsInGroup or not IsInGroup() or not next(party) or (NS.Cards and NS.Cards.On()) then
     if panel then panel:Hide() end
     return
   end
@@ -399,6 +408,17 @@ local function onPartyMessage(text, sender)
   for q in (list or ""):gmatch("%d+") do quests[#quests + 1] = tonumber(q) end
   party[name] = { level = tonumber(lvl), kind = kind ~= "" and kind or nil, id = tonumber(id), quests = quests, time = GetTime() }
   X.UpdatePartyPanel()
+  -- Follow the group leader: do the quest the leader is on, when you have it too.
+  local qid = tonumber(id)
+  if SwiftLevelerDB.partyFollow and qid and UnitIsGroupLeader and UnitIsGroupLeader(name) then
+    local st = NS.Core.state
+    local cur = NS.Core.current
+    if st and st.log and st.log[qid] and not (cur and cur.id == qid) then
+      NS.Core.Focus(qid)
+      NS.Core.msg(("Following %s: %s."):format(name, NS.Planner.QuestName(qid) or ("quest " .. qid)))
+    end
+  end
+  if NS.Cards and NS.Cards.Refresh then NS.Cards.Refresh() end
 end
 
 ---------------------------------------------------------------------------------------------

@@ -229,11 +229,21 @@ function builders.dungeons()
       items[#items + 1] = { text = GOLD .. L("Go to the entrance") .. "|r", right = fmtDist(st.pos and Pl.dist(st.pos, ent.pt)),
         onClick = function() NS.Core.GoToPoint(ent.pt, d.name .. " entrance") end }
     end
-    local bosses, quests = Pl.DungeonDetails(d)
+    local bosses, quests, loot = Pl.DungeonDetails(d)
     if #bosses > 0 then
-      items[#items + 1] = { header = L("Bosses") }
-      for _, b in ipairs(bosses) do
-        items[#items + 1] = { text = b.name or "?", right = b.level and ("Level " .. b.level) or "" }
+      items[#items + 1] = { header = L("Bosses") .. GRAY .. "  (in the order you usually meet them)|r" }
+      for i, b in ipairs(bosses) do
+        local need = {}
+        for _, qid in ipairs(b.forQuests or {}) do need[#need + 1] = Pl.QuestName(qid) or ("quest " .. qid) end
+        items[#items + 1] = { text = ("%d.  %s"):format(i, b.name or "?") .. (#need > 0 and (GOLD .. "  for " .. table.concat(need, ", ") .. "|r") or ""),
+          right = b.level and ("Level " .. b.level) or "" }
+      end
+    end
+    if loot and #loot > 0 then
+      items[#items + 1] = { header = "Loot inside for your quests" }
+      for _, it in ipairs(loot) do
+        items[#items + 1] = { text = (it.name or "?") .. GRAY .. "  from " .. table.concat(it.from, ", ") .. "|r",
+          right = GRAY .. (Pl.QuestName(it.quest) or "") .. "|r", link = { kind = "item", id = it.item } }
       end
     end
     items[#items + 1] = { header = L("Quests") }
@@ -581,6 +591,8 @@ function builders.home()
     items[#items + 1] = { text = GREEN .. ("Hand in %d finished quest%s|r"):format(#ready, #ready == 1 and "" or "s"), right = GRAY .. "XP waiting in your log|r",
       onClick = function() NS.Core.Focus(ready[1].id) end }
   end
+  local last = NS.Session and NS.Session.SummaryText()
+  if last then items[#items + 1] = { text = GRAY .. last .. "|r", small = true } end
   local favs = TB.Favourites()
   if #favs > 0 then
     items[#items + 1] = { header = L("Favourites") }
