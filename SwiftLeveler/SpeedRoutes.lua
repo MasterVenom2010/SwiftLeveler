@@ -40,10 +40,16 @@ end
 local function stepForLevel(r, lvl)
   -- Polestar's route: the start of the first zone guide made for your level (so a zone you're
   -- part way through is finished, not skipped); steps you've done are passed over as you go.
+  -- The guide for your level is the first that starts at or below it and still goes past it
+  -- (at 25: The Barrens (24-27), not Hillsbrad (23-25), which ends at 25). At the very top,
+  -- the last guide that reaches your level.
   if r.polestar and r.sections then
     for _, sec in ipairs(r.sections) do
-      if (sec.from or 0) <= lvl and (sec.to or 0) >= lvl then return sec.i end
+      if (sec.from or 0) <= lvl and (sec.to or 0) > lvl then return sec.i end
     end
+    local last
+    for _, sec in ipairs(r.sections) do if (sec.to or 0) >= lvl then last = last or sec.i end end
+    if last then return last end
   end
   local start = 1
   for i, s in ipairs(r.steps) do
@@ -117,8 +123,19 @@ function S.Sync()
   if lvl >= (route.to or 60) then return end
   if c.route and c.route.key == k then
     local s = route.steps[c.route.i or 1]
-    if s and (s[3] or 0) < lvl - 1 and stepForLevel(route, lvl) > (c.route.i or 1) then
-      c.route.i = stepForLevel(route, lvl)     -- only ever forward
+    -- behind: the step is 2+ levels under you, or (Polestar) the guide you're in ends at or
+    -- below your level; then on to the guide for your level (only ever forward)
+    local behind = s and (s[3] or 0) < lvl - 1
+    if route.polestar and NS.PolestarGuides then
+      local sec = NS.PolestarGuides.SectionAt(route, c.route.i or 1)
+      if sec and (sec.to or 0) <= lvl then behind = true end
+    end
+    if behind and stepForLevel(route, lvl) > (c.route.i or 1) then
+      c.route.i = stepForLevel(route, lvl)
+      if route.polestar and NS.PolestarGuides and NS.Core.msg then
+        NS.Core.msg(("On to |cffffd100%s|r, the guide for your level."):format(
+          NS.PolestarGuides.GuideLabel(NS.PolestarGuides.SectionAt(route, c.route.i))))
+      end
       NS.Core.current = nil
       NS.Core.Replan(true)
     end

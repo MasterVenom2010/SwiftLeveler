@@ -1,5 +1,5 @@
 -- Swift Leveler: guide tabs. Up to six guides stay open as tabs above the guide window
--- (Best route is always the first), so you can switch between them with one click.
+-- (your Polestar route is always the first), so you can switch between them with one click.
 -- Right-click a tab to close it.
 
 local ADDON, NS = ...
@@ -9,8 +9,21 @@ NS.Tabs = TB
 local MAX = 6
 local strip, buttons = nil, {}
 
+-- Old leveling routes saved as tabs, recent or favourite guides: the Polestar route is the first
+-- tab itself, and the speed routes are gone, so those entries are dropped.
+local function oldRoute(t)
+  if type(t) ~= "table" or t.kind ~= "route" or type(t.key) ~= "string" then return false end
+  if t.key:find("^speed:") or t.key:find("^polestar:") then return true end
+  local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[t.key]
+  return r == nil or r.polestar == true
+end
+local function clean(list)
+  for i = #list, 1, -1 do if oldRoute(list[i]) then table.remove(list, i) end end
+  return list
+end
+
 local function tabs()
-  SwiftLevelerCharDB.tabs = SwiftLevelerCharDB.tabs or {}
+  SwiftLevelerCharDB.tabs = clean(SwiftLevelerCharDB.tabs or {})
   return SwiftLevelerCharDB.tabs
 end
 
@@ -36,13 +49,14 @@ end
 
 -- Guides you used lately, newest first (the Guides menu's Home lists them).
 local function remember(t)
+  if oldRoute(t) then return end
   local r = SwiftLevelerCharDB.recentGuides or {}
   SwiftLevelerCharDB.recentGuides = r
   for i = #r, 1, -1 do if r[i].name == t.name then table.remove(r, i) end end
   table.insert(r, 1, t)
   while #r > 8 do table.remove(r) end
 end
-function TB.Recent() return SwiftLevelerCharDB.recentGuides or {} end
+function TB.Recent() return clean(SwiftLevelerCharDB.recentGuides or {}) end
 
 -- Favourite guides (account-wide).
 function TB.IsFavourite(t)
@@ -56,7 +70,7 @@ function TB.ToggleFavourite(t)
   f[#f + 1] = t
   return true
 end
-function TB.Favourites() return SwiftLevelerDB.favGuides or {} end
+function TB.Favourites() return clean(SwiftLevelerDB.favGuides or {}) end
 
 function TB.Remember()
   local t = currentTab()

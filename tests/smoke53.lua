@@ -151,7 +151,7 @@ assert(folders[#folders].label == "Horde 50-60", "last folder should be Horde 50
 -- the first tab and the back button name the guide you're in
 local lbl = PG.CurrentLabel()
 print("current:", lbl)
-assert(lbl and lbl:find("%(23%-25%)"), "current guide label wrong")
+assert(lbl and lbl:find("%(24%-27%)"), "current guide label wrong: " .. tostring(lbl))
 -- a detour, then back: same place on the route
 local before = SwiftLevelerCharDB.route.i
 NS2.Core.Focus(869)
@@ -170,4 +170,17 @@ local heads, rows = {}, 0
 for _, it in ipairs(NS2.Hub.Items()) do if it.header then heads[#heads + 1] = it.header elseif it.text then rows = rows + 1 end end
 print("page headers:", table.concat(heads, " | "), "rows:", rows)
 for _, it in ipairs(NS2.Hub.Items()) do if (it.text or ""):find("Speed") then error("old speed route still listed: " .. it.text) end end
+-- saved at the start of Hillsbrad (23-25) at level 25: moved on to The Barrens (24-27)
+local hb
+for _, sec in ipairs(route.sections) do if sec.from == 23 and sec.to == 25 then hb = sec end end
+assert(hb, "no 23-25 guide")
+SwiftLevelerCharDB.route = { key = key, i = hb.i }
+NS2.SpeedRoutes.Sync()
+local now2 = PG.SectionAt(route, SwiftLevelerCharDB.route.i)
+print("after login at 25:", PG.GuideLabel(now2))
+assert(now2.from == 24 and now2.to == 27, "not moved on from the guide that ends at your level")
+-- an old "Polestar route 1-60" tab saved before is dropped
+SwiftLevelerCharDB.tabs = { { kind = "route", key = key, name = "Polestar route 1-60 (Undead)" }, { kind = "route", key = "speed:5", name = "Speed route" } }
+NS2.Tabs.List()
+assert(#SwiftLevelerCharDB.tabs == 0, "old route tabs still there: " .. #SwiftLevelerCharDB.tabs)
 print("SMOKE53 OK")

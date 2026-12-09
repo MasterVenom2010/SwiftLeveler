@@ -165,7 +165,7 @@ function PG.CurrentLabel()
   if not on then
     local lvl = UnitLevel and UnitLevel("player") or 1
     for _, sec in ipairs(route.sections) do
-      if (sec.from or 0) <= lvl and (sec.to or 0) >= lvl then return PG.GuideLabel(sec) end
+      if (sec.from or 0) <= lvl and (sec.to or 0) > lvl then return PG.GuideLabel(sec) end
     end
     return PG.GuideLabel(route.sections[1])
   end
