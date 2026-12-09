@@ -11,6 +11,11 @@ local function St() return NS.Style end
 local WN = {}
 NS.WhatsNew = WN
 WN.NOTES = {
+  ["2.9.0"] = {
+    { "logo", "Same steps as the best guide", "The leveling guide now picks your guide and step with a full guide engine: when a step is done, what comes next, skips and where the arrow points." },
+    { "book", "Guide menu", "Click the guide name: previous or next step, skip a step, the guide for your level, or any guide by level band." },
+    { "sliders", "Wisp distance", "Settings > Line: Close, Normal or Far." },
+  },
   ["2.8.0"] = {
     { "window", "Card window", "One window: the step you're on with a progress ring, the next steps, and your quest log under them. When a step is done its card slides away." },
     { "sliders", "New Settings", "Pages in groups, a short line on every setting, sliders and colours, live previews, and a search that takes you to the setting." },
