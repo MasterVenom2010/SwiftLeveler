@@ -218,6 +218,17 @@ function R.Plan(st, route, cursor)
       pts = pt and { { pt = pt, label = "Next area" } } or {}
     end
     local best, d = P.nearest(pts or {}, st.pos)
+    -- On another continent: no straight-line distance, so take the quickest to reach by
+    -- boat, zeppelin or flight. (Without this the route went quiet across the sea and the
+    -- best route took over without a word.)
+    if not best and pts and #pts > 0 then
+      local bt
+      for _, p in ipairs(pts) do
+        local t = st.travelTime and st.travelTime(p.pt)
+        if t and t < math.huge and (not bt or t < bt) then best, bt = p, t end
+      end
+      best = best or pts[1]
+    end
     if best then
       out[#out + 1] = {
         kind = kind == "go" and "zone" or kind, id = id ~= 0 and id or nil, name = kind == "go" and (step[5] or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
