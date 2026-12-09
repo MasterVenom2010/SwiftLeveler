@@ -13,6 +13,7 @@ local defaults = {
   skipElite = true,
   worthyOnly = true,
   minXPPct = 5,
+  maxAbove = 2,
   showArrow = true,
   blizzardPin = false,
   locked = false,
@@ -203,6 +204,7 @@ local function readPlayer()
   state.notOffered = SwiftLevelerCharDB.notOffered
   state.worthyOnly = SwiftLevelerDB.worthyOnly
   state.minXPPct = (SwiftLevelerDB.minXPPct or 5) / 100
+  state.maxAbove = tonumber(SwiftLevelerDB.maxAbove) or 2
   state.hubLoops = SwiftLevelerDB.hubLoops ~= false
   state.xpMax = UnitXPMax("player")
   state.speed = 7

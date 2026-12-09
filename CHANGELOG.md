@@ -1,6 +1,7 @@
 # Next version (not released yet)
 
 ### Speed routes for every race
+- Quests are now suggested up to 2 levels above you (was 3), so no more red quests. Change it under Settings > Quests > "Quests above your level".
 - A planned 1-60 route for every race on both factions: Human, Dwarf, Gnome, Night Elf, Orc, Troll, Tauren and Undead. Quest givers are now checked against your faction.
 - Each route knows when it expects you to reach each level, so the card window can say how you're doing against the plan.
 

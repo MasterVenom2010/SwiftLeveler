@@ -226,6 +226,7 @@ local PAGE_INFO = {
 local function replan() if NS.Core then NS.Core.Replan(true) end end
 local function cardsRefresh() if NS.Cards and NS.Cards.Restyle then NS.Cards.Restyle() end end
 local EXTRA = {
+  maxAbove = { kind = "slider", label = "Quests above your level", tip = "How many levels above you a quest can be and still be suggested. 2 keeps to yellow quests; 3 or 4 adds harder orange ones for more XP.", min = 0, max = 4, step = 1, fmt = function(v) return v == 0 and "Your level" or ("+%d"):format(v) end, after = replan },
   minXPPct = { kind = "slider", label = "Least XP for a worthy quest", tip = "A quest has to give at least this share of a level to be worth it.", min = 0, max = 20, step = 1, fmt = function(v) return ("%d%%"):format(v) end, after = replan },
   markerScale = { kind = "slider", label = "Marker size", min = 0.5, max = 2, step = 0.1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() if NS.Markers then NS.Markers.RefreshAll() end end },
   scale = { kind = "slider", label = "Window size", tip = "The card window and the arrow. Settings has its own size in its ··· menu.", min = 0.6, max = 2, step = 0.05, default = 1,
@@ -263,7 +264,7 @@ local LAYOUT = {
     { "Automation", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip", "instantText" } },
     { "Every day", { "useFlights", "useHearth", "sellJunk", "autoRepair", "mapPins", "minimapButton", "locked" } } },
   quests = { { "Accepting and handing in", { "autoAccept", "acceptOnGuide", "autoTurnIn", "autoReward", "skipGossip", "instantText", "fastLoot" } },
-    { "Which quests", { "worthyOnly", "minXPPct", "skipElite", "dungeonQuests", "avoidDanger", "hubLoops", "talentAdvice", "craftHelper" } },
+    { "Which quests", { "worthyOnly", "minXPPct", "maxAbove", "skipElite", "dungeonQuests", "avoidDanger", "hubLoops", "talentAdvice", "craftHelper" } },
     { "Your quest log", { "suggestDrop", "autoDrop" } },
     { "On screen", { "objectiveFlash", "questStage", "giverMarker" } } },
   route = { { "Following", { "speedAuto", "guide", "suggestZones", "getFlightPaths", "trainReminder", "repairReminder", "deathHelper" } },
@@ -308,7 +309,7 @@ for _, k in ipairs({ "learnPaths", "usePaths", "avoidEnemyTowns", "transitAlerts
   "mapServices", "miniMarkers", "mapCoords", "far", "hideErrors", "recorder", "bgRelease", "declineGuild", "declineDuels",
   "declineInvites", "guideTabs", "gameOnFlights", "zoneArt", "craftHelper", "fastLoot", "lineEta", "acceptOnGuide", "autoDrop",
   "xpBarMark", "miniTrail", "extraButtons", "lineTilt", "lineDist", "lineFit", "resetPositions", "revealMap" }) do ADV[k] = true end
-local NEW_KEYS = { layout = true, speedAuto = true, edgePointer = true, cardPresets = true }
+local NEW_KEYS = { maxAbove = true, layout = true, speedAuto = true, edgePointer = true, cardPresets = true }
 
 -- Presets for the card window: picture cards that set a few settings at once.
 local PRESETS = {
