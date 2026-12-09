@@ -7,7 +7,7 @@
 ## AddonCompartmentFunc: SwiftLeveler_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: SwiftLeveler_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: SwiftLeveler_OnAddonCompartmentLeave
-## X-License: GPL-3.0-or-later
+## X-License: GPL-3.0-only
 ## X-Website: https://github.com/MasterVenom2010/SwiftLeveler
 ## OptionalDeps: QuestieDB, EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
 ## SavedVariables: SwiftLevelerDB
@@ -49,6 +49,8 @@ Plus2.lua
 Plus3.lua
 RecordedGuides.lua
 SpeedRouteData.lua
+PolestarGuideData.lua
+PolestarGuides.lua
 SpeedRoutes.lua
 Plus4.lua
 GuideImport.lua

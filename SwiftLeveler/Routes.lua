@@ -241,9 +241,11 @@ function R.Plan(st, route, cursor)
     end
     if best then
       out[#out + 1] = {
-        kind = kind == "go" and "zone" or kind, id = id ~= 0 and (logId or id) or nil, name = kind == "go" and (step[5] or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
+        kind = kind == "go" and "zone" or kind, id = id ~= 0 and (logId or id) or nil, name = kind == "go" and ((step[5] and NS.PolestarGuides and NS.PolestarGuides.Text(step[5])) or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
           or (P.QuestName(id) or "Quest"), xp = id ~= 0 and P.QuestXP(id, st.level) or nil, target = best, dist = d,
         open = entry and entry.open, count = 0, routeStep = j,
+        -- the guide's own note for this step (Polestar's route), names filled in from our data
+        note = step[6] and NS.PolestarGuides and NS.PolestarGuides.Text(step[6]) or nil,
       }
     end
   end

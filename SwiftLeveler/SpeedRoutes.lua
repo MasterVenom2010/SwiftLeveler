@@ -38,6 +38,13 @@ end
 -- with the route's level 24 part, not back in the starting zone).
 -- The first step planned at your level (or the last one, past the route's end).
 local function stepForLevel(r, lvl)
+  -- Polestar's route: the start of the first zone guide made for your level (so a zone you're
+  -- part way through is finished, not skipped); steps you've done are passed over as you go.
+  if r.polestar and r.sections then
+    for _, sec in ipairs(r.sections) do
+      if (sec.from or 0) <= lvl and (sec.to or 0) >= lvl then return sec.i end
+    end
+  end
   local start = 1
   for i, s in ipairs(r.steps) do
     if (s[3] or 0) >= lvl then return i end
@@ -72,13 +79,14 @@ end
 -- "Speed route · Hillsbrad Foothills (26-28)".
 function S.Label(route, i)
   local secs = route and route.sections
-  if not secs or #secs == 0 then return "Speed route" end
+  local what = (route and route.label) or "Speed route"
+  if not secs or #secs == 0 then return what end
   local cur = secs[1]
   for _, sec in ipairs(secs) do
     if sec.i <= (i or 1) then cur = sec else break end
   end
   local lv = cur.from == cur.to and tostring(cur.from) or (cur.from .. "-" .. cur.to)
-  return ("Speed route · %s (%s)"):format(cur.zone, lv)
+  return ("%s · %s (%s)"):format(what, cur.zone, lv)
 end
 
 -- Automatic: on login and at each level, follow your race's speed route from your level, unless you
@@ -88,11 +96,23 @@ function S.Sync()
   local db, c = SwiftLevelerDB, SwiftLevelerCharDB
   if not db or not c or db.speedAuto == false or not NS.Core or not NS.Core.SetRoute then return end
   local _, _, raceID = UnitRace("player")
-  local r, k = S.For(raceID or 0)
-  if not r then return end
-  S.Install()
-  local route = db.routes and db.routes[k]
-  if not route then return end
+  -- Polestar's route (its guides, for your race and class) when it's there; else the speed route
+  local route, k
+  if NS.PolestarGuides and db.polestarRoute ~= false then route, k = NS.PolestarGuides.Build() end
+  if route and not c.polestarSwitched then
+    -- once: move this character onto the Polestar route from its level
+    c.polestarSwitched = true
+    c.speedOff = nil
+    if not (c.dungeon or c.point) then c.route, c.guideList, c.focus = nil, nil, nil end
+  end
+  if not route then
+    local r, k2 = S.For(raceID or 0)
+    if not r then return end
+    S.Install()
+    k = k2
+    route = db.routes and db.routes[k]
+    if not route then return end
+  end
   local lvl = UnitLevel and UnitLevel("player") or 1
   if lvl >= (route.to or 60) then return end
   if c.route and c.route.key == k then

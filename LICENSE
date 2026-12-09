@@ -11,6 +11,14 @@ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See the GNU General Public License below for more
 details.
 
+THE ADDON AS A WHOLE: GPL-3.0-only. Swift Leveler now includes a leveling route made from
+Polestar's guides (SwiftLeveler/PolestarGuideData.lua, Copyright (C) 2026 The Polestar
+authors, https://github.com/fitzforge/polestar), which is licensed under the GNU General Public
+License version 3 only. So the addon as a whole is distributed under the GNU GPL version 3 only.
+Swift Leveler's own files keep their "version 3 or (at your option) any later version" grant
+on their own. Polestar's license notice is in SwiftLeveler/LICENSE-POLESTAR; what was taken
+from Polestar and what was left out is in CREDITS.md and at the top of PolestarGuideData.lua.
+
 The walking router and maps in SwiftLeveler_Nav, SwiftLeveler_Nav_EK and
 SwiftLeveler_Nav_Kalimdor come from Polestar (GPL-3.0-or-later), whose router
 started from Shortest Path Forever by Cillian Berragan; see their own LICENSE
