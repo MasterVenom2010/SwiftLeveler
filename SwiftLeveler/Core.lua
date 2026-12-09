@@ -361,6 +361,8 @@ function Core.Replan(force)
   -- the same quest under another ID counts as in your log (never offered again)
   if P.LinkLog then P.LinkLog(state) end
   if not state.skipsChecked and next(state.log) then state.skipsChecked = true Core.ExpireSkips() end
+  -- on the right Polestar guide for your level and quests (unless you picked one yourself)
+  if NS.PolestarGuides and NS.PolestarGuides.CatchUp then pcall(NS.PolestarGuides.CatchUp, state) end
   state.pos = Core.PlayerPoint()
   -- Inside a dungeon: its quests and objectives take over until you leave (also when the game
   -- gives no position in there).

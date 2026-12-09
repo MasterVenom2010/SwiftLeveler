@@ -125,8 +125,8 @@ function S.Sync()
     local s = route.steps[c.route.i or 1]
     -- behind: the step is 2+ levels under you, or (Polestar) the guide you're in ends at or
     -- below your level; then on to the guide for your level (only ever forward)
-    local behind = s and (s[3] or 0) < lvl - 1
-    if route.polestar and NS.PolestarGuides then
+    local behind = s and (s[3] or 0) < lvl - 1 and not (route.polestar and c.polestarPinned)
+    if route.polestar and NS.PolestarGuides and not c.polestarPinned then
       local sec = NS.PolestarGuides.SectionAt(route, c.route.i or 1)
       if sec and (sec.to or 0) <= lvl then behind = true end
     end

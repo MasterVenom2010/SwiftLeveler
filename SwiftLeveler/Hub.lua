@@ -70,7 +70,7 @@ function builders.guides()
       items[#items + 1] = { text = GOLD .. PG.GuideLabel(sec) .. "|r",
         right = here and ON or nil,
         tip = "Polestar's guide for " .. (sec.zone or "this zone") .. ". Click to follow the route from here.",
-        onClick = function() PG.Follow(sec) H.Refresh() end }
+        onClick = function() PG.Follow(sec, false, true) H.Refresh() end }
     end
   end
   items[#items + 1] = { header = L("Class") }

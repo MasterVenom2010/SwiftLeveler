@@ -197,10 +197,12 @@ end
 
 -- Follow the route: from guide `sec` (its first step), or by default where you were on it, or the
 -- guide for your level.
-function PG.Follow(sec, quiet)
+function PG.Follow(sec, quiet, manual)
   local route, key = PG.Build()
   if not route then return false end
   local c = SwiftLevelerCharDB
+  -- a guide you pick yourself stays put (no automatic moving on) until you go back to automatic
+  if manual ~= nil then c.polestarPinned = manual and true or nil end
   local i
   if sec then i = sec.i
   elseif c.polestarAt and c.polestarAt.key == key then i = c.polestarAt.i
@@ -208,8 +210,123 @@ function PG.Follow(sec, quiet)
   c.route, c.guideList, c.dungeon, c.focus, c.point = { key = key, i = i or 1 }, nil, nil, nil, nil
   c.speedOff = nil
   if not quiet and NS.Core and NS.Core.msg then
-    NS.Core.msg(("Following |cffffd100%s|r."):format(PG.GuideLabel(PG.SectionAt(route, c.route.i))))
+    NS.Core.msg(("Following |cffffd100%s|r%s."):format(PG.GuideLabel(PG.SectionAt(route, c.route.i)),
+      c.polestarPinned and " (your pick: it stays on this guide; choose |cffffd100Guide for my level|r to go back to automatic)" or ""))
   end
   if NS.Core then NS.Core.current = nil NS.Core.Replan(true) end
   return true
+end
+
+---------------------------------------------------------------------------------------------
+-- Keeping you on the right guide by itself (unless you picked one yourself, or turned it off):
+--   * the guide you're in ends at or below your level: on to the guide for your level
+--   * the guide you're in has nothing left for you (every quest done, or in your log and done,
+--     or not open to you): on to the next guide your level reaches
+-- Checked whenever the guide updates, from your quest log, completed quests and level.
+---------------------------------------------------------------------------------------------
+
+-- Is there anything left for you in steps a..b?
+local function workIn(route, a, b, st)
+  local Pl = P()
+  for j = a, b do
+    local s = route.steps[j]
+    local kind, id = s[1], s[2]
+    if id and id ~= 0 and not (st.done and st.done[id]) then
+      local entry = Pl.LogEntry and Pl.LogEntry(st, id) or (st.log and st.log[id])
+      if kind == "pickup" then
+        if not entry and Pl.IsAvailable({ id = id, req = 1, lvl = 1 }, st, true) then return true end
+      elseif kind == "do" then
+        if entry and not entry.complete then return true end
+      elseif kind == "turnin" then
+        if entry then return true end
+      end
+    end
+  end
+  return false
+end
+
+function PG.CatchUp(st)
+  local c = SwiftLevelerCharDB
+  if not c or c.polestarPinned or SwiftLevelerDB.speedAuto == false then return false end
+  local route, key, on, i = PG.Current()
+  if not route or not on or not st or not st.level then return false end
+  local lvl = st.level
+  local secs = route.sections
+  local idx
+  for n, sec in ipairs(secs) do if sec.i <= i then idx = n end end
+  if not idx then return false end
+  local target = idx
+  -- outlevelled: the guide for your level
+  if (secs[idx].to or 0) <= lvl and NS.SpeedRoutes and NS.SpeedRoutes.StartFor then
+    local want = NS.SpeedRoutes.StartFor(route)
+    for n, sec in ipairs(secs) do if sec.i == want and n > target then target = n end end
+  end
+  -- nothing left here: the next guide your level reaches (not past your level)
+  local guard = 0
+  while target < #secs and guard < #secs do
+    guard = guard + 1
+    local sec, nxt = secs[target], secs[target + 1]
+    local a = (target == idx) and i or sec.i
+    if workIn(route, a, nxt.i - 1, st) or (nxt.from or 0) > lvl + 1 then break end
+    target = target + 1
+  end
+  if target == idx then return false end
+  c.route.i = secs[target].i
+  if NS.Core and NS.Core.msg then
+    NS.Core.msg(("On to |cffffd100%s|r: %s."):format(PG.GuideLabel(secs[target]),
+      (secs[idx].to or 0) <= lvl and "the guide for your level" or "nothing left for you in the last one"))
+  end
+  return true
+end
+
+-- Back to automatic: the guide for your level, moving on by itself again.
+function PG.Auto()
+  local c = SwiftLevelerCharDB
+  c.polestarPinned = nil
+  c.polestarAt = nil
+  PG.Follow(nil, false, false)
+end
+
+-- The guide menu: automatic, the guides either side of yours, and every guide by folder.
+function PG.MenuItems()
+  local route, _, on, i = PG.Current()
+  if not route then return { { text = "No Polestar route for your character", disabled = true } } end
+  local c = SwiftLevelerCharDB
+  local cur = on and PG.SectionAt(route, i)
+  local items = {}
+  items[#items + 1] = { header = true, text = "Polestar guides" }
+  local lvl = UnitLevel and UnitLevel("player") or 1
+  local auto
+  for _, sec in ipairs(route.sections) do
+    if (sec.from or 0) <= lvl and (sec.to or 0) > lvl then auto = sec break end
+  end
+  items[#items + 1] = { text = "Guide for my level (automatic)", icon = "sparkle",
+    checked = on and not c.polestarPinned, right = auto and PG.GuideLabel(auto) or nil,
+    tip = "Follows the guide for your level and moves on by itself when you outlevel it or finish it.",
+    onClick = function() PG.Auto() end }
+  if cur then
+    local n
+    for k, sec in ipairs(route.sections) do if sec.i == cur.i then n = k end end
+    local prev, nxt = n and route.sections[n - 1], n and route.sections[n + 1]
+    if prev then items[#items + 1] = { text = "Previous: " .. PG.GuideLabel(prev), icon = "chevron-left",
+      onClick = function() PG.Follow(prev, false, true) end } end
+    if nxt then items[#items + 1] = { text = "Next: " .. PG.GuideLabel(nxt), icon = "chevron-right",
+      onClick = function() PG.Follow(nxt, false, true) end } end
+  end
+  items[#items + 1] = { divider = true }
+  for _, folder in ipairs(PG.Folders()) do
+    items[#items + 1] = { text = folder.label, icon = "book", submenu = function()
+      local sub = { { header = true, text = folder.label } }
+      for _, sec in ipairs(folder.guides) do
+        sub[#sub + 1] = { text = PG.GuideLabel(sec), checked = cur and cur.i == sec.i,
+          onClick = function() PG.Follow(sec, false, true) end }
+      end
+      return sub
+    end }
+  end
+  return items
+end
+
+function PG.ShowMenu(anchor)
+  if NS.Style and NS.Style.Menu then NS.Style.Menu(anchor, PG.MenuItems()) end
 end
