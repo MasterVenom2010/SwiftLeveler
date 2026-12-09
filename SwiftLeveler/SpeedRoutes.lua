@@ -46,6 +46,8 @@ local function stepForLevel(r, lvl)
   return start
 end
 
+function S.StartFor(r) return stepForLevel(r, UnitLevel and UnitLevel("player") or 1) end
+
 function S.Follow(k, quiet)
   local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[k]
   if not r then return end

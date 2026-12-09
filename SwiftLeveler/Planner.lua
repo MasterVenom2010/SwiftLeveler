@@ -371,6 +371,23 @@ local function hasEliteObjective(id)
   return result
 end
 
+-- Areas inside dungeons: quests there need a group, so the solo route leaves them out.
+local dungeonZone
+function P.IsDungeonZone(zone)
+  if not dungeonZone then
+    local source = NS.DungeonData or P.rawDungeons
+    if not source then return false end
+    dungeonZone = {}
+    for did, d in pairs(source) do
+      if type(d) == "table" then
+        dungeonZone[did] = true
+        if type(d[2]) == "table" then for _, a in pairs(d[2]) do dungeonZone[a] = true end end
+      end
+    end
+  end
+  return dungeonZone[zone] == true
+end
+
 function P.IsAvailable(entry, st, relaxed)
   local id = entry.id
   if st.done[id] or st.log[id] or st.ignored[id] then return false end
@@ -401,6 +418,7 @@ function P.IsAvailable(entry, st, relaxed)
   local spell = get(QDB, id, "requiredSpell")
   if spell and spell ~= 0 then return false end
   if not relaxed and st.skipElite and hasEliteObjective(id) then return false end
+  if not relaxed and st.skipDungeonQuests and entry.zone and P.IsDungeonZone(entry.zone) then return false end
   return true
 end
 

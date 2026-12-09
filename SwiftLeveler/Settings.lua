@@ -16,6 +16,8 @@ local OPTIONS = {
   { key = "autoReward", text = "Auto pick the best reward", tip = "Takes an upgrade for your class, or the one that sells for the most." },
   { key = "worthyOnly", text = "Only worthy, high-XP quests", replan = true },
   { key = "skipElite", text = "Skip quests with elite enemies", replan = true },
+  { key = "dungeonQuests", text = "Pick up dungeon quests", default = false, replan = true,
+    tip = "Quests done inside a dungeon need a group. Off: the route leaves them out. The Dungeons page plans a run with them either way." },
   { key = "avoidDanger", text = "Avoid much higher-level areas", replan = true },
   { key = "instantText", text = "Instant quest text", after = function() end },
   { key = "fastLoot", text = "Faster auto loot", tip = "Takes everything at once when auto loot is on." },
@@ -253,7 +255,7 @@ local LAYOUT = {
     { "Automation", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip", "instantText" } },
     { "Every day", { "useFlights", "useHearth", "sellJunk", "autoRepair", "mapPins", "minimapButton", "locked" } } },
   quests = { { "Accepting and handing in", { "autoAccept", "acceptOnGuide", "autoTurnIn", "autoReward", "skipGossip", "instantText", "fastLoot" } },
-    { "Which quests", { "worthyOnly", "minXPPct", "skipElite", "avoidDanger", "hubLoops", "talentAdvice", "craftHelper" } },
+    { "Which quests", { "worthyOnly", "minXPPct", "skipElite", "dungeonQuests", "avoidDanger", "hubLoops", "talentAdvice", "craftHelper" } },
     { "Your quest log", { "suggestDrop", "autoDrop" } },
     { "On screen", { "objectiveFlash", "questStage", "giverMarker" } } },
   route = { { "Following", { "speedAuto", "guide", "suggestZones", "getFlightPaths", "trainReminder", "repairReminder", "deathHelper" } },
@@ -323,7 +325,7 @@ local function defaultOf(key)
   if sp and sp.default ~= nil then return sp.default end
   if D[key] ~= nil then return D[key] end
   if CHOICE_DEFAULT[key] ~= nil then return CHOICE_DEFAULT[key] end
-  if sp and sp.kind == "toggle" then return sp.o and sp.o.default ~= false or true end
+  if sp and sp.kind == "toggle" then return not (sp.o and sp.o.default == false) end
   return nil
 end
 local function valueOf(key)

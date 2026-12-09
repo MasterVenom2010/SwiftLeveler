@@ -197,6 +197,7 @@ local function readPlayer()
   end
   state.trivialRange = range
   state.skipElite = SwiftLevelerDB.skipElite
+  state.skipDungeonQuests = SwiftLevelerDB.dungeonQuests ~= true
   state.ignored = SwiftLevelerCharDB.ignored
   SwiftLevelerCharDB.notOffered = SwiftLevelerCharDB.notOffered or {}
   state.notOffered = SwiftLevelerCharDB.notOffered
@@ -536,6 +537,11 @@ function Core.SetRoute(key)
   if not route then return end
   local c = SwiftLevelerCharDB
   c.route, c.guideList, c.dungeon, c.focus, c.point = { key = key, i = 1 }, nil, nil, nil, nil
+  -- a speed route starts at the part for your level, however you open it (tab, Guides, Home)
+  if key:find("^speed:") and NS.SpeedRoutes and NS.SpeedRoutes.StartFor then
+    c.route.i = NS.SpeedRoutes.StartFor(route)
+    c.speedOff = nil
+  end
   msg(("Following |cffffd100%s|r. Click |cffffd100Best route|r to go back to the live planner."):format(route.name))
   Core.current = nil
   dirtyLog = true
