@@ -209,6 +209,7 @@ local function readPlayer()
   state.minXPPct = (SwiftLevelerDB.minXPPct or 5) / 100
   state.maxAbove = tonumber(SwiftLevelerDB.maxAbove) or 2
   state.hubLoops = SwiftLevelerDB.hubLoops ~= false
+  state.zoneFirst = SwiftLevelerDB.zoneFirst ~= false
   state.xpMax = UnitXPMax("player")
   state.speed = 7
   if IsMounted and IsMounted() then state.speed = 10.5 end

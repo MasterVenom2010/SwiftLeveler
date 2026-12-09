@@ -1011,6 +1011,26 @@ function P.HubLoops(steps, st)
     elseif s.kind == "pickup" then pickups[#pickups + 1] = s
     else other[#other + 1] = s end
   end
+  -- Finish the zone you're in first: while it still has quests to do or hand in, the loop is
+  -- made of this zone only, and quests in other zones wait until it's done (instead of a loop
+  -- across the whole continent that hops between zones and levels). Class quests are exempt.
+  local later = {}
+  if st.zoneFirst ~= false and pos.m then
+    local function here(s) return s.target and s.target.pt and s.target.pt.m == pos.m end
+    local work = 0
+    for _, s in ipairs(dos) do if here(s) then work = work + 1 end end
+    for _, s in ipairs(turnins) do if here(s) then work = work + 1 end end
+    if work > 0 then
+      local function split(list)
+        local keep = {}
+        for _, s in ipairs(list) do
+          if here(s) or s.classQuest then keep[#keep + 1] = s else later[#later + 1] = s end
+        end
+        return keep
+      end
+      dos, turnins, pickups = split(dos), split(turnins), split(pickups)
+    end
+  end
   -- At the hub: skip quests whose walk and work give less than ~90% of your usual XP per
   -- second (measured while following steps), so the loop isn't stretched by poor quests.
   local perHour = NS.Core and NS.Core.XPRate and select(1, NS.Core.XPRate()) or nil
@@ -1100,6 +1120,9 @@ function P.HubLoops(steps, st)
       for _, s in ipairs(h.list) do out[#out + 1] = s end
     end
   end
+  -- other zones' quests, once this zone is done: nearest first
+  table.sort(later, function(a, b) return (a.dist or 1e9) < (b.dist or 1e9) end)
+  for _, s in ipairs(later) do out[#out + 1] = s end
   for _, s in ipairs(other) do out[#out + 1] = s end
   return out
 end
