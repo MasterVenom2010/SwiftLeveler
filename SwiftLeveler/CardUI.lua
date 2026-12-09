@@ -135,7 +135,7 @@ local function bigCard(parent)
   f.kindIcon:SetPoint("TOPLEFT", 66, -11)
   f.kind = font(f, "GameFontNormalSmall", 10)
   f.kind:SetPoint("TOPLEFT", 81, -12)
-  f.title = font(f, "GameFontHighlightLarge", 15, { 1, 1, 1 })
+  f.title = font(f, "GameFontHighlightLarge", 14, { 1, 1, 1 })
   f.title:SetPoint("TOPLEFT", f.kindIcon, "BOTTOMLEFT", 0, -4)
   f.title:SetPoint("RIGHT", -10, 0)
   f.title:SetWordWrap(false)
@@ -170,9 +170,14 @@ local function smallCard(parent)
   return f
 end
 
-local function hoverButton(parent, label, width, col)
-  local b = NS.UI.FlatButton(parent, label, width, col)
-  b:SetHeight(18)
+-- Rounded pill buttons that fade in with the mouse; an icon instead of text when given one.
+local function hoverButton(parent, label, width, col, icon)
+  local b = St.Button(parent, icon and "" or label, width, 20, "ghost")
+  if icon then
+    b.icon = St.Icon(b, icon, 11, col or DIM)
+    b.icon:SetPoint("CENTER")
+    b.tip = b.tip or { label }
+  end
   b:SetAlpha(0)
   return b
 end
@@ -218,30 +223,23 @@ local function create()
   frame.section:SetWordWrap(false)
 
   -- buttons, shown while the mouse is over the window
-  local close = hoverButton(head, "x", 18, { 0.7, 0.74, 0.8 })
+  local close = hoverButton(head, "Hide", 22, DIM, "cross")
   close:SetPoint("TOPRIGHT", 0, -2)
   close:SetScript("OnClick", function()
     SwiftLevelerCharDB.hidden = true
     UI.ApplyVisibility()
     NS.Core.msg("Hidden. Type |cffffd100/sl|r to show it again.")
   end)
-  local guides = hoverButton(head, UI.L("Guides"), 54, { 0.8, 0.55, 1 })
+  local guides = hoverButton(head, UI.L("Guides"), 60)
   guides:SetPoint("RIGHT", close, "LEFT", -4, 0)
   guides:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() elseif NS.Dungeons then NS.Dungeons.Toggle() end end)
-  local bug = hoverButton(head, "!", 18, { 1, 0.5, 0.4 })
+  local bug = hoverButton(head, "Report a problem", 22, { 1, 0.55, 0.45 }, "bug")
   bug:SetPoint("RIGHT", guides, "LEFT", -4, 0)
   bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
   bug.tip = { "Report a problem", "Copy what Swift Leveler sees, to send with a bug report." }
-  local more = CreateFrame("Button", nil, head)
-  more:SetSize(22, 18)
-  more:SetAlpha(0)
-  more.bg = St.Rounded(more, 9, { 1, 1, 1, 0.06 })
-  more.icon = St.Icon(more, "dots", 13, DIM)
-  more.icon:SetPoint("CENTER")
+  local more = hoverButton(head, "More", 28, DIM, "dots")
   more:SetPoint("RIGHT", bug, "LEFT", -4, 0)
   more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
-  more:SetScript("OnEnter", function(self) self.icon:SetVertexColor(1, 1, 1) end)
-  more:SetScript("OnLeave", function(self) self.icon:SetVertexColor(DIM[1], DIM[2], DIM[3]) end)
   frame.buttons = { close, guides, bug, more }
 
   -- open guides as tabs (Best route first), under the header
@@ -286,10 +284,11 @@ local function create()
   frame.ghost:EnableMouse(false)
   frame.ghost:Hide()
   frame.now = bigCard(frame)
-  frame.now.skip = hoverButton(frame.now, UI.L("Skip"), 44, { 0.7, 0.74, 0.8 })
+  frame.now.skip = hoverButton(frame.now, UI.L("Skip"), 50)
   frame.now.skip:SetPoint("TOPRIGHT", -8, -8)
   frame.now.skip:SetScript("OnClick", function() NS.Core.SkipCurrent() end)
-  frame.now.best = hoverButton(frame.now, UI.L("Best route"), 70, GREEN)
+  frame.now.best = hoverButton(frame.now, UI.L("Best route"), 80)
+  frame.now.best.text:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
   frame.now.best:SetPoint("RIGHT", frame.now.skip, "LEFT", -4, 0)
   frame.now.best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
   frame.buttons[#frame.buttons + 1] = frame.now.skip
