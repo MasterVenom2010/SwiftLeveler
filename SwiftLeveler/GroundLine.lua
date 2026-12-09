@@ -760,38 +760,45 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       table.insert(W_.trail, 1, { x = W_.x, y = W_.y, g = ground + 1.7 + bob })
       if #W_.trail > 5 then table.remove(W_.trail) end
     end
+    -- the trail: a few small twinkles drifting behind, fading out
+    local WARM = { 1, 0.86, 0.5 }
     for i = #W_.trail, 2, -1 do
       local tp = W_.trail[i]
       local sx, sy, scale = spot({ c = here.c, x = tp.x, y = tp.y }, tp.g)
       if sx then
         local tex, glow = nextMark()
         if tex then
-          tex:SetTexture(MEDIA .. "glow")
-          local size = math.max(4 * k, math.min(24 * k, scale * 0.2))
-          put(tex, glow, sx, sy, size, size, 0, c, 0.45 * (1 - i / 6), 0)
+          tex:SetTexture(MEDIA .. "spark")
+          local size = math.max(6 * k, math.min(26 * k, scale * 0.22)) * (1 - i * 0.1)
+          put(tex, glow, sx, sy, size, size, calm and 0 or (now * 1.5 + i), WARM, 0.55 * (1 - i / 6), 0)
         end
       end
     end
     local wp = { c = here.c, x = W_.x, y = W_.y }
+    local pulse = calm and 1 or (0.92 + 0.08 * math.sin(now * 3))
     local gx, gy, gscale = spot(wp, ground)
     if gx then
-      local tex, glow = nextMark()          -- its light on the ground
+      local tex, glow = nextMark()          -- a soft pool of its light on the ground
       if tex then
-        tex:SetTexture(MEDIA .. "softglow")
-        local size = math.max(20 * k, math.min(160 * k, gscale * 2))
-        put(tex, glow, gx, gy, size, size * 0.4, 0, c, 0.35, 0)
+        tex:SetTexture(MEDIA .. "halo")
+        local size = math.max(24 * k, math.min(150 * k, gscale * 1.6))
+        put(tex, glow, gx, gy, size, size * 0.35, 0, WARM, 0.22 * pulse, 0)
       end
     end
     local sx, sy, scale = spot(wp, ground + 1.7 + bob)
     if sx then
-      local tex, glow = nextMark()
-      if tex then
-        tex:SetTexture(MEDIA .. "glow")
-        local size = math.max(10 * k, math.min(80 * k, scale * 0.6))
-        local pulse = calm and 1 or (0.9 + 0.1 * math.sin(now * 3))
-        put(tex, glow, sx, sy, size, size, 0, { 1, 0.95, 0.8 }, pulse, 0.6, size * 3.2, size * 3.2)
-        lastShown = { sx, sy + size * 0.6, scale, 1 }
+      local size = math.max(9 * k, math.min(56 * k, scale * 0.45))
+      local halo, hg = nextMark()            -- the wide warm halo
+      if halo then
+        halo:SetTexture(MEDIA .. "halo")
+        put(halo, hg, sx, sy, size * 3.4, size * 3.4, 0, WARM, 0.42 * pulse, 0)
       end
+      local core, cg = nextMark()            -- the bright core
+      if core then
+        core:SetTexture(MEDIA .. "orb")
+        put(core, cg, sx, sy, size, size, 0, { 1, 0.97, 0.88 }, pulse, 0)
+      end
+      lastShown = { sx, sy + size * 1.2, scale, 1 }
     end
   end
   for i = used + 1, #smarks do smarks[i]:Hide() sglows[i]:Hide() end
