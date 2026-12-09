@@ -716,46 +716,46 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       local f = (q.s > p.s) and math.max(0, math.min(1, (sv - p.s) / (q.s - p.s))) or 0
       return p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f
     end
-    local LEAD = 7.5
-    local tx, ty
-    if joinS then
-      local jx, jy = onWalk(joinS)
-      local D = math.sqrt((jx - here.x) ^ 2 + (jy - here.y) ^ 2)
-      if D > LEAD then
-        tx, ty = here.x + (jx - here.x) / D * LEAD, here.y + (jy - here.y) / D * LEAD
-      else
-        tx, ty = onWalk(joinS + (LEAD - D))
-      end
-    else
-      tx, ty = onWalk(prog + LEAD)
-    end
-    -- It rides with you: its place is kept as an offset from you, so it moves exactly as fast as
-    -- you do (running, mounted, any speed boost) and can never drop behind. Only the direction
-    -- of that offset is eased, so it swings smoothly round bends instead of jumping.
+    -- It stays ON the walk (the route's own path round walls and corners), a set distance ahead
+    -- of how far along it you are. That distance is measured along the walk, not in a straight
+    -- line, so at a corner it waits round the corner instead of cutting through the wall, and as
+    -- it is tied to your progress it moves exactly as fast as you do and never drops behind.
+    local LEAD, MINLEAD = 7.5, 3.5
     local now = t
-    local dx, dy = tx - here.x, ty - here.y
-    local want = math.sqrt(dx * dx + dy * dy)
     local W_ = laid.wisp
-    if not W_ or W_.c ~= here.c or not W_.ox then
-      W_ = { c = here.c, ox = dx, oy = dy, z = nil, at = now, trail = {}, trailAt = now }
+    if not W_ or W_.c ~= here.c or W_.route ~= laid.route then
+      W_ = { c = here.c, route = laid.route, lead = LEAD, at = now, trail = {}, trailAt = now }
       laid.wisp = W_
     end
     local dt = math.max(0, math.min(0.1, now - W_.at))
     W_.at = now
-    if want > 0.01 then
-      -- ease the angle (shortest way round) and the length separately
-      local ca = math.atan2(W_.oy, W_.ox)
-      local wa = math.atan2(dy, dx)
-      local da = (wa - ca + math.pi) % (2 * math.pi) - math.pi
-      local turn = 1 - math.exp(-dt / 0.18)
-      local na = ca + da * turn
-      local cl = math.sqrt(W_.ox ^ 2 + W_.oy ^ 2)
-      local nl = cl + (want - cl) * (1 - math.exp(-dt / 0.25))
-      -- never closer than 4 yd while there's still way ahead (it leads, it doesn't sit on you)
-      nl = math.max(math.min(4, want), nl)
-      W_.ox, W_.oy = math.cos(na) * nl, math.sin(na) * nl
+    local len = laid.len or (marks[#marks] and marks[#marks].s) or 0
+    local tx, ty
+    local jx, jy, D
+    if joinS then
+      jx, jy = onWalk(joinS)
+      D = math.sqrt((jx - here.x) ^ 2 + (jy - here.y) ^ 2)
     end
-    W_.x, W_.y = here.x + W_.ox, here.y + W_.oy
+    if joinS and D > LEAD then
+      -- off the walk: it waits on the short link toward where you'd rejoin it
+      tx, ty = here.x + (jx - here.x) / D * LEAD, here.y + (jy - here.y) / D * LEAD
+      W_.lead = LEAD
+    else
+      local base = joinS and (joinS - D) or prog
+      -- the lead eases back to its length after a jump, but never below MINLEAD
+      W_.lead = W_.lead + (LEAD - W_.lead) * (1 - math.exp(-dt / 0.3))
+      W_.lead = math.max(MINLEAD, W_.lead)
+      local sv = math.min(len, base + W_.lead)
+      tx, ty = onWalk(sv)
+    end
+    -- a very short glide only when it switches between the link and the walk (no corner cutting:
+    -- the glide is ~0.1 s, far shorter than the time to walk past a corner)
+    if W_.x and ((W_.x - tx) ^ 2 + (W_.y - ty) ^ 2) < 400 then
+      local e = 1 - math.exp(-dt / 0.06)
+      W_.x, W_.y = W_.x + (tx - W_.x) * e, W_.y + (ty - W_.y) * e
+    else
+      W_.x, W_.y = tx, ty
+    end
     -- the ground under it, eased too (no hopping over bumps)
     local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, W_.x, W_.y, W_.z or uz)
     if gz then
