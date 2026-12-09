@@ -86,7 +86,7 @@ GUIDS = {}
 UnitGUID = function(u) return GUIDS[u] end
 MAPHOOKS = {}
 WorldMapFrame.ScrollContainer = { Child = newStub(), HookScript = function(self, n, fn) MAPHOOKS[n] = fn end,
-  GetNormalizedCursorPosition = function() return 0.45, 0.58 end }
+  GetNormalizedCursorPosition = function() return 0.45, 0.58 end, IsMouseOver = function() return true end }
 WorldMapFrame.GetMapID = function() return 1413 end
 -- every file in the toc's order (the engine first)
 local toc = {}
@@ -177,9 +177,9 @@ for _, it in ipairs(Sv.MenuItems()) do
 end
 -- Alt-click on the map
 IsAltKeyDown = function() return true end
-assert(MAPHOOKS.OnMouseDown and MAPHOOKS.OnMouseUp, "map not hooked")
-MAPHOOKS.OnMouseDown(WorldMapFrame.ScrollContainer, "LeftButton")
-MAPHOOKS.OnMouseUp(WorldMapFrame.ScrollContainer, "LeftButton")
+WorldMapFrame.IsShown = function() return true end
+fireAll("GLOBAL_MOUSE_DOWN", "LeftButton")
+fireAll("GLOBAL_MOUSE_UP", "LeftButton")
 print("map click ->", SwiftLevelerCharDB.point and SwiftLevelerCharDB.point.label, C.steps[1] and C.steps[1].name)
 assert(SwiftLevelerCharDB.point and C.steps[1].name:find("45.0"), "alt-click didn't lead there")
 print("SMOKE56 OK")
