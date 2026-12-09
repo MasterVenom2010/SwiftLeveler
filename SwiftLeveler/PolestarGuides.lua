@@ -284,7 +284,7 @@ end
 
 -- Back to automatic: the guide for your level, moving on by itself again.
 function PG.Auto()
-  if NS.EngineBridge and NS.EngineBridge.On() then local Eng = SwiftLevelerEngineNS.Engine local id = Eng.StartingGuide() if id then NS.EngineBridge.SetGuide(id) end return end
+  if NS.EngineBridge and NS.EngineBridge.On() then local Eng = SwiftLevelerEngineNS.Engine local G = SwiftLevelerEngineNS.Guides local id = (G and G.Suggest and G.Suggest()) or Eng.StartingGuide() if id then NS.EngineBridge.SetGuide(id, true) end return end
   local c = SwiftLevelerCharDB
   c.polestarPinned = nil
   c.polestarAt = nil

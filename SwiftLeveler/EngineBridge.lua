@@ -173,9 +173,14 @@ end
 
 local function replan() if NS.Core and NS.Core.Replan then NS.Core.Replan(true) end end
 
-function B.SetGuide(id)
+-- A guide you picked yourself stays, even below your level (until you pick "Guide for my level").
+function B.SetGuide(id, auto)
   local Eng = E()
-  if Eng and id then Eng.SetGuide(id) replan() end
+  if Eng and id then
+    B.picked = not auto and id or nil
+    Eng.SetGuide(id)
+    replan()
+  end
 end
 
 function B.MenuItems()
@@ -184,8 +189,9 @@ function B.MenuItems()
   local cur = Eng.GetGuide()
   local items = {}
   items[#items + 1] = { text = "Guide for my level", icon = "sparkle", onClick = function()
-    local id = Eng.StartingGuide()
-    if id then B.SetGuide(id) end
+    local ns = ens()
+    local id = ns and ns.Guides and ns.Guides.Suggest and ns.Guides.Suggest() or Eng.StartingGuide()
+    if id then B.SetGuide(id, true) end
   end }
   items[#items + 1] = { text = "Previous step", icon = "chevron-left", onClick = function() Eng.Prev() replan() end }
   items[#items + 1] = { text = "Next step", icon = "chevron-right", onClick = function() Eng.Next() replan() end }
@@ -249,6 +255,9 @@ end
 --   * a group quest: skipped (the solo route), as a dungeon is.
 do
   local ns = ens()
+  -- A leveling guide counts as outgrown once you reach its top level (Polestar waits 3 levels
+  -- past it): you're always on the guide for your level, never one below it.
+  if ns and ns.Engine then ns.Engine.OUTGROWN = 0 end
   if ns and ns.OnInit and ns.On then
     ns.OnInit(function()
       if not ns.Set then return end
@@ -259,7 +268,7 @@ do
     end)
     local function later(fn) if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end end
     ns.On("GUIDE_OUTLEVELED", function(id, suggested)
-      if not B.On() or not suggested or suggested == id then return end
+      if not B.On() or not suggested or suggested == id or B.picked == id then return end
       later(function()
         local Eng = E()
         local g = Eng and Eng.GetGuide()
