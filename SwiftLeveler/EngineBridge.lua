@@ -239,3 +239,51 @@ function B.Hook()
     end
   end
 end
+
+-- Polestar's guide window answers a few questions the engine asks (an outgrown guide, a
+-- finished guide, which zone next). Swift Leveler has no such window, so it answers them the
+-- way Polestar recommends, at once:
+--   * an outgrown guide: on to the guide for your level (the one Polestar suggests);
+--   * a finished guide: the next one loads;
+--   * a choice of zones: Polestar's recommended one;
+--   * a group quest: skipped (the solo route), as a dungeon is.
+do
+  local ns = ens()
+  if ns and ns.OnInit and ns.On then
+    ns.OnInit(function()
+      if not ns.Set then return end
+      ns.Set("behavior.guideEnd", "continue")
+      ns.Set("behavior.routeChoice", "recommended")
+      ns.Set("behavior.groupQuests", "skip")
+      ns.Set("behavior.lostQuests", "back")
+    end)
+    local function later(fn) if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end end
+    ns.On("GUIDE_OUTLEVELED", function(id, suggested)
+      if not B.On() or not suggested or suggested == id then return end
+      later(function()
+        local Eng = E()
+        local g = Eng and Eng.GetGuide()
+        if g and g.id == id then
+          Eng.SetGuide(suggested)
+          if NS.Core and NS.Core.msg then
+            local h = ns.Guides and ns.Guides.Get and ns.Guides.Get(suggested)
+            NS.Core.msg(("On to |cffffd100%s|r, the guide for your level."):format(B.GuideLabel(h) or suggested))
+          end
+          replan()
+        end
+      end)
+    end)
+    ns.On("GUIDE_END", function(id)
+      if not B.On() then return end
+      later(function() local Eng = E() if Eng and Eng.StartNext(id) then replan() end end)
+    end)
+    ns.On("ROUTE_CHOICE", function(fromId)
+      if not B.On() then return end
+      later(function()
+        local Eng = E()
+        local c = Eng and Eng.GetRouteChoice(fromId)
+        if c and c.recommended and not c.chosen then Eng.ChooseRoute(fromId, c.recommended) replan() end
+      end)
+    end)
+  end
+end
