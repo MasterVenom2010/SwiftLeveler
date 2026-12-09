@@ -1378,7 +1378,7 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "session" then
     local n = tonumber(arg)
     if n and n >= 5 then NS.Session.Start(math.floor(n)) elseif NS.Session.Left() then NS.Session.Stop() else NS.Session.AskStart() end
-  elseif cmd == "guide" and NS.PolestarGuides then
+  elseif NS.PolestarGuides and (cmd == "polestar" or (cmd == "guide" and (arg == "" or arg == "fix" or arg == "status"))) then
     -- what the Polestar guide sees and decides; "/sl guide fix" moves you to the guide for your level
     if arg == "fix" then NS.PolestarGuides.Auto() end
     for _, line in ipairs(NS.PolestarGuides.Status()) do msg(line) end
