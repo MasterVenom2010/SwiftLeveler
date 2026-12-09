@@ -1,6 +1,7 @@
 # Next version (not released yet)
 
 ### Speed routes for every race
+- Inside a dungeon the guide switches to what you can do in there, by itself: your quests' kills, loot and objects inside, hand-ins inside, and quests you can pick up inside (also from items that drop there). It says what it found when you enter, and goes back to your guide when you leave. Setting: Quests > "Guide me inside dungeons".
 - A quest giver's quests are handled together: talking to a giver checks everything they really offer you, and standing at one without getting a quest leaves all of their quests for now (it used to send you back to the same giver for the next one). A quest missed at two different levels is left out for good.
 - Skipping a quest that's in your log now lasts until your next level (it used to be for good, so quests in your log quietly stopped being guided). Old skips of quests in your log are lifted once, with a note in chat.
 - No more errors from values the game hides in combat (AFK, dead, taxi, attackable checks and quest tooltips).

@@ -1973,4 +1973,139 @@ function P.DungeonInside(st)
   return { name = d.name, d = d, quests = mine, done = done, nextBoss = nextBoss, canLeave = #mine > 0 and done == #mine }
 end
 
+-- Inside a dungeon: a step for everything there is to do in it, found from the quest data.
+--   pick up : quests you can take inside (from an NPC, an object, or an item that drops inside)
+--   do      : quests in your log whose kills, loot or objects are inside
+--   turn in : quests in your log whose hand-in is inside
+-- Each step points at its spawn on the dungeon's own map. When the game gives your position in
+-- the dungeon you get distance and direction; when it doesn't (most dungeons in this client),
+-- the step still shows, just without the distance.
+function P.PlanInside(st, d, pos)
+  local inZone = d.ids
+  local function spotsIn(spawns, label, kind, id)
+    local out = {}
+    if type(spawns) ~= "table" then return out end
+    for area, list in pairs(spawns) do
+      if inZone[area] and type(list) == "table" then
+        local uiMap = area2map[area]
+        for _, sp in pairs(list) do
+          if type(sp) == "table" and sp[1] and sp[2] then
+            -- Inside dungeons the quest data has no coordinates (-1, -1): the spawn is just
+            -- "in here". Those, and maps with no world position, get a point that only names
+            -- the place (no distance or direction, but the step still shows).
+            local pt = sp[1] >= 0 and uiMap and uiMap ~= 0 and makePoint(uiMap, sp[1], sp[2])
+            if not pt then
+              pt = { c = -1, x = 0, y = 0, m = uiMap or 0, mx = math.max(0, sp[1]) / 100, my = math.max(0, sp[2]) / 100, noMap = true }
+            end
+            out[#out + 1] = { pt = pt, label = label, hk = kind, hid = id }
+          end
+        end
+      end
+    end
+    return out
+  end
+  local function npcIn(npc) return spotsIn(get(NDB, npc, "spawns"), get(NDB, npc, "name"), "n", npc) end
+  local function objIn(obj) return spotsIn(get(ODB, obj, "spawns"), get(ODB, obj, "name"), "o", obj) end
+  local function dropsIn(item)
+    local out = {}
+    local drops = get(IDB, item, "npcDrops")
+    if type(drops) == "table" then for _, n in pairs(drops) do for _, p in ipairs(npcIn(n)) do out[#out + 1] = p end end end
+    local od = get(IDB, item, "objectDrops")
+    if type(od) == "table" then for _, o in pairs(od) do for _, p in ipairs(objIn(o)) do out[#out + 1] = p end end end
+    return out
+  end
+  local function pick(points)
+    if #points == 0 then return nil end
+    if pos then
+      local best, bd = nil, nil
+      for _, p in ipairs(points) do
+        local dd = dist(pos, p.pt)
+        if dd and (not bd or dd < bd) then best, bd = p, dd end
+      end
+      if best then return best, bd end
+    end
+    return points[1], nil
+  end
+  local function levelOf(p)
+    if p and p.hk == "n" then return get(NDB, p.hid, "maxLevel") or 0 end
+    return 0
+  end
+  local steps = {}
+  local function add(kind, id, name, points, extra)
+    local best, dd = pick(points)
+    if not best then return end
+    local s = { kind = kind, id = id, name = name, xp = P.QuestXP(id, st.level), dist = dd, inside = d.name,
+      target = { pt = best.pt, label = best.label }, order = levelOf(best) }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    steps[#steps + 1] = s
+  end
+  -- your quests
+  for id, entry in pairs(st.log or {}) do
+    if not (st.ignored and st.ignored[id]) then
+      local did = entry.dataId or id
+      local name = entry.title or get(QDB, did, "name") or ("Quest " .. id)
+      if entry.complete then
+        local fb = get(QDB, did, "finishedBy")
+        local pts = {}
+        if type(fb) == "table" then
+          for _, n in pairs(type(fb[1]) == "table" and fb[1] or {}) do for _, p in ipairs(npcIn(n)) do pts[#pts + 1] = p end end
+          for _, o in pairs(type(fb[2]) == "table" and fb[2] or {}) do for _, p in ipairs(objIn(o)) do pts[#pts + 1] = p end end
+        end
+        add("turnin", id, name, pts)
+      elseif not entry.failed then
+        local all, matched = {}, {}
+        local function addPts(points, what)
+          local m = what and entry.open and textMatches(what, entry.open)
+          for _, p in ipairs(points) do all[#all + 1] = p if m then matched[#matched + 1] = p end end
+        end
+        local obj = get(QDB, did, "objectives")
+        if type(obj) == "table" then
+          for _, c in pairs(type(obj[1]) == "table" and obj[1] or {}) do
+            if type(c) == "table" and c[1] then addPts(npcIn(c[1]), get(NDB, c[1], "name")) end
+          end
+          for _, o in pairs(type(obj[2]) == "table" and obj[2] or {}) do
+            if type(o) == "table" and o[1] then addPts(objIn(o[1]), o[2] or get(ODB, o[1], "name")) end
+          end
+          for _, it in pairs(type(obj[3]) == "table" and obj[3] or {}) do
+            if type(it) == "table" and it[1] then addPts(dropsIn(it[1]), get(IDB, it[1], "name")) end
+          end
+        end
+        add("do", id, name, #matched > 0 and matched or all, { open = entry.open })
+      end
+    end
+  end
+  -- quests you can pick up inside
+  for _, e in ipairs(P.index or {}) do
+    if P.IsAvailable(e, st) then
+      local sb = get(QDB, e.id, "startedBy")
+      if type(sb) == "table" then
+        local pts = {}
+        for _, n in pairs(type(sb[1]) == "table" and sb[1] or {}) do for _, p in ipairs(npcIn(n)) do pts[#pts + 1] = p end end
+        for _, o in pairs(type(sb[2]) == "table" and sb[2] or {}) do for _, p in ipairs(objIn(o)) do pts[#pts + 1] = p end end
+        local fromItem
+        for _, it in pairs(type(sb[3]) == "table" and sb[3] or {}) do
+          local dp = dropsIn(it)
+          if #dp > 0 then
+            fromItem = get(IDB, it, "name")
+            for _, p in ipairs(dp) do pts[#pts + 1] = p end
+          end
+        end
+        if #pts > 0 then
+          add("pickup", e.id, get(QDB, e.id, "name") or ("Quest " .. e.id), pts, { level = e.lvl,
+            note = fromItem and ("Loot %s: it starts the quest."):format(fromItem) or nil })
+        end
+      end
+    end
+  end
+  -- Order: with your position, nearest first; without it, the way through the dungeon (by the
+  -- level of the NPC you need, a good stand-in for how deep it is), pickups before the rest.
+  local rank = { pickup = 0, ["do"] = 1, turnin = 2 }
+  table.sort(steps, function(a, b)
+    if a.dist and b.dist then return a.dist < b.dist end
+    if (a.order or 0) ~= (b.order or 0) then return (a.order or 0) < (b.order or 0) end
+    return (rank[a.kind] or 3) < (rank[b.kind] or 3)
+  end)
+  return steps
+end
+
 function P.Entities() return QDB, NDB, ODB, IDB end

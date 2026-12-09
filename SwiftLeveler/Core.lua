@@ -289,6 +289,53 @@ end
 local dirtyLog, dirtyDone = true, true
 local lastPlan = 0
 
+-- The dungeon you're in (nil outside), and its steps. Returns true when it set the steps.
+local insideAnnounced
+function Core.PlanDungeonInside()
+  local okI, inside = pcall(P.DungeonInside, state)
+  if SwiftLevelerDB.dungeonGuide == false then okI = false end
+  if not okI or not inside or not inside.d then
+    -- a dungeon step left over (you left, or turned it off): drop it
+    if Core.current and Core.current.inside then Core.current = nil Core.steps = {} end
+    if insideAnnounced then
+      insideAnnounced = nil
+      Core.insideDungeon = nil
+      msg("Out of the dungeon: back to your guide.")
+    end
+    return false
+  end
+  local okP, steps = pcall(P.PlanInside, state, inside.d, state.pos)
+  if not okP or type(steps) ~= "table" then return false end
+  Core.insideDungeon = inside.name
+  if insideAnnounced ~= inside.name then
+    insideAnnounced = inside.name
+    local n = { pickup = 0, ["do"] = 0, turnin = 0 }
+    for _, st in ipairs(steps) do n[st.kind] = (n[st.kind] or 0) + 1 end
+    if #steps == 0 then
+      msg(("In |cffffd100%s|r: none of your quests are in here."):format(inside.name))
+    else
+      local parts = {}
+      if n["do"] > 0 then parts[#parts + 1] = ("%d to do"):format(n["do"]) end
+      if n.turnin > 0 then parts[#parts + 1] = ("%d to hand in"):format(n.turnin) end
+      if n.pickup > 0 then parts[#parts + 1] = ("%d to pick up"):format(n.pickup) end
+      msg(("In |cffffd100%s|r: %s. I'll guide you through them."):format(inside.name, table.concat(parts, ", ")))
+    end
+  end
+  if #steps == 0 then return false end
+  Core.steps = steps
+  local cur, first = Core.current, steps[1]
+  local changed = not cur or cur.kind ~= first.kind or cur.id ~= first.id
+  Core.current = first
+  if changed then
+    pcall(NS.UI.SetWaypoint, first)
+    if NS.Markers and NS.Markers.RefreshMap then pcall(NS.Markers.RefreshMap) end
+    if NS.Extras then pcall(NS.Extras.UpdateItemButton, first) end
+  end
+  NS.UI.Update()
+  if NS.Dungeons then pcall(NS.Dungeons.Refresh) end
+  return true
+end
+
 function Core.Replan(force)
   if not ready or not P.index then return end
   local now = GetTime()
@@ -314,6 +361,9 @@ function Core.Replan(force)
   if P.LinkLog then P.LinkLog(state) end
   if not state.skipsChecked and next(state.log) then state.skipsChecked = true Core.ExpireSkips() end
   state.pos = Core.PlayerPoint()
+  -- Inside a dungeon: its quests and objectives take over until you leave (also when the game
+  -- gives no position in there).
+  if Core.PlanDungeonInside() then return end
   if not state.pos then
     Core.steps = {}
     NS.UI.Update()
