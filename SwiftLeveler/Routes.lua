@@ -231,7 +231,33 @@ function R.Plan(st, route, cursor)
       local pt = P.makePoint(step[4][1], step[4][2] / 10, step[4][3] / 10)
       pts = pt and { { pt = pt, label = "Next area" } } or {}
     end
-    local best, d = P.nearest(pts or {}, st.pos)
+    local best, d
+    if kind == "do" and pts and #pts > 0 and P.areaTarget then
+      -- Far away: head for where the targets are bunched together, not one stray spawn.
+      -- Close by: the nearest one.
+      best, d = P.nearest(pts, st.pos)
+      if best and d and d > 150 then
+        local b2, d2 = P.areaTarget("route:" .. tostring(id), pts, st.pos)
+        if b2 then best, d = b2, d2 end
+      end
+    else
+      best, d = P.nearest(pts or {}, st.pos)
+    end
+    -- No places for this objective in our data: use the guide's last "go to" point before it.
+    if kind == "do" and (not pts or #pts == 0) then
+      for k = j - 1, math.max(1, j - 12), -1 do
+        local g = route.steps[k]
+        if g[1] == "go" and g[4] then
+          local pt = P.makePoint(g[4][1], g[4][2] / 10, g[4][3] / 10)
+          if pt then
+            pts = { { pt = pt, label = "Objective area" } }
+            best, d = P.nearest(pts, st.pos)
+            best = best or pts[1]
+          end
+          break
+        elseif g[1] ~= "do" and g[1] ~= "pickup" and g[1] ~= "turnin" then break end
+      end
+    end
     -- On another continent: no straight-line distance, so take the quickest to reach by
     -- boat, zeppelin or flight. (Without this the route went quiet across the sea and the
     -- best route took over without a word.)
@@ -248,10 +274,22 @@ function R.Plan(st, route, cursor)
         kind = kind == "go" and "zone" or kind, id = id ~= 0 and (logId or id) or nil, name = kind == "go" and ((step[5] and NS.PolestarGuides and NS.PolestarGuides.Text(step[5])) or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
           or (P.QuestName(id) or "Quest"), xp = id ~= 0 and P.QuestXP(id, st.level) or nil, target = best, dist = d,
         open = entry and entry.open, count = 0, routeStep = j,
+        workable = kind == "do" and entry ~= nil and not entry.complete or nil,
         -- the guide's own note for this step (Polestar's route), names filled in from our data
         note = step[6] and NS.PolestarGuides and NS.PolestarGuides.Text(step[6]) or nil,
       }
     end
+  end
+  -- Several objectives to do one after the other: start with the closest one, so you don't
+  -- walk past one to reach another. (The next ones stay in the list in route order.)
+  if out[1] and out[1].kind == "do" then
+    local bestK, bestD = 1, out[1].dist
+    for k = 2, #out do
+      local o = out[k]
+      if o.kind ~= "do" or not o.workable then break end
+      if o.dist and (not bestD or o.dist < bestD - 40) then bestK, bestD = k, o.dist end
+    end
+    if bestK > 1 then table.insert(out, 1, table.remove(out, bestK)) end
   end
   return out, i > #route.steps
 end

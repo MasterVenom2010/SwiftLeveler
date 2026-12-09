@@ -634,6 +634,7 @@ local function objectivePoints(id, openTexts)
   return all
 end
 P.objectivePoints = objectivePoints
+P.areaTarget = areaTarget
 
 ---------------------------------------------------------------------------------------------
 -- Planning
