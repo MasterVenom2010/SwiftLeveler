@@ -679,7 +679,7 @@ end
 function UI.ApplyScale()
   local s = UI.WindowScale()
   frame:SetScale(s)
-  arrow:SetScale(s)
+  arrow:SetScale(s * ((SwiftLevelerDB and tonumber(SwiftLevelerDB.arrowScale)) or 1))
   if NS.Dungeons and NS.Dungeons.ApplyScale then NS.Dungeons.ApplyScale(s) end
 end
 

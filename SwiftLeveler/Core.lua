@@ -85,6 +85,7 @@ local defaults = {
   font = "game",
   lineStyle = "wisp",
   wispDistance = "normal",
+  arrowScale = 1,
   usePolestarNav = true,
   lineEta = true,
   avoidEnemyTowns = true,
