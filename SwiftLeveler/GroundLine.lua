@@ -1733,8 +1733,9 @@ function G.Update(elapsedTotal)
     local d = (walk and walk > realDist) and walk or realDist
     local text = near and "Here" or (d < 1000 and ("%d yd"):format(d) or ("%.1fk yd"):format(d / 1000))
     if not near and db.lineEta ~= false then
+      -- the game hides some numbers in combat ("secret" values): fall back to run speed
       local speed = GetUnitSpeed and select(1, GetUnitSpeed("player")) or 0
-      if not speed or speed < 1 then speed = 7 end
+      if not speed or (issecretvalue and issecretvalue(speed)) or type(speed) ~= "number" or speed < 1 then speed = 7 end
       local secs = d / speed
       if secs >= 5 then
         text = text .. (secs < 60 and (" · %ds"):format(secs) or (" · %d:%02d"):format(secs / 60, secs % 60))

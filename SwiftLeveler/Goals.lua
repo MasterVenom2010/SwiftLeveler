@@ -86,11 +86,23 @@ function G.FromSpec(p)
 end
 
 local ev = CreateFrame("Frame")
-ev:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+-- This client keeps the combat log from addons (registering it is forbidden and counts as an
+-- error), so kills are counted from your target dying instead.
+ev:RegisterEvent("UNIT_HEALTH")
 ev:RegisterEvent("TRAINER_CLOSED")
 ev:RegisterEvent("TRAINER_SHOW")
-ev:SetScript("OnEvent", function(_, event)
-  if event == "COMBAT_LOG_EVENT_UNFILTERED" then
+local counted = {}
+ev:SetScript("OnEvent", function(_, event, unit)
+  if event == "UNIT_HEALTH" then
+    if unit ~= "target" or not UnitExists("target") or not UnitIsDead("target") or UnitIsPlayer("target") then return end
+    if UnitIsTapDenied and UnitIsTapDenied("target") then return end
+    local guid = UnitGUID("target")
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) or counted[guid] then return end
+    counted[guid] = true
+    local kind, _, _, _, _, id = strsplit("-", guid)
+    id = tonumber(id)
+    if kind == "Creature" and id then G.kills[id] = (G.kills[id] or 0) + 1 end
+  elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
     if not CombatLogGetCurrentEventInfo then return end
     local ok, _, sub, _, srcGUID, _, _, _, destGUID = pcall(CombatLogGetCurrentEventInfo)
     if not ok or sub ~= "PARTY_KILL" then return end
