@@ -717,6 +717,7 @@ P.DangerLevel = dangerLevel
 
 function P.Plan(st)
   local steps = {}
+  st.heldHigh = nil
   local pos = st.pos
   if not pos then return steps end
   local speed = st.speed or RUN
@@ -770,7 +771,18 @@ function P.Plan(st)
             cost = travel(best.pt, d) + work, open = entry.open,
           }
           markDanger(s)
-          steps[#steps + 1] = s
+          -- Too high for now: a quest in your log more than your "above your level" setting
+          -- over you (2 by default), or whose enemies are 4 or more levels over you, waits until
+          -- you've levelled up to it. (A level 29 quest with level 30 mobs at level 25 wasn't
+          -- held back before: only quests to pick up were.)
+          local qLevel = get(QDB, did, "questLevel")
+          local above = st.maxAbove or 2
+          if (qLevel and qLevel > st.level + above) or (s.danger and s.danger >= st.level + 4) then
+            st.heldHigh = st.heldHigh or {}
+            st.heldHigh[#st.heldHigh + 1] = { id = id, name = name, level = qLevel, danger = s.danger }
+          else
+            steps[#steps + 1] = s
+          end
         end
       end
     end

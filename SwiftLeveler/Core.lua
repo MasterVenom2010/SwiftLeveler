@@ -562,6 +562,15 @@ function Core.Replan(force)
   Core.steps = steps
   if NS.Plus then NS.Plus.Want(steps) end
   Core.VerifyPickups(steps)
+  -- quests in your log held back as too high: say so once each
+  Core.heldSaid = Core.heldSaid or {}
+  for _, h in ipairs(state.heldHigh or {}) do
+    if not Core.heldSaid[h.id] then
+      Core.heldSaid[h.id] = true
+      msg(("Holding |cffffd100%s|r (level %s%s) until you're closer to its level."):format(h.name or "?",
+        tostring(h.level or "?"), h.danger and (", enemies level " .. h.danger) or ""))
+    end
+  end
   local first = steps[1]
   if not cur or not first or cur.kind ~= first.kind or cur.id ~= first.id or (cur.target and cur.target.pt) ~= (first.target and first.target.pt) then
     Core.current = first
