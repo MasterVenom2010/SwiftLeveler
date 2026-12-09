@@ -362,7 +362,14 @@ function Core.Replan(force)
   if P.LinkLog then P.LinkLog(state) end
   if not state.skipsChecked and next(state.log) then state.skipsChecked = true Core.ExpireSkips() end
   -- on the right Polestar guide for your level and quests (unless you picked one yourself)
-  if NS.PolestarGuides and NS.PolestarGuides.CatchUp then pcall(NS.PolestarGuides.CatchUp, state) end
+  if NS.PolestarGuides and NS.PolestarGuides.CatchUp then
+    local okC, errC = pcall(NS.PolestarGuides.CatchUp, state)
+    if not okC then
+      -- say it once, don't fail silently
+      if NS.PolestarGuides.lastError ~= errC then msg("Guide check failed: " .. tostring(errC)) end
+      NS.PolestarGuides.lastError = errC
+    end
+  end
   state.pos = Core.PlayerPoint()
   -- Inside a dungeon: its quests and objectives take over until you leave (also when the game
   -- gives no position in there).
@@ -1371,6 +1378,10 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "session" then
     local n = tonumber(arg)
     if n and n >= 5 then NS.Session.Start(math.floor(n)) elseif NS.Session.Left() then NS.Session.Stop() else NS.Session.AskStart() end
+  elseif cmd == "guide" and NS.PolestarGuides then
+    -- what the Polestar guide sees and decides; "/sl guide fix" moves you to the guide for your level
+    if arg == "fix" then NS.PolestarGuides.Auto() end
+    for _, line in ipairs(NS.PolestarGuides.Status()) do msg(line) end
   elseif cmd == "check" or cmd == "health" then
     if NS.Health then NS.Health.Check(true) end
   elseif cmd == "report" or cmd == "bug" then

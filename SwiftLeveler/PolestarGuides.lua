@@ -247,7 +247,9 @@ end
 
 function PG.CatchUp(st)
   local c = SwiftLevelerCharDB
-  if not c or c.polestarPinned or SwiftLevelerDB.speedAuto == false then return false end
+  -- only a guide you picked yourself stops this (not the old "follow the speed route" setting,
+  -- which is account-wide and was keeping characters on an outlevelled guide)
+  if not c or c.polestarPinned then return false end
   local route, key, on, i = PG.Current()
   if not route or not on or not st or not st.level then return false end
   local lvl = st.level
@@ -329,4 +331,21 @@ end
 
 function PG.ShowMenu(anchor)
   if NS.Style and NS.Style.Menu then NS.Style.Menu(anchor, PG.MenuItems()) end
+end
+
+-- /sl guide: what the guide sees and decides, to check it in the game.
+function PG.Status()
+  local out = {}
+  local function add(t) out[#out + 1] = t end
+  local route, key, on, i = PG.Current()
+  local c = SwiftLevelerCharDB or {}
+  local lvl = UnitLevel and UnitLevel("player") or 0
+  add(("Level %d. Polestar route: %s (%s)."):format(lvl, route and "yes" or "NO", tostring(key)))
+  if not route then return out end
+  add(("Following it: %s. Step %s of %d."):format(on and "yes" or "no", tostring(i), #route.steps))
+  local sec = on and PG.SectionAt(route, i)
+  add(("Guide now: %s. Guide for your level: %s."):format(sec and PG.GuideLabel(sec) or "-",
+    PG.GuideLabel((function() for _, s in ipairs(route.sections) do if (s.from or 0) <= lvl and (s.to or 0) > lvl then return s end end end)())))
+  add(("Picked by you (stays put): %s. Last check error: %s."):format(c.polestarPinned and "yes" or "no", tostring(PG.lastError or "none")))
+  return out
 end

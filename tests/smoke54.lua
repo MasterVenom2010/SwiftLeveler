@@ -149,6 +149,7 @@ UnitLevel = function() return 25 end
 now = now + 5 C.Replan(true)
 -- 1. automatic: on the outlevelled Hillsbrad (23-25) guide, the catch-up moves you on
 SwiftLevelerCharDB.polestarPinned = nil
+SwiftLevelerDB.speedAuto = false   -- the old account-wide setting that was off on your account
 SwiftLevelerCharDB.route = { key = key, i = find(23, 25).i }
 now = now + 5 C.Replan(true)
 print("1 automatic:", PG.GuideLabel(sectionNow()))
@@ -188,4 +189,7 @@ assert(not SwiftLevelerCharDB.polestarPinned and sectionNow().from == 24, "autom
 -- 6. the menu opens on the card window's guide name without errors
 local okM, errM = pcall(PG.ShowMenu, UIParent)
 assert(okM, "menu: " .. tostring(errM))
+-- /sl guide prints what it sees
+SlashCmdList.SWIFTLEVELER("guide")
+for _, line in ipairs(PG.Status()) do print("status:", line) end
 print("SMOKE54 OK")
