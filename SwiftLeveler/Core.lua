@@ -595,7 +595,7 @@ function Core.Focus(questID)
   SwiftLevelerCharDB.focus = questID
   SwiftLevelerCharDB.dungeon = nil
   local name = (C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)) or P.QuestName(questID) or "that quest"
-  msg(("Following |cffffd100%s|r until it's turned in. Click |cffffd100Best route|r or type |cffffd100/sl best|r to go back."):format(name))
+  msg(("Following |cffffd100%s|r until it's turned in. Type |cffffd100/sl best|r to go back to your guide."):format(name))
   dirtyLog = true
   Core.Replan(true)
 end
@@ -606,12 +606,12 @@ function Core.SetRoute(key)
   if not route then return end
   local c = SwiftLevelerCharDB
   c.route, c.guideList, c.dungeon, c.focus, c.point = { key = key, i = 1 }, nil, nil, nil, nil
-  -- a speed route starts at the part for your level, however you open it (tab, Guides, Home)
-  if key:find("^speed:") and NS.SpeedRoutes and NS.SpeedRoutes.StartFor then
+  -- a speed or Polestar route starts at the part for your level, however you open it
+  if route.speed and NS.SpeedRoutes and NS.SpeedRoutes.StartFor then
     c.route.i = NS.SpeedRoutes.StartFor(route)
     c.speedOff = nil
   end
-  msg(("Following |cffffd100%s|r. Click |cffffd100Best route|r to go back to the live planner."):format(route.name))
+  msg(("Following |cffffd100%s|r."):format(route.name))
   Core.current = nil
   dirtyLog = true
   Core.Replan(true)
@@ -622,7 +622,7 @@ function Core.SetGuide(name, ids)
   if not ids or #ids == 0 then return end
   local c = SwiftLevelerCharDB
   c.guideList, c.dungeon, c.focus, c.point, c.route = { name = name, ids = ids }, nil, nil, nil, nil
-  msg(("Following |cffffd100%s|r. Click |cffffd100Best route|r to stop."):format(name))
+  msg(("Following |cffffd100%s|r. Type |cffffd100/sl best|r to go back to your guide."):format(name))
   Core.current = nil
   dirtyLog = true
   Core.Replan(true)
@@ -639,7 +639,7 @@ function Core.GoToPoints(name, list)
   local c = SwiftLevelerCharDB
   c.point = { pt = copyPt(list[1].pt), label = list[1].label, queue = q, guide = name, goal = list[1].goal, total = #list }
   c.dungeon, c.guideList = nil, nil
-  msg(("Following |cffffd100%s|r: %d stops. Click |cffffd100Best route|r to stop."):format(name, #list))
+  msg(("Following |cffffd100%s|r: %d stops. Type |cffffd100/sl best|r to go back to your guide."):format(name, #list))
   Core.current = nil
   Core.Replan(true)
 end
@@ -649,7 +649,7 @@ function Core.GoToPoint(pt, label)
   local c = SwiftLevelerCharDB
   c.point = { pt = copyPt(pt), label = label }
   c.dungeon = nil
-  msg(("Going to |cffffd100%s|r. Click |cffffd100Best route|r to stop."):format(label or "your spot"))
+  msg(("Going to |cffffd100%s|r. Type |cffffd100/sl best|r to go back to your guide."):format(label or "your spot"))
   Core.current = nil
   Core.Replan(true)
 end
@@ -660,7 +660,7 @@ function Core.SetDungeon(id)
   SwiftLevelerCharDB.guideList, SwiftLevelerCharDB.point, SwiftLevelerCharDB.route = nil, nil, nil
   SwiftLevelerCharDB.dungeon = id
   SwiftLevelerCharDB.focus = nil
-  msg(("Getting the quests for |cffffd100%s|r, then heading to the entrance. Click |cffffd100Best route|r to stop."):format(d.name))
+  msg(("Getting the quests for |cffffd100%s|r, then heading to the entrance. Type |cffffd100/sl best|r to go back to your guide."):format(d.name))
   Core.current = nil
   dirtyLog = true
   Core.Replan(true)
@@ -671,8 +671,13 @@ function Core.ClearFocus()
   if not c.focus and not c.dungeon and not c.guideList and not c.point and not c.route then return end
   -- leaving the speed route: it stays off until you pick it again (Guides page)
   local r = c.route and SwiftLevelerDB.routes and SwiftLevelerDB.routes[c.route.key]
-  if r and r.speed then c.speedOff = true end
+  if r and r.speed and not r.polestar then c.speedOff = true end
   c.focus, c.dungeon, c.guideList, c.point, c.route = nil, nil, nil, nil, nil
+  -- back to the Polestar route, where you were on it
+  if NS.PolestarGuides and SwiftLevelerDB.polestarRoute ~= false and NS.PolestarGuides.Follow(nil, true) then
+    msg(("Back to |cffffd100%s|r."):format(NS.PolestarGuides.CurrentLabel() or "the Polestar route"))
+    return
+  end
   msg("Back to the best route.")
   Core.current = nil
   Core.Replan(true)

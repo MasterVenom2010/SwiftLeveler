@@ -57,20 +57,23 @@ function builders.guides()
   local onSpeed = not following and not cdb.route and not cdb.dungeon and not cdb.focus and not cdb.point
   local ON = GREEN .. "following|r"
 
-  items[#items + 1] = { header = L("Guides") }
-  -- The simulated speed route for your race (SpeedRoutes.lua), when there is one.
-  if NS.SpeedRoutes then NS.SpeedRoutes.Into(items) end
-  -- The speed-leveling guide: the planner in hub loops (most XP per minute from where you are).
-  items[#items + 1] = { text = GOLD .. "Speed leveling guide|r",
-    right = onSpeed and ON or (GRAY .. "fastest XP, hub by hub|r"),
-    tip = "The fastest way to level from where you are: take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub.",
-    onClick = function()
-      SwiftLevelerDB.hubLoops = true
-      NS.Core.guideName = nil
-      NS.Core.ClearFocus()
-      NS.Core.Replan(true)
-      H.Refresh()
-    end }
+  -- Leveling: Polestar's guides, in Polestar's folders ("Horde 1-30", "Horde 30-40", ...),
+  -- each guide by its title and levels ("Tirisfal Glades (1-13)"). Click one to follow the
+  -- route from its start.
+  local PG = NS.PolestarGuides
+  local route, _, on, at = PG and PG.Current()
+  local curSec = on and PG.SectionAt(route, at)
+  for _, folder in ipairs(PG and PG.Folders() or {}) do
+    items[#items + 1] = { header = folder.label }
+    for _, sec in ipairs(folder.guides) do
+      local here = curSec and curSec.i == sec.i
+      items[#items + 1] = { text = GOLD .. PG.GuideLabel(sec) .. "|r",
+        right = here and ON or nil,
+        tip = "Polestar's guide for " .. (sec.zone or "this zone") .. ". Click to follow the route from here.",
+        onClick = function() PG.Follow(sec) H.Refresh() end }
+    end
+  end
+  items[#items + 1] = { header = L("Class") }
   -- The class guide: every quest for your class you can still do.
   local classIds = Pl.ClassQuests()
   local open = 0
@@ -83,7 +86,6 @@ function builders.guides()
       NS.Core.SetGuide(classGuide, classIds)
       H.Refresh()
     end }
-  if NS.GuideImport then NS.GuideImport.Into(items) end
 end
 
 local KINDLABEL = { quest = "Quest", npc = "NPC", object = "Object", item = "Item" }
@@ -557,15 +559,14 @@ function builders.home()
   local cdb = SwiftLevelerCharDB or {}
   -- suggestions, each with why
   items[#items + 1] = { header = L("Suggested for you") }
-  local race = select(3, UnitRace("player"))
-  local speedKey = race and ("speed:" .. race)
-  local speed = speedKey and SwiftLevelerDB.routes and SwiftLevelerDB.routes[speedKey]
-  local following = cdb.route and cdb.route.key
-  if speed and following ~= speedKey then
-    items[#items + 1] = { text = GOLD .. "Speed route|r", right = GRAY .. ("fastest 1-60 for your race, from level %d|r"):format(lvl),
-      tip = "A planned route through the whole game for your race. It starts at the part for your level.",
-      onClick = function() NS.SpeedRoutes.Follow(speedKey) H.Refresh() end,
-      onRightClick = function() TB.ToggleFavourite({ kind = "route", key = speedKey, name = "Speed route" }) H.Refresh() end }
+  do
+    local PG = NS.PolestarGuides
+    local proute, _, pon = PG and PG.Current()
+    if proute and not pon then
+      items[#items + 1] = { text = GOLD .. (PG.CurrentLabel() or "Polestar") .. "|r", right = GRAY .. "Polestar's guide for your level|r",
+        tip = "Polestar's leveling route, from the guide for your level.",
+        onClick = function() PG.Follow() H.Refresh() end }
+    end
   end
   local classIds = Pl.ClassQuests and Pl.ClassQuests() or {}
   local open = 0
@@ -637,7 +638,8 @@ local function fillResume()
   local St = NS.Style
   local cur = NS.Core.current
   local cdb = SwiftLevelerCharDB or {}
-  local name = NS.Core.guideName or (NS.Core.dungeon and NS.Core.dungeon.name) or "Best route"
+  local name = NS.Core.guideName or (NS.Core.dungeon and NS.Core.dungeon.name)
+    or (NS.PolestarGuides and NS.PolestarGuides.CurrentLabel()) or "Best route"
   c.title:SetText(name)
   if cur then
     local col = NS.UI.KINDCOL[cur.kind] or St.DIM
@@ -707,7 +709,7 @@ function H.Refresh()
   for _, b in ipairs(hub.tabs) do b:SetSelected(b.key == section) end
   -- The search box: Lookup, and the Guides page once there are more than 5 imported guides.
   local searching = section == "lookup"
-    or (section == "guides" and NS.GuideImport and NS.GuideImport.WantsSearch())
+    or false
   hub.search.holder:SetShown(searching)
   if searching and hub.searchFor ~= section then
     hub.searchFor = section
@@ -715,7 +717,7 @@ function H.Refresh()
     hub.search:SetText(section == "lookup" and searchText or (H.guideFilter or ""))
     hub.settingSearch = false
   end
-  hub.search.hint:SetText(section == "guides" and L("Search imported guides: name, zone or level") or L("Search quests, NPCs, items, objects"))
+  hub.search.hint:SetText(L("Search quests, NPCs, items, objects"))
   hub.search.SyncHint()
   hub.listTop:ClearAllPoints()
   local top = searching and (TOP + 34) or TOP

@@ -312,7 +312,7 @@ local function create()
   frame.now.skip = hoverButton(frame.now, UI.L("Skip"), 50)
   frame.now.skip:SetPoint("TOPRIGHT", -8, -8)
   frame.now.skip:SetScript("OnClick", function() NS.Core.SkipCurrent() end)
-  frame.now.best = hoverButton(frame.now, UI.L("Best route"), 80)
+  frame.now.best = hoverButton(frame.now, UI.L("Guide"), 60)
   frame.now.best.text:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
   frame.now.best:SetPoint("RIGHT", frame.now.skip, "LEFT", -4, 0)
   frame.now.best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
@@ -617,7 +617,7 @@ function C.Refresh()
         local t = all[i]
         if t ~= nil then
           b.tab = t or nil
-          b.name = t and t.name or "Best route"
+          b.name = t and t.name or (NS.PolestarGuides and NS.PolestarGuides.CurrentLabel()) or "Best route"
           local on = (t and cur and cur.name == t.name) or (not t and not cur)
           b.text:SetText(b.name)
           b.text:SetTextColor(on and 0.08 or DIM[1], on and 0.07 or DIM[2], on and 0.04 or DIM[3])

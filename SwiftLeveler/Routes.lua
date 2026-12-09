@@ -213,6 +213,10 @@ function R.Plan(st, route, cursor)
     end
   end
   cursor.i = i
+  -- where you are on the Polestar route, to come back to after a detour (a dungeon, a quest you picked)
+  if route.polestar and SwiftLevelerCharDB and SwiftLevelerCharDB.route then
+    SwiftLevelerCharDB.polestarAt = { key = SwiftLevelerCharDB.route.key, i = i }
+  end
   local out = {}
   for j = i, math.min(#route.steps, i + 5) do
     local step = route.steps[j]

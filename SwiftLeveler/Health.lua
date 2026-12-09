@@ -23,8 +23,8 @@ function H.Results()
   add(maps > 0, ("Map table: %d areas"):format(maps))
   add(loaded("SwiftLeveler_Nav") == true or loaded("SwiftLeveler_Nav") == 1, "Walking maps (SwiftLeveler_Nav)")
   local _, _, race = UnitRace("player")
-  local hasRoute = NS.SpeedRouteData and race and NS.SpeedRouteData[race] ~= nil
-  add(hasRoute and true or false, hasRoute and "Speed route for your race" or "No speed route for your race yet")
+  local hasRoute = NS.PolestarGuides and NS.PolestarGuides.Build() ~= nil
+  add(hasRoute and true or false, hasRoute and "Polestar route for your race and class" or "No Polestar route for your race yet")
   add(#(NS.errors or {}) == 0, #(NS.errors or {}) == 0 and "No errors this session" or ("%d error(s) this session: /sl report"):format(#NS.errors))
   local slow = {}
   for name, ms in pairs(NS.perf or {}) do if ms > 2 then slow[#slow + 1] = ("%s %.1f ms"):format(name, ms) end end

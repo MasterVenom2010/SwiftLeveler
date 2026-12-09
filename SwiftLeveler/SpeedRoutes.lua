@@ -117,8 +117,8 @@ function S.Sync()
   if lvl >= (route.to or 60) then return end
   if c.route and c.route.key == k then
     local s = route.steps[c.route.i or 1]
-    if s and (s[3] or 0) < lvl - 1 then
-      c.route.i = stepForLevel(route, lvl)
+    if s and (s[3] or 0) < lvl - 1 and stepForLevel(route, lvl) > (c.route.i or 1) then
+      c.route.i = stepForLevel(route, lvl)     -- only ever forward
       NS.Core.current = nil
       NS.Core.Replan(true)
     end

@@ -19,7 +19,7 @@ WN.NOTES = {
     { "move", "Move frames", "Drag every Swift Leveler window at once, with a grid and snapping." },
     { "book", "Guides menu Home", "Continue where you were, guides suggested for your level, favourites and recent guides." },
     { "dots", "The ··· menu", "Pause, all steps, hand in finished quests, clean up your log, nearby services and Quick settings." },
-    { "logo", "Speed routes for every race", "A planned 1-60 route for all eight races, following your level by itself." },
+    { "logo", "Polestar's leveling route", "Polestar's step-by-step guides for your race and class, 1-60, following your level by itself." },
     { "clock", "Time and pace", "Time to your next level and to 60, how you're doing against the plan, and a session timer that sends you to an inn." },
     { "check", "Never in the way", "No more error floods; /sl check looks over everything." },
     { "map", "Where the mobs are", "A glow on the world map on every spawn your quest needs, and warnings for elites." },
@@ -131,7 +131,7 @@ local function buildSetup()
   line:SetText("Swift Leveler shows you the fastest way to level: which quest next, where to go, and a line on the ground to get there. A few choices, then you're off.")
   for i, c in ipairs({ { "window", "The card window", "What to do now, what's next, and your quest log." },
     { "fly", "The line", "A line on the ground to where you're going." },
-    { "book", "Guides", "A speed route for your race, class quests, dungeons and more." } }) do
+    { "book", "Guides", "Polestar's guides for your race, class quests, dungeons and more." } }) do
     local card = CreateFrame("Frame", nil, p1)
     card:SetSize(176, 120)
     card:SetPoint("TOPLEFT", 24 + (i - 1) * 190, -170)
@@ -183,7 +183,7 @@ local function buildSetup()
   -- 5. route
   local p5 = page(5, "Your route", "How the guide plans your leveling.")
   p5.rows = {
-    switchRow(p5, -40, "Follow the speed route", "A planned 1-60 route for your race, from the part for your level.", "speedAuto"),
+    switchRow(p5, -40, "Follow the Polestar route", "Polestar's 1-60 guides for your race and class, from the guide for your level.", "speedAuto"),
     switchRow(p5, -90, "Quest in hub loops", "Take every good quest at a hub, do them together, hand them in together.", "hubLoops"),
     switchRow(p5, -140, "Use flight paths", "When flying is faster than walking.", "useFlights"),
     switchRow(p5, -190, "Use your Hearthstone", "When it saves time.", "useHearth"),

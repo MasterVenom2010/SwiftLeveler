@@ -47,8 +47,6 @@ Goals.lua
 Plus.lua
 Plus2.lua
 Plus3.lua
-RecordedGuides.lua
-SpeedRouteData.lua
 PolestarGuideData.lua
 PolestarGuides.lua
 SpeedRoutes.lua

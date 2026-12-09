@@ -19,6 +19,8 @@ local function currentTab()
   local c = SwiftLevelerCharDB
   if c.route then
     local r = SwiftLevelerDB.routes and SwiftLevelerDB.routes[c.route.key]
+    -- the Polestar route is the first tab itself, not a tab of its own
+    if r and r.polestar then return nil end
     return r and { kind = "route", key = c.route.key, name = r.name:gsub("^Swift route: ", "") }
   elseif c.dungeon then
     local d = NS.Planner.GetDungeon(c.dungeon)
@@ -120,12 +122,12 @@ function TB.Refresh()
     local b, t = buttons[i], all[i]
     if t ~= nil then
       b.tab = t or nil
-      local name = t and t.name or "Best route"
+      local name = t and t.name or (NS.PolestarGuides and NS.PolestarGuides.CurrentLabel()) or "Best route"
       b.active = (t and cur and cur.name == t.name) or (not t and not cur)
       b.text:SetText(short(name))
       b.text:SetTextColor(b.active and 0.35 or 0.7, b.active and 0.9 or 0.75, b.active and 1 or 0.8)
       if b.SetBackdropColor then b:SetBackdropColor(b.active and 0.12 or 0.06, b.active and 0.18 or 0.08, b.active and 0.27 or 0.11, 0.95) end
-      b.tip = { name, t and "Click: switch to this guide. Right-click: close the tab." or "Click: back to the best route." }
+      b.tip = { name, t and "Click: switch to this guide. Right-click: close the tab." or "Click: back to your Polestar route." }
       b:ClearAllPoints()
       b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", (i - 1) * (width + 0.5), 0)
       b:SetWidth(width - 1)

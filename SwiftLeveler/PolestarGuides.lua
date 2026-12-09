@@ -100,7 +100,7 @@ function PG.Build()
   local steps, sections = {}, {}
   for _, gid in ipairs(chain) do
     local g = data[gid]
-    local zone = (g.z and nameOf("zone", g.z)) or PG.Text(g.t) or gid
+    local zone = PG.Text(g.t) or (g.z and nameOf("zone", g.z)) or gid
     sections[#sections + 1] = { i = #steps + 1, zone = zone, from = g.min, to = g.max, guide = gid }
     for _, s in ipairs(g.s) do
       local races, classes, fac = s[7] or nil, s[8] or nil, s[9] or nil
@@ -111,11 +111,105 @@ function PG.Build()
   end
   local route = { name = ("Polestar route 1-60 (%s)"):format(raceName or raceFile), race = raceID, speed = true,
     shipped = true, polestar = true, from = 1, to = 60, steps = steps, sections = sections,
-    label = "Polestar route", built = PG.VERSION }
+    label = "Polestar", built = PG.VERSION }
   SwiftLevelerDB.routes[key] = route
   return route, key
 end
-PG.VERSION = 1
+PG.VERSION = 2
 
 -- Credit shown in the About page and the guide window's tooltip.
 PG.CREDIT = "Leveling route from Polestar's guides, (C) 2026 The Polestar authors, GPL-3.0-only (github.com/fitzforge/polestar)"
+
+---------------------------------------------------------------------------------------------
+-- Labels the way Polestar has them: guides in folders by faction and level band ("Horde 1-30",
+-- "Horde 30-40", ...), each guide by its title and levels ("Tirisfal Glades (1-13)").
+---------------------------------------------------------------------------------------------
+
+local function bandOf(gid, g)
+  local lo, hi = gid:match("/(%d+)%-(%d+)/")
+  if lo then return tonumber(lo), tonumber(hi) end
+  local lv = g.min or 1
+  if lv < 30 then return 1, 30 end
+  lo = math.floor(lv / 10) * 10
+  return lo, lo + 10
+end
+
+function PG.GuideLabel(sec)
+  if not sec then return "Polestar" end
+  local lv = (sec.from == sec.to) and tostring(sec.from) or ((sec.from or "?") .. "-" .. (sec.to or "?"))
+  return ("%s (%s)"):format(sec.zone or "?", lv)
+end
+
+-- The guide (section) step i is in.
+function PG.SectionAt(route, i)
+  local cur
+  for _, sec in ipairs(route and route.sections or {}) do
+    if sec.i <= (i or 1) then cur = sec else break end
+  end
+  return cur
+end
+
+-- Your route and whether you're on it.
+function PG.Current()
+  local route, key = PG.Build()
+  if not route then return nil end
+  local c = SwiftLevelerCharDB or {}
+  local on = c.route and c.route.key == key
+  return route, key, on, on and c.route.i or nil
+end
+
+-- What the first tab and the "back" buttons say: the guide you're in (or the one for your level).
+function PG.CurrentLabel()
+  local route, _, on, i = PG.Current()
+  if not route then return nil end
+  if not on then
+    local lvl = UnitLevel and UnitLevel("player") or 1
+    for _, sec in ipairs(route.sections) do
+      if (sec.from or 0) <= lvl and (sec.to or 0) >= lvl then return PG.GuideLabel(sec) end
+    end
+    return PG.GuideLabel(route.sections[1])
+  end
+  return PG.GuideLabel(PG.SectionAt(route, i))
+end
+
+-- The folders for the Guides page: { { label = "Horde 1-30", guides = { sec, ... } }, ... }
+function PG.Folders()
+  local route = PG.Build()
+  if not route then return {} end
+  local data = NS.PolestarGuideData or {}
+  local faction = UnitFactionGroup("player") or ""
+  local folders, byKey = {}, {}
+  for _, sec in ipairs(route.sections) do
+    local g = data[sec.guide] or {}
+    local lo, hi = bandOf(sec.guide or "", g)
+    local key = lo .. "-" .. hi
+    local f = byKey[key]
+    if not f then
+      f = { label = ("%s %d-%d"):format(faction, lo, hi), lo = lo, guides = {} }
+      byKey[key] = f
+      folders[#folders + 1] = f
+    end
+    f.guides[#f.guides + 1] = sec
+  end
+  table.sort(folders, function(a, b) return a.lo < b.lo end)
+  return folders
+end
+
+-- Follow the route: from guide `sec` (its first step), or by default where you were on it, or the
+-- guide for your level.
+function PG.Follow(sec, quiet)
+  local route, key = PG.Build()
+  if not route then return false end
+  local c = SwiftLevelerCharDB
+  local i
+  if sec then i = sec.i
+  elseif c.polestarAt and c.polestarAt.key == key then i = c.polestarAt.i
+  elseif NS.SpeedRoutes and NS.SpeedRoutes.StartFor then i = NS.SpeedRoutes.StartFor(route) end
+  c.route, c.guideList, c.dungeon, c.focus, c.point = { key = key, i = i or 1 }, nil, nil, nil, nil
+  c.speedOff = nil
+  if not quiet and NS.Core and NS.Core.msg then
+    NS.Core.msg(("Following |cffffd100%s|r."):format(PG.GuideLabel(PG.SectionAt(route, c.route.i))))
+  end
+  if NS.Core then NS.Core.current = nil NS.Core.Replan(true) end
+  return true
+end
