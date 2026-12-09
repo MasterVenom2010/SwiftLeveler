@@ -240,7 +240,10 @@ local function create()
   local more = hoverButton(head, "More", 28, DIM, "dots")
   more:SetPoint("RIGHT", bug, "LEFT", -4, 0)
   more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
-  frame.buttons = { close, guides, bug, more }
+  local reload = hoverButton(head, "Reload UI", 22, DIM, "reload")
+  reload:SetPoint("RIGHT", more, "LEFT", -4, 0)
+  reload:SetScript("OnClick", function() ReloadUI() end)
+  frame.buttons = { close, guides, bug, more, reload }
 
   -- open guides as tabs (Best route first), under the header
   frame.tabs = {}

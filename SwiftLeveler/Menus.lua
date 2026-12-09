@@ -119,6 +119,7 @@ function M.Main(anchor, where)
     db.cardsPos = nil
     if NS.Cards and NS.Cards.ResetPosition then NS.Cards.ResetPosition() end
   end })
+  add({ text = "Reload UI", icon = "reload", onClick = function() ReloadUI() end })
   add({ text = "Report a problem", icon = "bug", onClick = function() if NS.Tools then NS.Tools.ShowReport() end end })
   add({ text = "Reset guide progress", icon = "reset", danger = true,
     confirm = "Bring back every quest you skipped and start the guide from your level again?",
