@@ -141,7 +141,7 @@ function TB.Refresh()
       b.text:SetText(short(name))
       b.text:SetTextColor(b.active and 0.35 or 0.7, b.active and 0.9 or 0.75, b.active and 1 or 0.8)
       if b.SetBackdropColor then b:SetBackdropColor(b.active and 0.12 or 0.06, b.active and 0.18 or 0.08, b.active and 0.27 or 0.11, 0.95) end
-      b.tip = { name, t and "Click: switch to this guide. Right-click: close the tab." or "Click: back to your Polestar route. Right-click: pick a guide." }
+      b.tip = { name, t and "Click: switch to this guide. Right-click: close the tab." or "Click: back to your leveling route. Right-click: pick a guide." }
       b:ClearAllPoints()
       b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", (i - 1) * (width + 0.5), 0)
       b:SetWidth(width - 1)

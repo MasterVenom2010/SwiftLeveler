@@ -684,7 +684,7 @@ function Core.ClearFocus()
   c.focus, c.dungeon, c.guideList, c.point, c.route = nil, nil, nil, nil, nil
   -- back to the Polestar route, where you were on it
   if NS.PolestarGuides and SwiftLevelerDB.polestarRoute ~= false and NS.PolestarGuides.Follow(nil, true) then
-    msg(("Back to |cffffd100%s|r."):format(NS.PolestarGuides.CurrentLabel() or "the Polestar route"))
+    msg(("Back to |cffffd100%s|r."):format(NS.PolestarGuides.CurrentLabel() or "the leveling route"))
     return
   end
   msg("Back to the best route.")

@@ -517,7 +517,7 @@ function UI.Create()
   local best = UI.FlatButton(frame, UI.L("Guide"), 64, { 0.3, 1, 0.45 })
   best:SetPoint("RIGHT", skip, "LEFT", -6, 0)
   best:SetScript("OnClick", function() NS.Core.ClearFocus() end)
-  best.tip = { "Back to your guide", "Stop following your pick or dungeon and go back to your Polestar route, where you were on it." }
+  best.tip = { "Back to your guide", "Stop following your pick or dungeon and go back to your leveling route, where you were on it." }
   best:Hide()
   frame.best = best
 

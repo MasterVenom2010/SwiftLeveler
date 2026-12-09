@@ -19,7 +19,7 @@ WN.NOTES = {
     { "move", "Move frames", "Drag every Swift Leveler window at once, with a grid and snapping." },
     { "book", "Guides menu Home", "Continue where you were, guides suggested for your level, favourites and recent guides." },
     { "dots", "The ··· menu", "Pause, all steps, hand in finished quests, clean up your log, nearby services and Quick settings." },
-    { "logo", "Polestar's leveling route", "Polestar's step-by-step guides for your race and class, 1-60, following your level by itself." },
+    { "logo", "Leveling route", "Step-by-step guides for your race and class, 1-60, following your level by itself." },
     { "clock", "Time and pace", "Time to your next level and to 60, how you're doing against the plan, and a session timer that sends you to an inn." },
     { "check", "Never in the way", "No more error floods; /sl check looks over everything." },
     { "map", "Where the mobs are", "A glow on the world map on every spawn your quest needs, and warnings for elites." },
@@ -131,7 +131,7 @@ local function buildSetup()
   line:SetText("Swift Leveler shows you the fastest way to level: which quest next, where to go, and a line on the ground to get there. A few choices, then you're off.")
   for i, c in ipairs({ { "window", "The card window", "What to do now, what's next, and your quest log." },
     { "fly", "The line", "A line on the ground to where you're going." },
-    { "book", "Guides", "Polestar's guides for your race, class quests, dungeons and more." } }) do
+    { "book", "Guides", "Leveling guides for your race, class quests, dungeons and more." } }) do
     local card = CreateFrame("Frame", nil, p1)
     card:SetSize(176, 120)
     card:SetPoint("TOPLEFT", 24 + (i - 1) * 190, -170)
@@ -183,7 +183,7 @@ local function buildSetup()
   -- 5. route
   local p5 = page(5, "Your route", "How the guide plans your leveling.")
   p5.rows = {
-    switchRow(p5, -40, "Follow the Polestar route", "Polestar's 1-60 guides for your race and class, from the guide for your level.", "speedAuto"),
+    switchRow(p5, -40, "Follow the leveling route", "1-60 guides for your race and class, from the guide for your level.", "speedAuto"),
     switchRow(p5, -90, "Quest in hub loops", "Take every good quest at a hub, do them together, hand them in together.", "hubLoops"),
     switchRow(p5, -140, "Use flight paths", "When flying is faster than walking.", "useFlights"),
     switchRow(p5, -190, "Use your Hearthstone", "When it saves time.", "useHearth"),
@@ -266,11 +266,11 @@ local function aboutPage(parent)
   name:SetText("Swift Leveler")
   local ver = S.Font(f, 11, S.DIM)
   ver:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
-  ver:SetText(("Version %s  ·  free and open source (GPL-3.0-only; route from Polestar's guides, GPL-3.0-only)  ·  by MasterVenom2010"):format(NS.Assist and NS.Assist.VERSION or "?"))
+  ver:SetText(("Version %s  ·  free and open source (GPL-3.0-only)  ·  by MasterVenom2010"):format(NS.Assist and NS.Assist.VERSION or "?"))
   local credits = S.Font(f, 11, S.FAINT)
   credits:SetPoint("TOPLEFT", 4, -64)
   credits:SetWordWrap(true)
-  credits:SetText("Quest data from Questie (GPL-3.0). Walking maps from Polestar and Leffe (GPL-3.0). Thanks to everyone who sends a report with the ! button.")
+  credits:SetText("Quest data from Questie (GPL-3.0). Leveling route and walking maps: see CREDITS.md. Thanks to everyone who sends a report with the ! button.")
   local buttons = {
     { "What's new", "sparkle", function() WN.Show(nil, true) end },
     { "Run setup again", "play", function() if NS.Settings then NS.Settings.Toggle() end SU.Show() end },

@@ -69,7 +69,7 @@ function builders.guides()
       local here = curSec and curSec.i == sec.i
       items[#items + 1] = { text = GOLD .. PG.GuideLabel(sec) .. "|r",
         right = here and ON or nil,
-        tip = "Polestar's guide for " .. (sec.zone or "this zone") .. ". Click to follow the route from here.",
+        tip = "Guide for " .. (sec.zone or "this zone") .. ". Click to follow the route from here.",
         onClick = function() PG.Follow(sec, false, true) H.Refresh() end }
     end
   end
@@ -563,8 +563,8 @@ function builders.home()
     local PG = NS.PolestarGuides
     local proute, _, pon = PG and PG.Current()
     if proute and not pon then
-      items[#items + 1] = { text = GOLD .. (PG.CurrentLabel() or "Polestar") .. "|r", right = GRAY .. "Polestar's guide for your level|r",
-        tip = "Polestar's leveling route, from the guide for your level.",
+      items[#items + 1] = { text = GOLD .. (PG.CurrentLabel() or "Leveling route") .. "|r", right = GRAY .. "Guide for your level|r",
+        tip = "Leveling route, from the guide for your level.",
         onClick = function() PG.Follow() H.Refresh() end }
     end
   end

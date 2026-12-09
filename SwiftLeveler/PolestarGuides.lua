@@ -109,13 +109,13 @@ function PG.Build()
       end
     end
   end
-  local route = { name = ("Polestar route 1-60 (%s)"):format(raceName or raceFile), race = raceID, speed = true,
+  local route = { name = ("Leveling route 1-60 (%s)"):format(raceName or raceFile), race = raceID, speed = true,
     shipped = true, polestar = true, from = 1, to = 60, steps = steps, sections = sections,
-    label = "Polestar", built = PG.VERSION }
+    label = "Leveling", built = PG.VERSION }
   SwiftLevelerDB.routes[key] = route
   return route, key
 end
-PG.VERSION = 2
+PG.VERSION = 3
 
 -- Credit shown in the About page and the guide window's tooltip.
 PG.CREDIT = "Leveling route from Polestar's guides, (C) 2026 The Polestar authors, GPL-3.0-only (github.com/fitzforge/polestar)"
@@ -135,7 +135,7 @@ local function bandOf(gid, g)
 end
 
 function PG.GuideLabel(sec)
-  if not sec then return "Polestar" end
+  if not sec then return "Leveling route" end
   local lv = (sec.from == sec.to) and tostring(sec.from) or ((sec.from or "?") .. "-" .. (sec.to or "?"))
   return ("%s (%s)"):format(sec.zone or "?", lv)
 end
@@ -292,11 +292,11 @@ end
 -- The guide menu: automatic, the guides either side of yours, and every guide by folder.
 function PG.MenuItems()
   local route, _, on, i = PG.Current()
-  if not route then return { { text = "No Polestar route for your character", disabled = true } } end
+  if not route then return { { text = "No leveling route for your character", disabled = true } } end
   local c = SwiftLevelerCharDB
   local cur = on and PG.SectionAt(route, i)
   local items = {}
-  items[#items + 1] = { header = true, text = "Polestar guides" }
+  items[#items + 1] = { header = true, text = "Guides" }
   local lvl = UnitLevel and UnitLevel("player") or 1
   local auto
   for _, sec in ipairs(route.sections) do
@@ -340,7 +340,7 @@ function PG.Status()
   local route, key, on, i = PG.Current()
   local c = SwiftLevelerCharDB or {}
   local lvl = UnitLevel and UnitLevel("player") or 0
-  add(("Level %d. Polestar route: %s (%s)."):format(lvl, route and "yes" or "NO", tostring(key)))
+  add(("Level %d. Leveling route: %s (%s)."):format(lvl, route and "yes" or "NO", tostring(key)))
   if not route then return out end
   add(("Following it: %s. Step %s of %d."):format(on and "yes" or "no", tostring(i), #route.steps))
   local sec = on and PG.SectionAt(route, i)
