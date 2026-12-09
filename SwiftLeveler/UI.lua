@@ -554,17 +554,47 @@ function UI.Create()
   frame.rate = rate
 
   -- Arrow
+  -- The arrow: a 3D arrow lying on the ground in front of you (Polestar's sprite sheet of 100
+  -- headings, Polestar's art, GPL-3.0-only: the two frames either side of the heading are
+  -- cross-faded so it turns smoothly), with the distance, the time to get there and what
+  -- to do there under it.
   arrow = CreateFrame("Frame", "SwiftLevelerArrow", UIParent)
-  arrow:SetSize(56, 70)
+  arrow:SetSize(220, 130)
   makeMovable(arrow, "arrowPos")
-  local tex = arrow:CreateTexture(nil, "ARTWORK")
-  tex:SetSize(48, 48)
-  tex:SetPoint("TOP")
-  tex:SetTexture(ARROW_TEX)
+  local dial = CreateFrame("Frame", nil, arrow)
+  dial:SetSize(64, 64)
+  dial:SetPoint("TOP")
+  local function sheet(file, sub, add)
+    local t = dial:CreateTexture(nil, "ARTWORK", nil, sub)
+    t:SetTexture("Interface\\AddOns\\SwiftLeveler\\media\\" .. file)
+    t:SetSize(96, 96)
+    t:SetPoint("CENTER")
+    if add then t:SetBlendMode("ADD") end
+    return t
+  end
+  arrow.sheet, arrow.sheet2 = sheet("arrow3d", 0), sheet("arrow3d", 1)
+  arrow.spec, arrow.spec2 = sheet("arrow3d-spec", 2, true), sheet("arrow3d-spec", 3, true)
+  arrow.sheet2:SetVertexColor(1, 1, 1, 0) arrow.spec2:SetVertexColor(1, 1, 1, 0)
+  -- the old flat arrow, kept for the other uses of arrow.tex (alpha and colour)
+  local tex = dial:CreateTexture(nil, "BACKGROUND")
+  tex:SetSize(1, 1) tex:SetPoint("CENTER") tex:SetAlpha(0)
   arrow.tex = tex
-  local dtext = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  dtext:SetPoint("TOP", tex, "BOTTOM", 0, -2)
+  local dtext = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  dtext:SetPoint("TOP", dial, "BOTTOM", 0, 2)
+  dtext:SetShadowOffset(1, -1)
   arrow.dist = dtext
+  local eta = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  eta:SetPoint("TOP", dtext, "BOTTOM", 0, -1)
+  eta:SetTextColor(0.85, 0.85, 0.85)
+  arrow.eta = eta
+  local what = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  what:SetPoint("TOP", eta, "BOTTOM", 0, -2)
+  what:SetWidth(240)
+  what:SetJustifyH("CENTER")
+  what:SetWordWrap(true)
+  if what.SetMaxLines then what:SetMaxLines(3) end
+  what:SetShadowOffset(1, -1)
+  arrow.what = what
   local elapsed = 0
   arrow:SetScript("OnUpdate", NS.Guard("arrow", function(self, e)
     elapsed = elapsed + e
@@ -1304,26 +1334,96 @@ function UI.UpdateArrow()
   if not ok then angle = nil end
   d = d or mapDist
   local facing = GetPlayerFacing and GetPlayerFacing()
-  if angle and facing then
-    arrow.tex:SetRotation(angle - facing)
-    arrow.tex:SetAlpha(1)
-  else
-    arrow.tex:SetAlpha(0.3)
-  end
+  if facing and NS.Open then facing = NS.Open(facing) end
   local okh, hint = false, nil
   if NS.Paths and NS.Paths.FloorHint then okh, hint = pcall(NS.Paths.FloorHint, cur.target.pt) end
   if not okh then hint = nil end
+  local here2 = d and d < 15 and not hint
+  -- colour: gold far away, green as you close in (the last 250 yd) and on arrival
+  local near = d and math.max(0, math.min(1, 1 - (d - 15) / 235)) or 0
+  local r, g, b = 1 - 0.7 * near, 0.82 + 0.18 * near, 0.2 + 0.2 * near
+  UI.ArrowTurn(angle and facing and (angle - facing) or nil, r, g, b)
   if d then
-    if d < 15 and not hint then
-      arrow.tex:SetVertexColor(0.3, 1, 0.4)
-      arrow.dist:SetText("Here")
+    if here2 then
+      arrow.dist:SetText("|cff4dff66Here|r")
+      arrow.eta:SetText("")
     else
-      arrow.tex:SetVertexColor(1, 0.82, 0.2)
-      arrow.dist:SetText(fmtDist(d) .. (hint and ("\n|cff66ccff" .. hint .. "|r") or ""))
+      arrow.dist:SetText(("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, fmtDist(d)) .. (hint and ("\n|cff66ccff" .. hint .. "|r") or ""))
+      -- time to get there at the speed you're going (walking pace when standing still)
+      local okS, spd = pcall(GetUnitSpeed or function() return 0 end, "player")
+      spd = okS and NS.Open and NS.Open(spd) or (okS and spd) or 0
+      if type(spd) ~= "number" or spd < 7 then spd = (IsMounted and NS.Open and NS.Open(IsMounted())) and 10.5 or 7 end
+      local secs = d / spd
+      arrow.eta:SetText(secs < 60 and ("about %d sec"):format(math.max(1, secs)) or ("about %d min %02d sec"):format(secs / 60, secs % 60))
     end
   else
     arrow.dist:SetText("Other continent")
+    arrow.eta:SetText("")
   end
+  arrow.what:SetText(UI.ArrowWhat(cur) or "")
+end
+
+-- What to do at the arrow's target: the step and its objective now ("Kill Thistlefur Avenger 3/12").
+function UI.ArrowWhat(cur)
+  if not cur then return nil end
+  local kind = cur.kind
+  local name = cur.name or (cur.target and cur.target.label) or ""
+  local line
+  if kind == "pickup" then line = "Accept |cffffd100" .. name .. "|r"
+  elseif kind == "turnin" then line = "Hand in |cff66ff88" .. name .. "|r"
+  elseif kind == "do" then
+    line = "|cff66ccff" .. name .. "|r"
+    local open = cur.open
+    if not open and cur.id and NS.Core.state and NS.Core.state.log then
+      local e = NS.Core.state.log[cur.id]
+      open = e and e.open
+    end
+    if open and open[1] then line = line .. "\n" .. open[1] end
+  else
+    line = cur.instruction or name
+  end
+  local who = cur.target and cur.target.label
+  if who and who ~= name and (kind == "pickup" or kind == "turnin") then line = line .. "\n|cffbbbbbb" .. who .. "|r" end
+  return line
+end
+
+-- Turn the 3D arrow to `a` (radians, counter-clockwise, 0 = straight ahead), tinted r, g, b.
+local FRAMES, COLS, CELL, SHEET = 100, 10, 102, 1024
+local STEP = 2 * math.pi / FRAMES
+local function coords(i)
+  local col = i % COLS
+  local row = (i - col) / COLS
+  return col * CELL / SHEET, (col + 1) * CELL / SHEET, row * CELL / SHEET, (row + 1) * CELL / SHEET
+end
+local shownA
+function UI.ArrowTurn(a, r, g, b)
+  if not arrow or not arrow.sheet then return end
+  if not a then
+    arrow.sheet:SetAlpha(0.35) arrow.sheet2:SetAlpha(0) arrow.spec:SetAlpha(0.2) arrow.spec2:SetAlpha(0)
+    return
+  end
+  arrow.sheet:SetAlpha(1) arrow.spec:SetAlpha(1) arrow.sheet2:SetAlpha(1) arrow.spec2:SetAlpha(1)
+  -- ease toward the heading so it turns smoothly
+  if shownA then
+    local diff = (a - shownA + math.pi) % (2 * math.pi) - math.pi
+    shownA = shownA + diff * 0.35
+  else
+    shownA = a
+  end
+  local u = (shownA % (2 * math.pi)) / STEP
+  local f = math.floor(u + 0.5)
+  local s = u - f
+  local other = (s < 0 and f - 1 or f + 1) % FRAMES
+  f = f % FRAMES
+  local w = math.abs(s)
+  local l, rr, t, bb = coords(f)
+  arrow.sheet:SetTexCoord(l, rr, t, bb) arrow.spec:SetTexCoord(l, rr, t, bb)
+  l, rr, t, bb = coords(other)
+  arrow.sheet2:SetTexCoord(l, rr, t, bb) arrow.spec2:SetTexCoord(l, rr, t, bb)
+  arrow.sheet:SetVertexColor(r, g, b, 1)
+  arrow.sheet2:SetVertexColor(r, g, b, w)
+  arrow.spec:SetVertexColor(1, 1, 1, 1 - w)
+  arrow.spec2:SetVertexColor(1, 1, 1, w)
 end
 
 function UI.SetWaypoint(step)

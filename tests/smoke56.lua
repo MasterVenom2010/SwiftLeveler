@@ -182,4 +182,10 @@ fireAll("GLOBAL_MOUSE_DOWN", "LeftButton")
 fireAll("GLOBAL_MOUSE_UP", "LeftButton")
 print("map click ->", SwiftLevelerCharDB.point and SwiftLevelerCharDB.point.label, C.steps[1] and C.steps[1].name)
 assert(SwiftLevelerCharDB.point and C.steps[1].name:find("45.0"), "alt-click didn't lead there")
+-- the arrow: turns and says what to do
+GetPlayerFacing = function() return 0.3 end
+GetUnitSpeed = function() return 7 end
+local okA, errA = pcall(NS2.UI.UpdateArrow)
+assert(okA, "arrow: " .. tostring(errA))
+print("arrow what:", NS2.UI.ArrowWhat(C.steps[1]))
 print("SMOKE56 OK")

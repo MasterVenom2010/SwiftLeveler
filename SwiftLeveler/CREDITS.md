@@ -6,6 +6,8 @@
   variables and global names changed so it runs inside Swift Leveler next to a Polestar
   install. The guides' data notices are in `LICENSE-POLESTAR-DATA`. Polestar's walking legs
   (made on Leffe's navigation maps under a permission given to Polestar's author) are left out.
+- **The 3D arrow**: `media/arrow3d.tga` and `media/arrow3d-spec.tga` are Polestar's arrow sprite
+  sheets (Polestar 0.4.5, GPL-3.0-only).
 - **Quest, NPC, object and item data**: QuestieDB (a separate addon, required).
 - **Walking routes**: the router and walking maps in `SwiftLeveler_Nav`,
   `SwiftLeveler_Nav_EK` and `SwiftLeveler_Nav_Kalimdor` are a lightly renamed copy of
