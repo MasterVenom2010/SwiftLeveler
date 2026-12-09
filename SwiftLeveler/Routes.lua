@@ -218,9 +218,12 @@ function R.Plan(st, route, cursor)
     SwiftLevelerCharDB.polestarAt = { key = SwiftLevelerCharDB.route.key, i = i }
   end
   local out = {}
-  for j = i, math.min(#route.steps, i + 5) do
+  for j = i, math.min(#route.steps, i + 12) do
     local step = route.steps[j]
     local kind, id = step[1], step[2]
+    -- Later steps already done (a quest finished early, or handed in) aren't shown: a finished
+    -- "do" stayed in the list and could end up on top as if there were still work to do.
+    if #out < 6 and not (j > i and kind ~= "go" and satisfied(step, st)) then
     -- the quest as it is in your log (its ID there can differ from the guide's)
     local entry, logId = logOf(st, id)
     local pts
@@ -278,6 +281,7 @@ function R.Plan(st, route, cursor)
         -- the guide's own note for this step (Polestar's route), names filled in from our data
         note = step[6] and NS.PolestarGuides and NS.PolestarGuides.Text(step[6]) or nil,
       }
+    end
     end
   end
   -- Several objectives to do one after the other: start with the closest one, so you don't

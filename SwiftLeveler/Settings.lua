@@ -172,6 +172,7 @@ local CHOICES = {
   end },
   { "route", "Line", "lineStyle", { { "arrows", "Arrows" }, { "wisp", "Wisp" }, { "compass", "Compass" },
     { "nextturn", "Next turn" }, { "footprints", "Footprints" }, { "comet", "Comet" } } },
+  { "route", "Wisp distance", "wispDistance", { { "close", "Close" }, { "normal", "Normal" }, { "far", "Far" } } },
   { "route", "Line height", "lineTilt", { { -8, "Lower" }, { 0, "Normal" }, { 8, "Higher" }, { 16, "Highest" } } },
   { "route", "Line fit", "lineFit", { { "calibrate", "Calibrate..." }, { "check", "Check accuracy" } }, function(v)
     if not NS.GroundLine then return end
@@ -261,7 +262,7 @@ local EXTRA = {
     { "Check", function() if NS.GroundLine then NS.GroundLine.ToggleCheck() end end } } },
 }
 -- Choices with more than four values show as a dropdown.
-local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", lineStyle = "arrows", layout = "cards",
+local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", lineStyle = "arrows", wispDistance = "normal", layout = "cards",
   windowStyle = "standard", font = "game", routeStyle = "fastest", trackerSize = "normal" }
 
 -- Where everything sits: page -> sections -> settings, in the order a player meets them.
@@ -280,7 +281,7 @@ local LAYOUT = {
     { "Window", { "layout", "scale", "textSize", "cardOpacity", "accent", "colors", "compact", "locked", "moveFrames", "resetPositions" } },
     { "What it shows", { "cardNext", "cardLogRows", "itemButton", "extraButtons", "guideTabs" } },
     { "Ways to open it", { "minimapButton", "launcher", "gameMenuButton" } } },
-  line = { { "Line", { "lineStyle", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
+  line = { { "Line", { "lineStyle", "wispDistance", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
     { "Fit", { "lineTilt", "lineDist", "lineFit", "exactLine" } },
     { "Map and minimap", { "mapPins", "miniTrail" } } },
   screen = { { "Markers", { "markers", "markerScale", "far", "markQuestMobs", "bagGlow", "mobHeat" } },
@@ -547,6 +548,7 @@ local function buildSpecs()
   specs.guide.label, specs.guide.tip = "How to show the way", "The line on the ground, an arrow on screen, or both."
   specs.layout.label, specs.layout.tip = "Layout", "Cards: the card window with your quest log in it. Classic: the old window and the quest tracker."
   specs.lineStyle.label = "Line style"
+  specs.wispDistance.tip = "How far ahead of you the wisp floats. Close: about 6 yards on foot. Normal: about 10. Far: about 15. Indoors it never goes further than Normal, so it doesn't lead you through walls."
   for action, label in pairs(BIND_LABEL) do
     specs["bind:" .. action] = { kind = "binding", key = "bind:" .. action, action = action, label = label }
   end

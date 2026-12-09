@@ -750,6 +750,11 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     local LEAD = math.max(10, math.min(18, spd * 1.4)) + (away and 3 or 0)
     local MINLEAD = 6
     if indoors then LEAD, MINLEAD = straight and 3.5 or 7.5, 3 end
+    -- Settings > Line > Wisp distance: Close / Normal / Far
+    local wd = SwiftLevelerDB and SwiftLevelerDB.wispDistance
+    local mult = (wd == "close" and 0.6) or (wd == "far" and 1.5) or 1
+    if indoors and mult > 1 then mult = 1 end   -- never further indoors: it would cut through walls
+    LEAD, MINLEAD = LEAD * mult, MINLEAD * math.min(mult, 1)
     local LINK = indoors and 3.5 or LEAD
     local now = t
     local W_ = laid.wisp

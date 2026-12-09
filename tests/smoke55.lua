@@ -174,4 +174,8 @@ assert(out2[1] and out2[1].target.label == "Objective area", "no fallback point"
 st.pos = P.makePoint(1413, 0.9, 0.9)
 local out3 = R.Plan(st, { steps = { {"do", 869, 20} } }, { i = 1 })
 print("far target dist:", out3[1] and out3[1].dist)
+-- a finished "do" later in the route isn't listed (it got picked as the target before)
+local out4 = R.Plan(st, { steps = { {"do", 869, 20}, {"do", 844, 20}, {"turnin", 844, 20} } }, { i = 1 })
+for _, o in ipairs(out4) do print("  out4:", o.kind, o.id) assert(not (o.kind == "do" and o.id == 844), "finished quest still listed as do") end
+assert(SwiftLevelerDB.wispDistance == "normal", "wisp distance default")
 print("SMOKE55 OK")

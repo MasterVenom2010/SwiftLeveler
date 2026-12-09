@@ -84,6 +84,7 @@ local defaults = {
   frameWidth = 340,
   font = "game",
   lineStyle = "arrows",
+  wispDistance = "normal",
   usePolestarNav = true,
   lineEta = true,
   avoidEnemyTowns = true,
