@@ -534,7 +534,9 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   G.wayPoint = nil
   do local wp = along(prog + 10) if wp then G.wayPoint = wp end end
 
-  if style == "footprints" then
+  if G.onlyBeacons then
+    -- in the quest area: nothing but the beacons (below)
+  elseif style == "footprints" then
     -- left, right, left... laid on the ground (fixed), shown step by step ahead of you
     -- all prints of the next 14 yd show; a light steps along them, one print after the other
     local span = 14
@@ -876,9 +878,81 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       lastShown = { sx, sy + size * 1.2, scale, 1 }
     end
   end
+  -- Beacons over the objective's spawn spots far away (50-350 yd), where name plates (and so
+  -- the markers on the mobs themselves) don't reach: a pillar of light with the kill or loot
+  -- icon. Spots close together count once; at most 8, nearest first.
+  local usedB = 0
+  if db.objectiveBeacons ~= false and cur.kind == "do" and cur.id and here then
+    local bc = G.beaconCache
+    local key = cur.id .. ":" .. tostring(cur.open and #cur.open or 0)
+    if not bc or bc.key ~= key or t - bc.at > 1.5 then
+      local P = NS.Planner
+      local entry = NS.Core.state.log and NS.Core.state.log[cur.id]
+      local did = (entry and entry.dataId) or cur.id
+      local okP, pts = pcall(P.objectivePoints, did, cur.open)
+      local list = {}
+      if okP and type(pts) == "table" then
+        for _, p in ipairs(pts) do
+          local pt = p.pt
+          if pt and pt.c == here.c then
+            local dd = math.sqrt((pt.x - here.x) ^ 2 + (pt.y - here.y) ^ 2)
+            if dd >= 50 and dd <= 350 then list[#list + 1] = { pt = pt, d = dd } end
+          end
+        end
+      end
+      table.sort(list, function(a, b) return a.d < b.d end)
+      local chosen = {}
+      for _, e in ipairs(list) do
+        local near = false
+        for _, c in ipairs(chosen) do
+          if (c.pt.x - e.pt.x) ^ 2 + (c.pt.y - e.pt.y) ^ 2 < 400 then near = true break end
+        end
+        if not near then
+          chosen[#chosen + 1] = e
+          if #chosen >= 8 then break end
+        end
+      end
+      local loot = false
+      for _, line in ipairs(cur.open or {}) do
+        if type(line) == "string" and not line:find("slain") then loot = true end
+      end
+      bc = { key = key, at = t, spots = chosen, icon = loot and "loot" or "kill" }
+      G.beaconCache = bc
+    end
+    G.beacons = #bc.spots
+    for _, e in ipairs(bc.spots) do
+      local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, e.pt.x, e.pt.y, uz)
+      local g = (gz and uz) and math.max(-40, math.min(40, gz - uz)) or 0
+      local bx, by, scale = spot(e.pt, g)
+      local tx2, ty2 = spot(e.pt, g + 9)
+      if bx and tx2 then
+        -- fade in from 50 yd, out toward 350 yd
+        local dd = math.sqrt((e.pt.x - here.x) ^ 2 + (e.pt.y - here.y) ^ 2)
+        local a = math.min(1, (dd - 50) / 25) * math.min(1, (350 - dd) / 80)
+        if a > 0.02 then
+          usedB = usedB + 1
+          local beam = sBeam(usedB)
+          local hgt = math.max(24, math.abs(ty2 - by))
+          beam:ClearAllPoints()
+          beam:SetPoint("BOTTOM", frame, "BOTTOMLEFT", bx, by)
+          beam:SetSize(math.max(6, math.min(26, scale * 1.4)), hgt)
+          beam:SetVertexColor(1, 0.82, 0.3, 0.75 * a)
+          beam:Show()
+          local icon, ig = nextMark()
+          if icon then
+            icon:SetTexture(MEDIA .. bc.icon)
+            local sz = math.max(14, math.min(30, scale * 2.2))
+            put(icon, ig, tx2, ty2 + sz * 0.5, sz, sz, 0, { 1, 0.85, 0.35 }, a, 0.5, sz * 2.4, sz * 2.4)
+          end
+        end
+      end
+    end
+  else
+    G.beacons = 0
+  end
   for i = used + 1, #smarks do smarks[i]:Hide() sglows[i]:Hide() end
   for i = usedL + 1, #slines do slines[i]:Hide() sglowLines[i]:Hide() end
-  for i = 1, #sbeams do sbeams[i]:Hide() end
+  for i = usedB + 1, #sbeams do sbeams[i]:Hide() end
   if not shownTurn and turnLabel then turnLabel:Hide() turnPill:Hide() end
   return lastShown
 end
@@ -1497,10 +1571,15 @@ function G.Update(elapsedTotal)
     end
     if G.inArea then
       G.reason = "you're in the quest area: the marked targets show what to kill or loot (it comes back when you leave)"
-      hideAll() return
+      hideAll()
+      -- the line goes, but beacons still show the spots past name plate range
+      if db.objectiveBeacons ~= false then G.onlyBeacons = true else G.beacons = 0 return end
+    else
+      G.onlyBeacons = false
     end
   else
     G.inArea = false
+    G.onlyBeacons = false
   end
   local zoom = math.max(2, zoomNow)
   local w, h = frame:GetWidth(), frame:GetHeight()
@@ -1562,6 +1641,10 @@ function G.Update(elapsedTotal)
     local ok, res = pcall(drawStatic, staticStyle, cur, here0, facing, camBack, camUp, w, h, k,
       near and GREEN or GOLD, elapsedTotal, tdx, tdy)
     if ok then lastShown = res else hideStatic() G.staticError = res end
+    if G.onlyBeacons then
+      G.reason = "you're in the quest area: the marked targets and beacons show what to kill or loot"
+      return
+    end
   else
   hideStatic()
   -- Walk forward from your feet and bend smoothly toward the stop. Chevrons flow along it.
