@@ -729,21 +729,33 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     else
       tx, ty = onWalk(prog + LEAD)
     end
-    -- glide there: eased, and never faster than a fast run, so it floats rather than jumps
+    -- It rides with you: its place is kept as an offset from you, so it moves exactly as fast as
+    -- you do (running, mounted, any speed boost) and can never drop behind. Only the direction
+    -- of that offset is eased, so it swings smoothly round bends instead of jumping.
     local now = t
+    local dx, dy = tx - here.x, ty - here.y
+    local want = math.sqrt(dx * dx + dy * dy)
     local W_ = laid.wisp
-    if not W_ or W_.c ~= here.c or ((W_.x - tx) ^ 2 + (W_.y - ty) ^ 2) > 900 then
-      W_ = { c = here.c, x = tx, y = ty, z = nil, at = now, trail = {}, trailAt = now }
+    if not W_ or W_.c ~= here.c or not W_.ox then
+      W_ = { c = here.c, ox = dx, oy = dy, z = nil, at = now, trail = {}, trailAt = now }
       laid.wisp = W_
     end
     local dt = math.max(0, math.min(0.1, now - W_.at))
     W_.at = now
-    local e = 1 - math.exp(-dt / 0.35)
-    local mx, my = (tx - W_.x) * e, (ty - W_.y) * e
-    local step = math.sqrt(mx * mx + my * my)
-    local cap = 16 * dt
-    if step > cap and step > 0 then mx, my = mx / step * cap, my / step * cap end
-    W_.x, W_.y = W_.x + mx, W_.y + my
+    if want > 0.01 then
+      -- ease the angle (shortest way round) and the length separately
+      local ca = math.atan2(W_.oy, W_.ox)
+      local wa = math.atan2(dy, dx)
+      local da = (wa - ca + math.pi) % (2 * math.pi) - math.pi
+      local turn = 1 - math.exp(-dt / 0.18)
+      local na = ca + da * turn
+      local cl = math.sqrt(W_.ox ^ 2 + W_.oy ^ 2)
+      local nl = cl + (want - cl) * (1 - math.exp(-dt / 0.25))
+      -- never closer than 4 yd while there's still way ahead (it leads, it doesn't sit on you)
+      nl = math.max(math.min(4, want), nl)
+      W_.ox, W_.oy = math.cos(na) * nl, math.sin(na) * nl
+    end
+    W_.x, W_.y = here.x + W_.ox, here.y + W_.oy
     -- the ground under it, eased too (no hopping over bumps)
     local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, W_.x, W_.y, W_.z or uz)
     if gz then
