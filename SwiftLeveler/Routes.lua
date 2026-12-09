@@ -221,8 +221,8 @@ function R.Plan(st, route, cursor)
   for j = i, math.min(#route.steps, i + 12) do
     local step = route.steps[j]
     local kind, id = step[1], step[2]
-    -- Later steps already done (a quest finished early, or handed in) aren't shown: a finished
-    -- "do" stayed in the list and could end up on top as if there were still work to do.
+    -- Later steps already done (a quest finished early, or handed in) aren't shown, the same
+    -- as in Polestar: a finished "do" stayed in the list and could end up as the target.
     if #out < 6 and not (j > i and kind ~= "go" and satisfied(step, st)) then
     -- the quest as it is in your log (its ID there can differ from the guide's)
     local entry, logId = logOf(st, id)
@@ -234,31 +234,7 @@ function R.Plan(st, route, cursor)
       local pt = P.makePoint(step[4][1], step[4][2] / 10, step[4][3] / 10)
       pts = pt and { { pt = pt, label = "Next area" } } or {}
     end
-    local best, d
-    if kind == "do" and pts and #pts > 0 and P.areaTarget then
-      -- Far away: head for where the targets are bunched together, not one stray spawn.
-      -- Close by: the nearest one.
-      best, d = P.nearest(pts, st.pos)
-      if best and d and d > 150 then
-        local b2, d2 = P.areaTarget("route:" .. tostring(id), pts, st.pos)
-        if b2 then best, d = b2, d2 end
-      end
-    else
-      best, d = P.nearest(pts or {}, st.pos)
-    end
-    -- No places for this objective in our data: use the guide's last "go to" point before it.
-    if kind == "do" and (not pts or #pts == 0) then
-      -- only the "go to" step right before it, which the guide wrote for this objective
-      local g = route.steps[j - 1]
-      if g and g[1] == "go" and g[4] then
-        local pt = P.makePoint(g[4][1], g[4][2] / 10, g[4][3] / 10)
-        if pt then
-          pts = { { pt = pt, label = "Objective area" } }
-          best, d = P.nearest(pts, st.pos)
-          best = best or pts[1]
-        end
-      end
-    end
+    local best, d = P.nearest(pts or {}, st.pos)
     -- On another continent: no straight-line distance, so take the quickest to reach by
     -- boat, zeppelin or flight. (Without this the route went quiet across the sea and the
     -- best route took over without a word.)
@@ -275,13 +251,11 @@ function R.Plan(st, route, cursor)
         kind = kind == "go" and "zone" or kind, id = id ~= 0 and (logId or id) or nil, name = kind == "go" and ((step[5] and NS.PolestarGuides and NS.PolestarGuides.Text(step[5])) or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
           or (P.QuestName(id) or "Quest"), xp = id ~= 0 and P.QuestXP(id, st.level) or nil, target = best, dist = d,
         open = entry and entry.open, count = 0, routeStep = j,
-        workable = kind == "do" and entry ~= nil and not entry.complete or nil,
         -- the guide's own note for this step (Polestar's route), names filled in from our data
         note = step[6] and NS.PolestarGuides and NS.PolestarGuides.Text(step[6]) or nil,
       }
     end
     end
   end
-  -- Steps stay in the guide's own order (the same as Polestar shows them).
   return out, i > #route.steps
 end

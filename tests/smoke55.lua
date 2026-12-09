@@ -161,15 +161,6 @@ local fake = { steps = { {"do", far, 20}, {"do", near, 20}, {"turnin", far, 20} 
 local out = R.Plan(st, fake, { i = 1 })
 print("first target:", out[1] and out[1].id, out[1] and out[1].dist, "#out", #out)
 assert(out[1].id == far, "didn't keep the guide's order")
--- no objective data: the guide's go point before it is used
-local fake2 = { steps = { {"go", 0, 20, {1413, 500, 400}}, {"do", 869, 20} } }
-P.objectivePoints_saved = P.objectivePoints
-P.objectivePoints = function() return {} end
-st.pos = P.makePoint(1413, 0.2, 0.2)
-local out2 = R.Plan(st, fake2, { i = 2 })
-P.objectivePoints = P.objectivePoints_saved
-print("fallback:", out2[1] and out2[1].target and out2[1].target.label)
-assert(out2[1] and out2[1].target.label == "Objective area", "no fallback point")
 -- far away: a bunched-up area, not a lone spawn
 st.pos = P.makePoint(1413, 0.9, 0.9)
 local out3 = R.Plan(st, { steps = { {"do", 869, 20} } }, { i = 1 })
