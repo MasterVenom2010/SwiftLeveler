@@ -248,17 +248,15 @@ function R.Plan(st, route, cursor)
     end
     -- No places for this objective in our data: use the guide's last "go to" point before it.
     if kind == "do" and (not pts or #pts == 0) then
-      for k = j - 1, math.max(1, j - 12), -1 do
-        local g = route.steps[k]
-        if g[1] == "go" and g[4] then
-          local pt = P.makePoint(g[4][1], g[4][2] / 10, g[4][3] / 10)
-          if pt then
-            pts = { { pt = pt, label = "Objective area" } }
-            best, d = P.nearest(pts, st.pos)
-            best = best or pts[1]
-          end
-          break
-        elseif g[1] ~= "do" and g[1] ~= "pickup" and g[1] ~= "turnin" then break end
+      -- only the "go to" step right before it, which the guide wrote for this objective
+      local g = route.steps[j - 1]
+      if g and g[1] == "go" and g[4] then
+        local pt = P.makePoint(g[4][1], g[4][2] / 10, g[4][3] / 10)
+        if pt then
+          pts = { { pt = pt, label = "Objective area" } }
+          best, d = P.nearest(pts, st.pos)
+          best = best or pts[1]
+        end
       end
     end
     -- On another continent: no straight-line distance, so take the quickest to reach by
@@ -284,16 +282,6 @@ function R.Plan(st, route, cursor)
     end
     end
   end
-  -- Several objectives to do one after the other: start with the closest one, so you don't
-  -- walk past one to reach another. (The next ones stay in the list in route order.)
-  if out[1] and out[1].kind == "do" then
-    local bestK, bestD = 1, out[1].dist
-    for k = 2, #out do
-      local o = out[k]
-      if o.kind ~= "do" or not o.workable then break end
-      if o.dist and (not bestD or o.dist < bestD - 40) then bestK, bestD = k, o.dist end
-    end
-    if bestK > 1 then table.insert(out, 1, table.remove(out, bestK)) end
-  end
+  -- Steps stay in the guide's own order (the same as Polestar shows them).
   return out, i > #route.steps
 end

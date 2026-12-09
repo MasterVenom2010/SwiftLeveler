@@ -160,7 +160,7 @@ print("max sep", mx, "pos", st.pos.m, st.pos.x, st.pos.y, P.nearest(p869, st.pos
 local fake = { steps = { {"do", far, 20}, {"do", near, 20}, {"turnin", far, 20} } }
 local out = R.Plan(st, fake, { i = 1 })
 print("first target:", out[1] and out[1].id, out[1] and out[1].dist, "#out", #out)
-assert(out[1].id == near, "didn't start with the closest objective")
+assert(out[1].id == far, "didn't keep the guide's order")
 -- no objective data: the guide's go point before it is used
 local fake2 = { steps = { {"go", 0, 20, {1413, 500, 400}}, {"do", 869, 20} } }
 P.objectivePoints_saved = P.objectivePoints
