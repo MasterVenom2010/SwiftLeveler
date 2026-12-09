@@ -155,4 +155,20 @@ for _, line in ipairs(B.Status()) do print("status:", line) end
 local items = B.MenuItems()
 local folders = 0 for _, it in ipairs(items) do if it.submenu then folders = folders + 1 local sub = it.submenu() print(" folder", it.text, #sub - 1) end end
 assert(folders >= 2, "guide folders missing")
+-- Go to: services
+local Sv = NS2.Services
+local before = #ALLFRAMES
+Sv.Scan()
+for k = before + 1, #ALLFRAMES do
+  local d = ALLFRAMES[k]
+  local n = 0
+  while rawget(d, "_OnUpdate") and n < 20000 do rawget(d, "_OnUpdate")(d, 0.01) n = n + 1 end
+end
+assert(Sv.data, "services not scanned")
+GetNumSkillLines = function() return 2 end
+GetSkillLineInfo = function(i) if i == 1 then return "Professions", true end return "Cooking", false end
+for _, it in ipairs(Sv.MenuItems()) do
+  print(" goto:", it.text, it.right or "", it.disabled and "(disabled)" or "")
+  if it.submenu then for _, x in ipairs(it.submenu()) do print("    ", x.text, x.right or "") end end
+end
 print("SMOKE56 OK")

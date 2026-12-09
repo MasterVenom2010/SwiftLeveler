@@ -106,7 +106,7 @@ function M.Main(anchor, where)
   local drop = NS.Plus and NS.Plus.LowValueCount and NS.Plus.LowValueCount() or 0
   add({ text = drop > 0 and (NS.Style.T("Clean up quest log (%d)")):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
     onClick = function() NS.Plus.CheckDrops(true) end })
-  add({ text = "Nearby services", icon = "pin", submenu = M.Services })
+  add({ text = "Go to", icon = "pin", submenu = function() return NS.Services and NS.Services.MenuItems() or M.Services() end })
   if NS.Session and NS.Session.Left() then
     add({ text = "Stop the session timer", icon = "clock", right = (NS.Style.T("%d min left")):format(math.ceil(NS.Session.Left() / 60)), onClick = function() NS.Session.Stop() end })
   else

@@ -70,6 +70,7 @@ MapExtras.lua
 Extras.lua
 Settings.lua
 Menus.lua
+Services.lua
 Movers.lua
 Profiles.lua
 Hub.lua
