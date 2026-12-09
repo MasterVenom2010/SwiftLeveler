@@ -139,8 +139,11 @@ local function check(label, indoors)
   print(label, ("wisp %.1f yd away, toward the stop: %.2f"):format(d, dot))
   return d, dot
 end
+-- face the stop
+do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) GetPlayerFacing = function() return a end end
 local d, dot = check("outdoors", false)
-assert(d >= 6, "outdoors the wisp sits too close: " .. d)
+assert(d >= 11, "outdoors the wisp sits too close: " .. d)
+assert(not G.wispAt.away, "seen as facing away while facing it")
 assert(dot > 0.7, "outdoors the wisp isn't ahead toward the stop")
 local d2 = check("indoors", true)
 assert(d2 >= 2.5 and d2 <= 4.5, "indoors lead wrong: " .. d2)
@@ -155,4 +158,9 @@ C.PlayerPoint = (function(orig) return function() local p = orig() p.x, p.y = p.
 NS2.Core.LivePos = C.PlayerPoint
 local d3, dot3 = check("off the line", false)
 assert(dot3 > 0.9, "off the line, the wisp points sideways (" .. dot3 .. ")")
+-- turn your back on it: it moves out and beckons
+do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) + math.pi GetPlayerFacing = function() return a end end
+local d4 = check("facing away", false)
+assert(G.wispAt.away, "facing away not noticed")
+assert(d4 >= 14, "facing away: not further out (" .. d4 .. ")")
 print("SMOKE47 OK")

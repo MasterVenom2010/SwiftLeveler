@@ -723,10 +723,25 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     -- It leads 7.5 yd ahead of you, so it's clearly showing the way (not trailing beside you).
     -- Indoors (cities, buildings, caves), when there's no walking route or you're off it, the
     -- straight way can cross a wall, so there it keeps closer: 3.5 yd.
-    local LEAD, MINLEAD = 7.5, 5
+    -- Outdoors it leads 12 yd ahead, so from the camera it plainly sits out in front. When you're
+    -- facing away from it (more than 60 degrees off) it moves out to 15 yd and beckons with a
+    -- trail of sparks from you to it. Indoors (cities, buildings, caves), where the straight way
+    -- can cross a wall, it keeps closer: 3.5 yd when there's no walking route, 7.5 on one.
     local indoors = IsIndoors and NS.Open(IsIndoors()) or false
     local straight = laid.straight and laid.route == laid.straight.route
-    if straight and indoors then LEAD, MINLEAD = 3.5, 3 end
+    local W0 = laid.wisp
+    local away = false
+    if W0 and W0.x and W0.c == here.c then
+      local vx, vy = W0.x - here.x, W0.y - here.y
+      local L = math.sqrt(vx * vx + vy * vy)
+      if L > 1 then
+        local cosA = (vx * ch + vy * sh) / L
+        -- a little give either way, so it doesn't flick between the two
+        if W0.away then away = cosA < 0.7 else away = cosA < 0.5 end
+      end
+    end
+    local LEAD, MINLEAD = away and 15 or 12, 6
+    if indoors then LEAD, MINLEAD = straight and 3.5 or 7.5, 3 end
     local LINK = indoors and 3.5 or LEAD
     local now = t
     local W_ = laid.wisp
@@ -748,9 +763,9 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       -- line from where you were when this step began, which pointed off to the side).
       local vx, vy = to.x - here.x, to.y - here.y
       local L = math.sqrt(vx * vx + vy * vy)
-      local lead = math.min(LEAD, L)
+      W_.lead = W_.lead + (LEAD - W_.lead) * (1 - math.exp(-dt / 0.3))
+      local lead = math.min(W_.lead, L)
       if L > 0.01 then tx, ty = here.x + vx / L * lead, here.y + vy / L * lead else tx, ty = to.x, to.y end
-      W_.lead = LEAD
     elseif joinS and D > LINK then
       -- off the walk: it waits just ahead of you on the short link toward where you'd rejoin it
       tx, ty = here.x + (jx - here.x) / D * LINK, here.y + (jy - here.y) / D * LINK
@@ -771,7 +786,8 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     else
       W_.x, W_.y = tx, ty
     end
-    G.wispAt = { x = W_.x, y = W_.y, lead = W_.lead }     -- for /sl why and the tests
+    W_.away = away
+    G.wispAt = { x = W_.x, y = W_.y, lead = W_.lead, away = away }     -- for /sl why and the tests
     -- the ground under it, eased too (no hopping over bumps)
     local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, W_.x, W_.y, W_.z or uz)
     if gz then
@@ -788,8 +804,24 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       table.insert(W_.trail, 1, { x = W_.x, y = W_.y, g = ground + 1.7 + bob })
       if #W_.trail > 5 then table.remove(W_.trail) end
     end
-    -- the trail: a few small twinkles drifting behind, fading out
     local WARM = { 1, 0.86, 0.5 }
+    -- facing away: sparks run from you out to it, "this way"
+    if away and not calm then
+      for i = 0, 3 do
+        local f = ((now * 0.9) + i / 4) % 1
+        local fx, fy = here.x + (W_.x - here.x) * f, here.y + (W_.y - here.y) * f
+        local sx, sy, scale = spot({ c = here.c, x = fx, y = fy }, ground * f + 0.4 + 1.3 * f)
+        if sx then
+          local tex, glow = nextMark()
+          if tex then
+            tex:SetTexture(MEDIA .. "spark")
+            local size = math.max(6 * k, math.min(22 * k, scale * 0.2))
+            put(tex, glow, sx, sy, size, size, now * 2 + i, WARM, 0.7 * math.sin(f * math.pi), 0)
+          end
+        end
+      end
+    end
+    -- the trail: a few small twinkles drifting behind, fading out
     for i = #W_.trail, 2, -1 do
       local tp = W_.trail[i]
       local sx, sy, scale = spot({ c = here.c, x = tp.x, y = tp.y }, tp.g)
