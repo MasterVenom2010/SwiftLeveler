@@ -119,7 +119,7 @@ local function recordRareLoot()
   if not npc then return end
   local okC, class = pcall(UnitClassification, "target")
   class = okC and NS.Open(class)
-  if not class or (class ~= "rare" and class ~= "rareelite") or not UnitIsDead("target") then return end
+  if not class or (class ~= "rare" and class ~= "rareelite") or not NS.Open(UnitIsDead("target")) then return end
   SwiftLevelerDB.rareLoot = SwiftLevelerDB.rareLoot or {}
   local rec = SwiftLevelerDB.rareLoot[npc] or {}
   SwiftLevelerDB.rareLoot[npc] = rec
@@ -240,7 +240,7 @@ end
 local function bgRelease()
   if not on("bgRelease") then return end
   local _, kind = IsInInstance()
-  if kind == "pvp" then C_Timer.After(0.5, function() if UnitIsDead("player") and not UnitIsGhost("player") then RepopMe() end end) end
+  if kind == "pvp" then C_Timer.After(0.5, function() if NS.Open(UnitIsDead("player")) and not NS.Open(UnitIsGhost("player")) then RepopMe() end end) end
 end
 
 ---------------------------------------------------------------------------------------------
@@ -260,7 +260,7 @@ end
 
 local function updateCorpse()
   if not on("deathHelper") then NS.Core.corpsePoint = nil return end
-  if UnitIsGhost("player") then
+  if NS.Open(UnitIsGhost("player")) then
     NS.Core.corpsePoint = corpsePoint() or NS.Core.corpsePoint
   else
     NS.Core.corpsePoint = nil
@@ -581,13 +581,13 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     end
     C_Timer.After(10, function()
       if IsInGuild and IsInGuild() then sendVersion("GUILD") end
-      if UnitIsGhost("player") then updateCorpse() end
+      if NS.Open(UnitIsGhost("player")) then updateCorpse() end
     end)
   elseif event == "LOOT_READY" then
     pcall(recordRareLoot)
     fastLoot()
   elseif event == "CONFIRM_SUMMON" then
-    if on("acceptSummons") and not UnitAffectingCombat("player") then
+    if on("acceptSummons") and not NS.Open(UnitAffectingCombat("player")) then
       C_Timer.After(1, function()
         if C_SummonInfo and C_SummonInfo.ConfirmSummon then C_SummonInfo.ConfirmSummon() elseif ConfirmSummon then ConfirmSummon() end
         StaticPopup_Hide("CONFIRM_SUMMON")

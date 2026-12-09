@@ -34,9 +34,9 @@ local counts = {}
 
 local function learn()
   if SwiftLevelerDB.learnPaths == false then return end
-  if UnitOnTaxi and UnitOnTaxi("player") then last = nil return end
+  if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) then last = nil return end
   if IsFlying and IsFlying() then last = nil return end
-  if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then last = nil return end
+  if UnitIsDeadOrGhost and NS.Open(UnitIsDeadOrGhost("player")) then last = nil return end
   local p = NS.Core.PlayerPoint()
   if not p then last = nil return end
   local paths, gates = db()

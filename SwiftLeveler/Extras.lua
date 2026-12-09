@@ -438,7 +438,7 @@ local function rareCheck(unit)
   local okC, class = pcall(UnitClassification, unit)
   class = okC and NS.Open(class)
   if not class or (class ~= "rare" and class ~= "rareelite") then return end
-  if UnitIsDead(unit) then return end
+  if NS.Open(UnitIsDead(unit)) then return end
   local name = UnitName(unit)
   if not name or (issecretvalue and issecretvalue(name)) then return end
   local level = NS.Open(UnitLevel(unit))
@@ -846,7 +846,7 @@ local function onTaxiTaken(index)
 end
 
 local function checkTaxi()
-  local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+  local onTaxi = UnitOnTaxi and NS.Open(UnitOnTaxi("player"))
   if onTaxi and not flight.start and flight.pending and GetTime() - flight.pending < 15 then
     flight.start = GetTime()
     local key = (flight.from or "?") .. ">" .. (flight.to or "?")

@@ -214,7 +214,7 @@ local function transportTick()
   if not db() or not NS.Core then return end
   local p = NS.Core.PlayerPoint()
   local t = now()
-  local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+  local onTaxi = UnitOnTaxi and NS.Open(UnitOnTaxi("player"))
   -- Every route that leaves from a dock you're standing on (Orgrimmar's tower has two).
   local cands = {}
   if p and not onTaxi then
@@ -1066,7 +1066,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if key and a4 ~= UnitName("player") then addDeparture(key, tonumber(t), tonumber(ride)) end
   elseif event == "PLAYER_CONTROL_LOST" then
     C_Timer.After(1.5, function()
-      if UnitOnTaxi and UnitOnTaxi("player") and SwiftLevelerDB.gameOnFlights ~= false then
+      if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) and SwiftLevelerDB.gameOnFlights ~= false then
         msg("Long flight? Type |cffffd100/sl play|r for Wyvern Run" .. ((X.HasDoom and X.HasDoom()) and " or |cffffd100/sl freedoom|r for Freedoom Arcade." or "."))
       end
     end)

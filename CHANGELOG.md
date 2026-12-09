@@ -1,6 +1,9 @@
 # Next version (not released yet)
 
 ### Speed routes for every race
+- A quest giver's quests are handled together: talking to a giver checks everything they really offer you, and standing at one without getting a quest leaves all of their quests for now (it used to send you back to the same giver for the next one). A quest missed at two different levels is left out for good.
+- Skipping a quest that's in your log now lasts until your next level (it used to be for good, so quests in your log quietly stopped being guided). Old skips of quests in your log are lifted once, with a note in chat.
+- No more errors from values the game hides in combat (AFK, dead, taxi, attackable checks and quest tooltips).
 - A quest you already have is never offered again, also when the server has it under its own quest ID: it's matched by name, and the guide takes you straight to doing it.
 - Wisp: stays close in front of you when no walking route is known (no more flying through walls); walks indoors are no longer shortened through walls.
 - Quests are now suggested up to 2 levels above you (was 3), so no more red quests. Change it under Settings > Quests > "Quests above your level".

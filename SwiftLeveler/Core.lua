@@ -223,7 +223,7 @@ end
 -- Before a far trip: take a flight path or use the Hearthstone when that is faster.
 local function travelStep(step)
   if not NS.Travel or not step or not step.target or not state.pos then return nil end
-  if UnitOnTaxi and UnitOnTaxi("player") then return nil end
+  if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) then return nil end
   local secs, mode, info = NS.Travel.Best(state.pos, step.target.pt, state.speed)
   local mins = math.ceil(secs / 60)
   if mode == "fly" then
@@ -312,6 +312,7 @@ function Core.Replan(force)
   readPlayer()
   -- the same quest under another ID counts as in your log (never offered again)
   if P.LinkLog then P.LinkLog(state) end
+  if not state.skipsChecked and next(state.log) then state.skipsChecked = true Core.ExpireSkips() end
   state.pos = Core.PlayerPoint()
   if not state.pos then
     Core.steps = {}
@@ -616,6 +617,35 @@ function Core.ClearFocus()
   Core.Replan(true)
 end
 
+-- Skips of quests in your log last until your next level. Skips from before this rule (they
+-- never ended, so quests in the log were left out for good) end once, with a note.
+function Core.ExpireSkips()
+  local c = SwiftLevelerCharDB
+  if not c or not c.ignored then return end
+  local lvl = UnitLevel("player") or 1
+  local back = {}
+  for id, v in pairs(c.ignored) do
+    if type(v) == "number" and v < lvl then c.ignored[id] = nil back[#back + 1] = id end
+  end
+  if not c.skipsMigrated and next(state.log) then
+    c.skipsMigrated = true
+    -- quests already missed once count as one miss
+    c.notOfferedN = c.notOfferedN or {}
+    for id in pairs(c.notOffered or {}) do c.notOfferedN[id] = math.max(1, c.notOfferedN[id] or 0) end
+    for id, v in pairs(c.ignored) do
+      if v == true and state.log[id] then c.ignored[id] = nil back[#back + 1] = id end
+    end
+  end
+  if #back > 0 then
+    local names = {}
+    for _, id in ipairs(back) do
+      local e = state.log[id]
+      names[#names + 1] = "|cffffd100" .. ((e and e.title) or P.QuestName(id) or ("Quest " .. id)) .. "|r"
+    end
+    msg(("Back on the guide (you skipped them before): %s."):format(table.concat(names, ", ")))
+  end
+end
+
 function Core.UndoSkip()
   local id = Core.lastSkipped
   if not id or not SwiftLevelerCharDB.ignored[id] then msg("Nothing to undo.") return end
@@ -628,12 +658,66 @@ end
 
 -- You're at the quest giver but the quest isn't offered (a hidden requirement): drop it until
 -- you level up.
-function Core.NotOffered(id, why)
+-- The NPCs that start quest `id` (from the quest data).
+local function giversOf(id)
+  local sb = P.get(P.Entities(), id, "startedBy")
+  local out = {}
+  if type(sb) == "table" and type(sb[1]) == "table" then
+    for _, n in pairs(sb[1]) do if type(n) == "number" then out[n] = true end end
+  end
+  return out
+end
+Core.GiversOf = giversOf
+
+-- Every quest the guide could send you to at these NPCs (open for your level, not in your log,
+-- not done, not already marked).
+local function pendingFrom(npcs)
+  local out = {}
+  if not P.index or not next(npcs) then return out end
+  for _, e in ipairs(P.index) do
+    if P.IsAvailable(e, state) then
+      for n in pairs(giversOf(e.id)) do
+        if npcs[n] then out[#out + 1] = e.id break end
+      end
+    end
+  end
+  return out
+end
+Core.PendingFrom = pendingFrom
+
+function Core.NotOffered(id, why, quiet)
   if not id then return end
   SwiftLevelerCharDB.notOffered = SwiftLevelerCharDB.notOffered or {}
-  if SwiftLevelerCharDB.notOffered[id] then return end
-  SwiftLevelerCharDB.notOffered[id] = UnitLevel("player")
-  msg(("|cffffd100%s|r isn't offered to you yet%s. I'll try it again when you level up."):format(P.QuestName(id) or "That quest", why or ""))
+  if SwiftLevelerCharDB.notOffered[id] and SwiftLevelerCharDB.notOffered[id] >= UnitLevel("player") then return end
+  -- Missed once: try again next level. Missed at two different levels: the server doesn't have
+  -- it for you (some quests in the data never show up on this server), so it stays out for good.
+  local c = SwiftLevelerCharDB
+  c.notOfferedN = c.notOfferedN or {}
+  c.notOfferedN[id] = (c.notOfferedN[id] or 0) + 1
+  local forGood = c.notOfferedN[id] >= 2
+  c.notOffered[id] = forGood and 999 or UnitLevel("player")
+  if quiet then return forGood end
+  if forGood then
+    msg(("|cffffd100%s|r still isn't offered%s. It looks like this server doesn't have it for you, so I'll leave it out."):format(P.QuestName(id) or "That quest", why or ""))
+  else
+    msg(("|cffffd100%s|r isn't offered to you yet%s. I'll try it again when you level up."):format(P.QuestName(id) or "That quest", why or ""))
+  end
+  Core.current = nil
+  Core.Replan(true)
+end
+
+-- Several quests from one giver at once, with one message.
+function Core.NotOfferedMany(ids, why)
+  if #ids == 0 then return end
+  if #ids == 1 then return Core.NotOffered(ids[1], why) end
+  local names, gone = {}, 0
+  for _, id in ipairs(ids) do
+    if Core.NotOffered(id, why, true) then gone = gone + 1 end
+    names[#names + 1] = "|cffffd100" .. (P.QuestName(id) or ("Quest " .. id)) .. "|r"
+  end
+  msg(("Not offered to you%s: %s. %s"):format(why or "", table.concat(names, ", "),
+    gone == #ids and "This server doesn't seem to have them for you, so I'll leave them out."
+      or "I'll try them again when you level up."))
   Core.current = nil
   Core.Replan(true)
 end
@@ -652,7 +736,13 @@ local function checkPickupArrival()
     -- At the giver for 20 seconds without getting the quest: it isn't there for you (yet).
     if GetTime() - arrivedAt > 20 and not P.InLog(state, cur.id) and GetTime() - (Core.lastQuestWindow or 0) > 30 then
       arrivedAt, arrivedFor = nil, nil
-      Core.NotOffered(cur.id, (" here from %s (it may be gone, or want something done first). Moving on"):format(cur.target.label or "that giver"))
+      -- None of this giver's quests came your way: leave them all for now (not one by one,
+      -- which sent you back to the same giver for the next one).
+      local ids = pendingFrom(giversOf(cur.id))
+      local has = false
+      for _, id in ipairs(ids) do if id == cur.id then has = true end end
+      if not has then table.insert(ids, 1, cur.id) end
+      Core.NotOfferedMany(ids, (" by %s"):format(cur.target.label or "that giver"))
     end
   else
     arrivedAt, arrivedFor = nil, nil
@@ -662,28 +752,36 @@ Core.CheckPickupArrival = checkPickupArrival
 
 -- Talking to the giver: if the quest isn't in what they offer, it isn't available yet.
 function Core.CheckOffered(offeredIDs, offeredTitles)
-  local cur = Core.current
-  if not cur or cur.kind ~= "pickup" or not cur.id or not cur.target or not state.pos then return end
-  local d = P.dist(state.pos, cur.target.pt)
-  if not d or d > 12 then return end
-  -- Only judge the right quest giver.
+  -- Who you're talking to.
+  local npc
   local ok, guid = pcall(UnitGUID, "npc")
   if ok and guid and not (issecretvalue and issecretvalue(guid)) then
     local kind, _, _, _, _, npcID = strsplit("-", guid)
-    if kind == "Creature" then
-      local QDB = P.Entities()
-      local sb = P.get(QDB, cur.id, "startedBy")
-      local isGiver = false
-      if type(sb) == "table" and type(sb[1]) == "table" then
-        for _, n in pairs(sb[1]) do if n == tonumber(npcID) then isGiver = true end end
-      end
-      if not isGiver then return end
-    end
+    if kind == "Creature" then npc = tonumber(npcID) end
   end
-  if offeredIDs then for _, id in ipairs(offeredIDs) do if id == cur.id then return end end end
-  local name = P.QuestName(cur.id)
-  if offeredTitles and name then for _, t in ipairs(offeredTitles) do if t == name then return end end end
-  Core.NotOffered(cur.id, " by this quest giver")
+  local offered, titles = {}, {}
+  for _, id in ipairs(offeredIDs or {}) do offered[id] = true end
+  for _, t in ipairs(offeredTitles or {}) do titles[t] = true end
+  local function isOffered(id)
+    if offered[id] then return true end
+    local name = P.QuestName(id)
+    return name and titles[name] or false
+  end
+  local missing = {}
+  if npc then
+    -- What this giver really offers you, against everything the guide would send you here for.
+    for _, id in ipairs(pendingFrom({ [npc] = true })) do
+      if not isOffered(id) then missing[#missing + 1] = id end
+    end
+  else
+    -- Giver unknown (hidden in combat): judge only the step you came for, if you're at its spot.
+    local cur = Core.current
+    if not cur or cur.kind ~= "pickup" or not cur.id or not cur.target or not state.pos then return end
+    local d = P.dist(state.pos, cur.target.pt)
+    if not d or d > 12 then return end
+    if not isOffered(cur.id) then missing[1] = cur.id end
+  end
+  Core.NotOfferedMany(missing, " by this quest giver")
 end
 
 function Core.SkipCurrent()
@@ -714,7 +812,9 @@ function Core.SkipCurrent()
     Core.Replan(true)
     return
   end
-  SwiftLevelerCharDB.ignored[cur.id] = true
+  -- A quest you have: skipped until your next level (then it's guided again). One you don't
+  -- have yet: left out until you take it back.
+  SwiftLevelerCharDB.ignored[cur.id] = P.InLog(state, cur.id) and UnitLevel("player") or true
   Core.lastSkipped = cur.id
   if SwiftLevelerCharDB.focus == cur.id then SwiftLevelerCharDB.focus = nil end
   msg(("Skipping |cffffd100%s|r. Type |cffffd100/sl undo|r to take it back."):format(cur.name))
@@ -797,10 +897,13 @@ end
 
 function questEvents.GOSSIP_SHOW()
   if not C_GossipInfo then return end
-  local offered = {}
-  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do if q.questID then offered[#offered + 1] = q.questID end end
+  local offered, titles = {}, {}
+  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
+    if q.questID then offered[#offered + 1] = q.questID end
+    if q.title then titles[#titles + 1] = q.title end
+  end
   Core.lastQuestWindow = GetTime()
-  C_Timer.After(0.2, function() Core.CheckOffered(offered, nil) end)
+  C_Timer.After(0.2, function() Core.CheckOffered(offered, titles) end)
   if autoOK("autoTurnIn") then
     for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
       if q.isComplete and q.questID then
@@ -1002,7 +1105,7 @@ onEvent = (function(_, event, arg1, arg2)
     C_Timer.After(0.2, function() Core.Replan(true) end)
     C_Timer.After(1.2, function() dirtyLog = true Core.Replan(true) end)
   elseif event == "PLAYER_LEVEL_UP" then
-    C_Timer.After(1, function() Core.Replan(true) end)
+    C_Timer.After(1, function() Core.ExpireSkips() Core.Replan(true) end)
   else
     Core.Replan(false)
   end

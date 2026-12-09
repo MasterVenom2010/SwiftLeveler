@@ -1386,7 +1386,7 @@ function G.Update(elapsedTotal)
   elseif NS.Paths and NS.Paths.SPFActive() then why = "Shortest Path Forever is drawing the way. Turn off \"Walking route by Shortest Path Forever\" in /sl settings to use Swift Leveler's line"
   end
   -- On a flight path: nothing to steer, so the line and the arrow wait until you land.
-  local taxi = UnitOnTaxi and UnitOnTaxi("player") or false
+  local taxi = UnitOnTaxi and NS.Open(UnitOnTaxi("player")) or false
   if taxi ~= G.onTaxi then
     G.onTaxi = taxi
     if NS.UI and NS.UI.ApplyVisibility then NS.UI.ApplyVisibility() end

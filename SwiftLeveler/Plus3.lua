@@ -512,7 +512,7 @@ end
 ---------------------------------------------------------------------------------------------
 
 local function questMob(unit)
-  if not UnitExists(unit) or UnitIsPlayer(unit) or UnitIsDead(unit) or not UnitCanAttack("player", unit) then return false end
+  if not NS.Open(UnitExists(unit)) or NS.Open(UnitIsPlayer(unit)) or NS.Open(UnitIsDead(unit)) or not NS.Open(UnitCanAttack("player", unit)) then return false end
   if C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest then
     local ok, yes = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, unit)
     if ok then return yes end

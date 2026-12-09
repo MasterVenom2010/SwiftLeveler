@@ -118,9 +118,9 @@ end
 
 -- Time counts while you play (not while away; flights count toward your pace, not a zone's).
 local function tick(secs)
-  if UnitIsAFK and UnitIsAFK("player") then return end
-  if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then stats().secs = stats().secs + secs return end
-  if UnitOnTaxi and UnitOnTaxi("player") then
+  if UnitIsAFK and NS.Open(UnitIsAFK("player")) then return end
+  if UnitIsDeadOrGhost and NS.Open(UnitIsDeadOrGhost("player")) then stats().secs = stats().secs + secs return end
+  if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) then
     stats().secs = stats().secs + secs   -- flights count toward your pace, not a zone's
     return
   end

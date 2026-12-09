@@ -273,7 +273,7 @@ local function openMenu(e)
   local C = NS.Core
   local entries = {
     { "Follow this quest", function() C.Focus(e.id) end },
-    { "Skip it for now", function() SwiftLevelerCharDB.ignored[e.id] = true C.lastSkipped = e.id
+    { "Skip it for now", function() SwiftLevelerCharDB.ignored[e.id] = UnitLevel("player") C.lastSkipped = e.id
         if SwiftLevelerCharDB.focus == e.id then SwiftLevelerCharDB.focus = nil end
         C.msg(("Skipping |cffffd100%s|r. Type |cffffd100/sl undo|r to take it back."):format(e.name)) C.Replan(true) end },
     { "Open in quest log", function() openLog(e) end },

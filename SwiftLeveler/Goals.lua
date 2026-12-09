@@ -94,8 +94,8 @@ ev:RegisterEvent("TRAINER_SHOW")
 local counted = {}
 ev:SetScript("OnEvent", function(_, event, unit)
   if event == "UNIT_HEALTH" then
-    if unit ~= "target" or not UnitExists("target") or not UnitIsDead("target") or UnitIsPlayer("target") then return end
-    if UnitIsTapDenied and UnitIsTapDenied("target") then return end
+    if unit ~= "target" or not NS.Open(UnitExists("target")) or not NS.Open(UnitIsDead("target")) or NS.Open(UnitIsPlayer("target")) then return end
+    if UnitIsTapDenied and NS.Open(UnitIsTapDenied("target")) then return end
     local guid = UnitGUID("target")
     if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) or counted[guid] then return end
     counted[guid] = true

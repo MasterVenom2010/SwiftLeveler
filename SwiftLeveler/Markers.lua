@@ -118,7 +118,7 @@ local function tooltipObjective(unit)
   local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
   if not ok or not data or not data.lines then return nil end
   for _, line in ipairs(data.lines) do
-    if line.type == Enum.TooltipDataLineType.QuestObjective and line.completed == false then
+    if not isSecret(line.type) and line.type == Enum.TooltipDataLineType.QuestObjective and not isSecret(line.completed) and line.completed == false then
       local text = line.leftText
       if text and not isSecret(text) then
         return { kind = text:find("slain") and "kill" or "loot", progress = progressOf(text) }
@@ -257,12 +257,12 @@ end
 local function show(unit)
   release(unit)
   if not SwiftLevelerDB.markers then return end
-  if SwiftLevelerDB.giverMarker ~= false and not UnitCanAttack("player", unit) then
+  if SwiftLevelerDB.giverMarker ~= false and not NS.Open(UnitCanAttack("player", unit)) then
     local kind = isGiver(unit)
     if kind then showGiver(unit, kind) end
     return
   end
-  if not UnitCanAttack("player", unit) or UnitIsDead(unit) then return end
+  if not NS.Open(UnitCanAttack("player", unit)) or NS.Open(UnitIsDead(unit)) then return end
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
   if not plate then return end
   local npc = npcIDFor(unit)
@@ -435,7 +435,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     release(unit)
   elseif event == "UNIT_FLAGS" then
-    if unit and markers[unit] and UnitIsDead(unit) then release(unit) end
+    if unit and markers[unit] and NS.Open(UnitIsDead(unit)) then release(unit) end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if M.pendingFar then M.ApplyFar() end
     lastGiver = nil
