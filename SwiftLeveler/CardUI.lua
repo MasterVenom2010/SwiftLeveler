@@ -274,6 +274,10 @@ local function create()
   reload:SetPoint("RIGHT", more, "LEFT", -4, 0)
   reload:SetScript("OnClick", function() ReloadUI() end)
   frame.buttons = { close, guides, bug, more, reload }
+  -- keep the header buttons above the "pick a guide" area so they always take the click
+  for _, b in ipairs(frame.buttons) do
+    b:SetFrameLevel(math.max(b:GetFrameLevel(), (frame.pickGuide and frame.pickGuide:GetFrameLevel() or 0) + 3))
+  end
 
   -- open guides as tabs (Best route first), under the header
   frame.tabs = {}
