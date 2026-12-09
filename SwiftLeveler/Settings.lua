@@ -236,18 +236,18 @@ local EXTRA = {
   maxAbove = { kind = "slider", label = "Quests above your level", tip = "How many levels above you a quest can be and still be suggested. 2 keeps to yellow quests; 3 or 4 adds harder orange ones for more XP.", min = 0, max = 4, step = 1, fmt = function(v) return v == 0 and "Your level" or ("+%d"):format(v) end, after = replan },
   minXPPct = { kind = "slider", label = "Least XP for a worthy quest", tip = "A quest has to give at least this share of a level to be worth it.", min = 0, max = 20, step = 1, fmt = function(v) return ("%d%%"):format(v) end, after = replan },
   markerScale = { kind = "slider", label = "Marker size", min = 0.5, max = 2, step = 0.1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() if NS.Markers then NS.Markers.RefreshAll() end end },
-  scale = { kind = "slider", label = "Window size", tip = "The card window and the arrow. Settings has its own size in its ··· menu.", min = 0.6, max = 2, step = 0.05, default = 1,
+  scale = { kind = "slider", label = "Window size", tip = "The card window and the arrow. Settings has its own size in its ··· menu.", min = 0.6, max = 2, step = 0.05, default = 1.291,
     fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end,
     get = function() return NS.UI.WindowScale() end,
     after = function() SwiftLevelerDB.scaleSet = true NS.UI.ApplyScale() cardsRefresh() end },
-  cardOpacity = { kind = "slider", label = "Card background", tip = "How solid the cards are.", min = 0.2, max = 1, step = 0.05, default = 0.88, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = cardsRefresh, new = true },
+  cardOpacity = { kind = "slider", label = "Card background", tip = "How solid the cards are.", min = 0.2, max = 1, step = 0.05, default = 0.45, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = cardsRefresh, new = true },
   cardNext = { kind = "slider", label = "Next steps shown", min = 0, max = 3, step = 1, default = 3, after = cardsRefresh, new = true },
   cardLogRows = { kind = "slider", label = "Quests from your log shown", min = 0, max = 12, step = 1, default = 6, after = cardsRefresh, new = true },
   accent = { kind = "color", label = "Accent colour", tip = "Headers, switches, the selected page and the progress ring's default. All of it changes after /reload.", default = { 1, 0.82, 0.3 }, after = function() St.ApplyAccent() cardsRefresh() end, new = true },
   lineTilt = { kind = "slider", label = "Line height", tip = "Raise or lower the line if it floats or sinks into the ground.", min = -16, max = 24, step = 2, default = 0 },
   lineDist = { kind = "slider", label = "Line distance", tip = "How far ahead the line's points sit. Lower if the line runs ahead of where you walk.", min = 0.3, max = 1.6, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end },
-  opacity = { kind = "slider", label = "Opacity", min = 0.3, max = 1, step = 0.05, default = 1, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() NS.UI.UserPickedLook() end },
-  frameWidth = { kind = "slider", label = "Width", min = 280, max = 480, step = 20, default = 340, after = function() NS.UI.ApplyStyle() NS.UI.Update() end },
+  opacity = { kind = "slider", label = "Opacity", min = 0.3, max = 1, step = 0.05, default = 0.5, fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, after = function() NS.UI.UserPickedLook() end },
+  frameWidth = { kind = "slider", label = "Width", min = 280, max = 480, step = 20, default = 300, after = function() NS.UI.ApplyStyle() NS.UI.Update() end },
   textSize = { kind = "slider", label = "Text size", tip = "Every Swift Leveler window's text. Takes effect after /reload.", min = 0.85, max = 1.4, step = 0.05, default = 1,
     fmt = function(v) return ("%d%%"):format(v * 100 + 0.5) end, new = true },
   colors = { kind = "choice", label = "Colours", tip = "Colour-blind safe: step colours that stay apart with red-green colour blindness.",
@@ -262,8 +262,8 @@ local EXTRA = {
     { "Check", function() if NS.GroundLine then NS.GroundLine.ToggleCheck() end end } } },
 }
 -- Choices with more than four values show as a dropdown.
-local CHOICE_DEFAULT = { guide = "line", skin = "swift", scheme = "dusk", lineStyle = "arrows", wispDistance = "normal", layout = "cards",
-  windowStyle = "standard", font = "game", routeStyle = "fastest", trackerSize = "normal" }
+local CHOICE_DEFAULT = { guide = "line", skin = "blizzard", scheme = "graphite", lineStyle = "wisp", wispDistance = "normal", layout = "cards",
+  windowStyle = "transparent", font = "game", routeStyle = "fastest", trackerSize = "normal" }
 
 -- Where everything sits: page -> sections -> settings, in the order a player meets them.
 local LAYOUT = {

@@ -12,12 +12,12 @@ local defaults = {
   autoTurnIn = true,
   skipElite = true,
   worthyOnly = true,
-  minXPPct = 5,
+  minXPPct = 4,
   maxAbove = 2,
-  showArrow = true,
+  showArrow = false,
   blizzardPin = false,
   locked = false,
-  scale = 1,
+  scale = 1.291,
   markers = true,
   guide = "line",
   markerScale = 1,
@@ -57,9 +57,9 @@ local defaults = {
   declineInvites = false,
   declineDuels = false,
   declineGuild = false,
-  skin = "swift",
-  scheme = "dusk",
-  opacity = 1,
+  skin = "blizzard",
+  scheme = "graphite",
+  opacity = 0.5,
   learnPaths = true,
   usePaths = true,
   useSPF = false,
@@ -79,11 +79,11 @@ local defaults = {
   showBorder = true,
   showHeader = true,
   guideTabs = true,
-  windowStyle = "standard",
+  windowStyle = "transparent",
   layout = "cards",
-  frameWidth = 340,
+  frameWidth = 300,
   font = "game",
-  lineStyle = "arrows",
+  lineStyle = "wisp",
   wispDistance = "normal",
   usePolestarNav = true,
   lineEta = true,
@@ -94,10 +94,10 @@ local defaults = {
   localNames = true,
   gameOnFlights = true,
   bagGlow = true,
-  tracker = false,
+  tracker = true,
   zoneBanner = true,
   autoRoute = true,
-  gearSource = "auto",
+  gearSource = "flb",
   getFlightPaths = true,
   restock = true,
   xpBarMark = true,
@@ -113,8 +113,11 @@ local defaults = {
   objectiveFlash = true,
   suggestDrop = true,
   autoDrop = false,
-  followEUI = true,
+  followEUI = false,
   revealMap = false,
+  hubLoops = true,
+  cardOpacity = 0.45,
+  showRewards = true,
 }
 
 local ready = false
@@ -1141,6 +1144,12 @@ onEvent = (function(_, event, arg1, arg2)
     SwiftLevelerDB = SwiftLevelerDB or {}
     for k, v in pairs(defaults) do
       if SwiftLevelerDB[k] == nil then SwiftLevelerDB[k] = v end
+    end
+    -- 2.9.0: everyone starts from the author's own settings once (change them again any time).
+    if not SwiftLevelerDB.preset290 then
+      for k, v in pairs({ followEUI = false, frameWidth = 300, gearSource = "flb", hubLoops = true, lineStyle = "wisp", minXPPct = 4, opacity = 0.5, scale = 1.291, scheme = "graphite", showArrow = false, skin = "blizzard", tracker = true, windowStyle = "transparent", cardOpacity = 0.45, showRewards = true }) do SwiftLevelerDB[k] = v end
+      SwiftLevelerDB.scaleSet = true
+      SwiftLevelerDB.preset290 = true
     end
     -- 1.4.3: the game's waypoint pin is off by default; switch it off for existing settings once.
     if not SwiftLevelerDB.pinOff143 then

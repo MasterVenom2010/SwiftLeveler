@@ -25,7 +25,7 @@ local St = NS.Style
 local GOLD, GREEN, DIM = St.GOLD, St.GREEN, St.DIM
 local CARD_BG = { 0.07, 0.08, 0.12, 0.88 }
 local TABS_H = 24
-local function opacity() return (SwiftLevelerDB and SwiftLevelerDB.cardOpacity) or 0.88 end
+local function opacity() return (SwiftLevelerDB and SwiftLevelerDB.cardOpacity) or 0.45 end
 local function nextCount() local v = SwiftLevelerDB and SwiftLevelerDB.cardNext if v == nil then v = 3 end return v end
 local function logCount() local v = SwiftLevelerDB and SwiftLevelerDB.cardLogRows if v == nil then v = 6 end return v end
 
