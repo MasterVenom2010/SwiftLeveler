@@ -740,7 +740,13 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
         if W0.away then away = cosA < 0.7 else away = cosA < 0.5 end
       end
     end
-    local LEAD, MINLEAD = away and 15 or 12, 6
+    -- How far ahead: about 1.4 seconds of travel at your speed (on foot ~10 yd, mounted up to
+    -- 18 yd), a little further when you're facing away. Standing still counts as walking pace.
+    local okS, spd = pcall(GetUnitSpeed or function() return 0 end, "player")
+    spd = okS and NS.Open(spd) or 0
+    if type(spd) ~= "number" or spd < 7 then spd = 7 end
+    local LEAD = math.max(10, math.min(18, spd * 1.4)) + (away and 3 or 0)
+    local MINLEAD = 6
     if indoors then LEAD, MINLEAD = straight and 3.5 or 7.5, 3 end
     local LINK = indoors and 3.5 or LEAD
     local now = t
@@ -776,6 +782,15 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       W_.lead = W_.lead + (LEAD - W_.lead) * (1 - math.exp(-dt / 0.3))
       W_.lead = math.max(MINLEAD, W_.lead)
       local sv = math.min(len, base + W_.lead)
+      -- At a bend, it waits at the corner (2 yd into the new direction) instead of already being
+      -- round it off to the side, and moves on once you're at the corner. turns are the places
+      -- the walk bends more than ~35 degrees.
+      for _, tn in ipairs(turns or {}) do
+        if not tn.stop and tn.s > base + 3 then
+          if tn.s + 2 < sv then sv = math.max(base + MINLEAD * 0.5, tn.s + 2) W_.atTurn = true else W_.atTurn = false end
+          break
+        end
+      end
       tx, ty = onWalk(sv)
     end
     -- a very short glide only when it switches between the link and the walk (no corner cutting:

@@ -142,7 +142,7 @@ end
 -- face the stop
 do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) GetPlayerFacing = function() return a end end
 local d, dot = check("outdoors", false)
-assert(d >= 11, "outdoors the wisp sits too close: " .. d)
+assert(d >= 9.5, "outdoors the wisp sits too close: " .. d)
 assert(not G.wispAt.away, "seen as facing away while facing it")
 assert(dot > 0.7, "outdoors the wisp isn't ahead toward the stop")
 local d2 = check("indoors", true)
@@ -162,5 +162,33 @@ assert(dot3 > 0.9, "off the line, the wisp points sideways (" .. dot3 .. ")")
 do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) + math.pi GetPlayerFacing = function() return a end end
 local d4 = check("facing away", false)
 assert(G.wispAt.away, "facing away not noticed")
-assert(d4 >= 14, "facing away: not further out (" .. d4 .. ")")
+assert(d4 >= 12.5, "facing away: not further out (" .. d4 .. ")")
+-- a walk that bends: 6 yd straight on, then a right angle. The wisp waits at the corner.
+do
+  local h = C.PlayerPoint()
+  local vx, vy = tgt.x - h.x, tgt.y - h.y
+  local L = math.sqrt(vx * vx + vy * vy) local ux, uy = vx / L, vy / L
+  local corner = { c = h.c, x = h.x + ux * 6, y = h.y + uy * 6 }
+  local px2, py2 = -uy, ux
+  local route = { { c = h.c, x = h.x, y = h.y }, corner, { c = h.c, x = corner.x + px2 * 40, y = corner.y + py2 * 40 } }
+  NS2.Paths.Route = function() return route end
+  NS2.Paths.RouteKind = function() return "full" end
+  NS2.Paths.Untangle = function(r) return r end
+  local a = math.atan2(uy, ux) GetPlayerFacing = function() return a end
+  for i = 1, 40 do now = now + 0.05 G.Update(now) end
+  local w = G.wispAt
+  local dc = math.sqrt((w.x - corner.x) ^ 2 + (w.y - corner.y) ^ 2)
+  local along = (w.x - corner.x) * px2 + (w.y - corner.y) * py2
+  print(("bend: wisp %.1f yd from the corner, %.1f yd into the new way"):format(dc, along))
+  assert(dc <= 3 and along > 1, "the wisp doesn't wait at the corner")
+  -- you reach the corner: it moves on down the new way
+  local cx, cy = corner.x, corner.y
+  C.PlayerPoint = function() return { c = h.c, x = cx, y = cy, m = h.m, mx = h.mx, my = h.my } end
+  NS2.Core.LivePos = C.PlayerPoint
+  for i = 1, 40 do now = now + 0.05 G.Update(now) end
+  local w2 = G.wispAt
+  local along2 = (w2.x - corner.x) * px2 + (w2.y - corner.y) * py2
+  print(("at the corner: wisp %.1f yd down the new way"):format(along2))
+  assert(along2 >= 8, "didn't move on after the corner")
+end
 print("SMOKE47 OK")

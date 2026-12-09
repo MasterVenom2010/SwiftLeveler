@@ -833,6 +833,19 @@ function P.Plan(st)
         local worth = s.xp + (s.chain or 0) * 0.7
         local sc = (s.xp + (s.chain or 0) * 0.5) / max(5, s.cost)
         if worth < minXP or sc < median * 0.5 then keep = false end
+      elseif s.kind == "do" then
+        -- Quests already in your log are judged too: one you've outlevelled (gray or nearly,
+        -- its XP cut by the game) isn't worth walking to. Its kills count, and so does a chain
+        -- it opens.
+        local worth = (s.xp or 0) + (s.killXP or 0) + (P.ChainXP and P.ChainXP(s.id, st.level) or 0) * 0.7
+        local qLevel = get(QDB, s.id, "questLevel")
+        local gray = qLevel and st.trivialRange and qLevel < st.level - st.trivialRange
+        if gray or worth < minXP then keep = false s.lowValue = true end
+      elseif s.kind == "turnin" then
+        -- A hand-in is quick: kept unless it's worth very little and out of the way.
+        local qLevel = get(QDB, s.id, "questLevel")
+        local gray = qLevel and st.trivialRange and qLevel < st.level - st.trivialRange
+        if (s.xp or 0) < minXP * 0.3 and (gray or (s.dist or 0) > 400) then keep = false s.lowValue = true end
       end
       if keep then kept[#kept + 1] = s end
     end
