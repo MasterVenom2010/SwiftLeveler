@@ -1049,6 +1049,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
   elseif event == "UPDATE_MOUSEOVER_UNIT" then
     learnUnit("mouseover")
   elseif event == "QUEST_DATA_LOAD_RESULT" then
+    if a1 and NS.Core.QuestLoaded then NS.Core.QuestLoaded(a1, a2) end
     if a2 and a1 and C_QuestLog.GetTitleForQuestID then
       local ok, title = pcall(C_QuestLog.GetTitleForQuestID, a1)
       if ok and title then X.Learn("q", a1, title) end

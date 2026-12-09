@@ -160,4 +160,19 @@ C.current = { kind = "pickup", id = 79092, name = "x", target = sp[1] }
 st.pos = sp[1].pt
 C.CheckPickupArrival()
 for _, id in ipairs({78142, 78147, 79092}) do assert(SwiftLevelerCharDB.notOffered[id], "walk-away: not marked " .. id) end
+-- the game says a quest doesn't exist: left out without a visit
+SwiftLevelerCharDB.notOffered, SwiftLevelerCharDB.notOfferedN = {}, {}
+local requested = {}
+C_QuestLog.RequestLoadQuestByID = function(id) requested[id] = true end
+now = now + 5; C.Replan(true)
+C.VerifyPickups({ { kind = "pickup", id = 79092 }, { kind = "pickup", id = 78142 } })
+assert(requested[79092] and requested[78142], "not asked")
+C.QuestLoaded(79092, false)
+C.QuestLoaded(78142, true)
+assert(SwiftLevelerCharDB.notOffered[79092] == 999, "missing quest not left out")
+assert(not SwiftLevelerCharDB.notOffered[78142], "existing quest left out")
+-- asked once only
+requested = {}
+C.VerifyPickups({ { kind = "pickup", id = 78142 } })
+assert(not requested[78142], "asked twice")
 print("SMOKE45 OK")

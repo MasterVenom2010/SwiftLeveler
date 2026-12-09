@@ -510,6 +510,7 @@ function Core.Replan(force)
   if tr then table.insert(steps, 1, tr) end
   Core.steps = steps
   if NS.Plus then NS.Plus.Want(steps) end
+  Core.VerifyPickups(steps)
   local first = steps[1]
   if not cur or not first or cur.kind ~= first.kind or cur.id ~= first.id or (cur.target and cur.target.pt) ~= (first.target and first.target.pt) then
     Core.current = first
@@ -705,6 +706,41 @@ function Core.NotOffered(id, why, quiet)
   Core.current = nil
   Core.Replan(true)
 end
+
+-- Ask the game whether the quests we'd send you to pick up exist on this server at all. The
+-- quest data comes from other versions of the game (Season of Discovery and others), and some of
+-- its quests aren't on this server. The answer comes back as QUEST_DATA_LOAD_RESULT (Plus.lua
+-- passes it to Core.QuestLoaded). A quest the game says it doesn't have is left out, so you're
+-- never sent to a giver for it.
+local asked, known = {}, {}
+function Core.VerifyPickups(steps)
+  if not (C_QuestLog and C_QuestLog.RequestLoadQuestByID) then return end
+  local n = 0
+  for _, s in ipairs(steps or {}) do
+    if s.kind == "pickup" and s.id and known[s.id] == nil and not asked[s.id] then
+      asked[s.id] = GetTime()
+      pcall(C_QuestLog.RequestLoadQuestByID, s.id)
+      n = n + 1
+      if n >= 8 then break end
+    end
+  end
+end
+function Core.QuestLoaded(id, success)
+  if not asked[id] then return end
+  asked[id] = nil
+  known[id] = success and true or false
+  if success then return end
+  -- The game has no such quest: out for good, without a trip to the giver.
+  local c = SwiftLevelerCharDB
+  c.notOffered = c.notOffered or {}
+  c.notOfferedN = c.notOfferedN or {}
+  c.notOffered[id], c.notOfferedN[id] = 999, 2
+  msg(("|cffffd100%s|r isn't on this server, so I've left it out."):format(P.QuestName(id) or ("Quest " .. id)))
+  local cur = Core.current
+  if cur and cur.id == id then Core.current = nil end
+  Core.Replan(true)
+end
+Core._questKnown = known
 
 -- Several quests from one giver at once, with one message.
 function Core.NotOfferedMany(ids, why)
