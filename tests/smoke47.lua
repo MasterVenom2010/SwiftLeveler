@@ -139,6 +139,25 @@ local function check(label, indoors)
   print(label, ("wisp %.1f yd away, toward the stop: %.2f"):format(d, dot))
   return d, dot
 end
+-- in front of you (default): always straight ahead of the character, sparks show the way
+local function facingDot()
+  local h = C.PlayerPoint() local w = G.wispAt
+  local f = GetPlayerFacing()
+  local dx, dy = w.x - h.x, w.y - h.y
+  return (dx * math.cos(f) + dy * math.sin(f)) / math.sqrt(dx * dx + dy * dy), math.sqrt(dx * dx + dy * dy)
+end
+do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) GetPlayerFacing = function() return a end end
+check("front, facing the stop", false)
+local fd, fdist = facingDot()
+assert(fd > 0.98 and fdist > 8, "not in front of you")
+assert(G.wispAt.front and G.wispAt.onTrack > 0.95, "facing the stop not seen as on track")
+do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) + 1.6 GetPlayerFacing = function() return a end end
+check("front, facing sideways", false)
+local fd2 = facingDot()
+assert(fd2 > 0.98, "turned: no longer in front of you (" .. fd2 .. ")")
+assert(G.wispAt.onTrack < 0.2, "turned away not noticed")
+-- on the route (setting on): the earlier behaviour
+SwiftLevelerDB.wispOnRoute = true
 -- face the stop
 do local h = C.PlayerPoint() local a = math.atan2(tgt.y - h.y, tgt.x - h.x) GetPlayerFacing = function() return a end end
 local d, dot = check("outdoors", false)
