@@ -351,6 +351,9 @@ function Core.Replan(force)
     return
   end
   lastPlan = now
+  -- Polestar's own engine leads the way (EngineBridge.lua): it picks the guide and the step.
+  local engineOn = NS.EngineBridge and NS.EngineBridge.On() or false
+  if engineOn and NS.EngineBridge.Hook then NS.EngineBridge.Hook() end
   if dirtyDone then readCompleted(); dirtyDone = false end
   if dirtyLog then
     readLog(); dirtyLog = false
@@ -363,7 +366,7 @@ function Core.Replan(force)
   if P.LinkLog then P.LinkLog(state) end
   if not state.skipsChecked and next(state.log) then state.skipsChecked = true Core.ExpireSkips() end
   -- on the right Polestar guide for your level and quests (unless you picked one yourself)
-  if NS.PolestarGuides and NS.PolestarGuides.CatchUp then
+  if not engineOn and NS.PolestarGuides and NS.PolestarGuides.CatchUp then
     local okC, errC = pcall(NS.PolestarGuides.CatchUp, state)
     if not okC then
       -- say it once, don't fail silently
@@ -374,7 +377,7 @@ function Core.Replan(force)
   state.pos = Core.PlayerPoint()
   -- Inside a dungeon: its quests and objectives take over until you leave (also when the game
   -- gives no position in there).
-  if Core.PlanDungeonInside() then return end
+  if not engineOn and Core.PlanDungeonInside() then return end
   if not state.pos then
     Core.steps = {}
     NS.UI.Update()
@@ -443,8 +446,20 @@ function Core.Replan(force)
       return
     end
   end
+  -- The engine's step (as in Polestar).
+  if engineOn then
+    local okB, list = pcall(NS.EngineBridge.Steps, state)
+    if okB and list then
+      steps = list
+      state.worthy = NS.EngineBridge.Worthy()
+      Core.guideName = NS.EngineBridge.Label()
+    elseif not okB and Core.engineError ~= list then
+      Core.engineError = list
+      msg("Guide engine error: " .. tostring(list))
+    end
+  end
   -- A fixed route (Routes.lua), followed step by step.
-  if cdb.route and not cdb.dungeon and NS.Routes then
+  if not engineOn and cdb.route and not cdb.dungeon and NS.Routes then
     local route = SwiftLevelerDB.routes and SwiftLevelerDB.routes[cdb.route.key]
     if not route then
       cdb.route = nil
@@ -466,7 +481,7 @@ function Core.Replan(force)
     end
   end
   -- A guide picked in the hub (class quests, a reputation, an attunement).
-  if cdb.guideList and not cdb.dungeon and not steps then
+  if not engineOn and cdb.guideList and not cdb.dungeon and not steps then
     local list, later = P.PlanList(state, cdb.guideList.ids, cdb.guideList.name)
     if #list == 0 then
       local allDone = true
@@ -482,7 +497,7 @@ function Core.Replan(force)
       Core.guideName = cdb.guideList.name
     end
   end
-  if not cdb.guideList and not cdb.route then Core.guideName = nil end
+  if not engineOn and not cdb.guideList and not cdb.route then Core.guideName = nil end
   local dungeonID = SwiftLevelerCharDB.dungeon
   local dungeon = dungeonID and P.GetDungeon(dungeonID)
   if dungeonID and not dungeon then SwiftLevelerCharDB.dungeon = nil end
@@ -507,7 +522,7 @@ function Core.Replan(force)
   -- A quest the player picked in the quest log overrides the planner until it's turned in.
   local cur = Core.current
   local focus = SwiftLevelerCharDB.focus
-  if dungeon then focus = nil end
+  if dungeon or engineOn then focus = nil end
   if focus and not state.log[focus] then
     SwiftLevelerCharDB.focus = nil
     if state.done[focus] then
@@ -567,11 +582,11 @@ function Core.Replan(force)
       table.insert(steps, sp.soft and math.min(2, #steps + 1) or 1, sp)
     end
   end
-  local tr = (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
+  local tr = not engineOn and (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
   if tr then table.insert(steps, 1, tr) end
   Core.steps = steps
   if NS.Plus then NS.Plus.Want(steps) end
-  Core.VerifyPickups(steps)
+  if not engineOn then Core.VerifyPickups(steps) end
   -- quests in your log held back as too high: say so once each
   Core.heldSaid = Core.heldSaid or {}
   for _, h in ipairs(state.heldHigh or {}) do
@@ -898,6 +913,15 @@ end
 function Core.SkipCurrent()
   local cur = Core.current
   if not cur then msg("Nothing to skip.") return end
+  -- following the guide engine: skip its step, as Polestar's Skip does
+  if cur.engineStep and NS.EngineBridge and NS.EngineBridge.On() then
+    local Eng = SwiftLevelerEngineNS.Engine
+    local ok = pcall(Eng.Skip)
+    Core.current = nil
+    Core.Replan(true)
+    if ok then msg("Skipped this step.") end
+    return
+  end
   if not cur.id then
     -- Not a quest: training, repairs, travel or zone suggestions are snoozed for this session.
     local cp = SwiftLevelerCharDB.point
@@ -1379,6 +1403,15 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "session" then
     local n = tonumber(arg)
     if n and n >= 5 then NS.Session.Start(math.floor(n)) elseif NS.Session.Left() then NS.Session.Stop() else NS.Session.AskStart() end
+  elseif cmd == "engine" then
+    -- /sl engine on|off: follow the built-in guide engine (as Polestar) or Swift Leveler's own planner
+    if arg == "off" then SwiftLevelerDB.engine = false elseif arg == "on" then SwiftLevelerDB.engine = nil end
+    msg("Guide engine: " .. ((NS.EngineBridge and NS.EngineBridge.On()) and "on" or "off") .. ".")
+    Core.current = nil
+    Core.Replan(true)
+  elseif cmd == "enginedebug" then
+    local ens = SwiftLevelerEngineNS
+    if ens then ens.verbose = not ens.verbose msg("Engine messages: " .. (ens.verbose and "on" or "off") .. ".") end
   elseif NS.PolestarGuides and (cmd == "polestar" or (cmd == "guide" and (arg == "" or arg == "fix" or arg == "status"))) then
     -- what the Polestar guide sees and decides; "/sl guide fix" moves you to the guide for your level
     if arg == "fix" then NS.PolestarGuides.Auto() end

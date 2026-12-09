@@ -160,6 +160,7 @@ end
 
 -- What the first tab and the "back" buttons say: the guide you're in (or the one for your level).
 function PG.CurrentLabel()
+  if NS.EngineBridge and NS.EngineBridge.On() then local Eng = SwiftLevelerEngineNS.Engine return NS.EngineBridge.GuideLabel(Eng.GetGuide()) end
   local route, _, on, i = PG.Current()
   if not route then return nil end
   if not on then
@@ -283,6 +284,7 @@ end
 
 -- Back to automatic: the guide for your level, moving on by itself again.
 function PG.Auto()
+  if NS.EngineBridge and NS.EngineBridge.On() then local Eng = SwiftLevelerEngineNS.Engine local id = Eng.StartingGuide() if id then NS.EngineBridge.SetGuide(id) end return end
   local c = SwiftLevelerCharDB
   c.polestarPinned = nil
   c.polestarAt = nil
@@ -291,6 +293,7 @@ end
 
 -- The guide menu: automatic, the guides either side of yours, and every guide by folder.
 function PG.MenuItems()
+  if NS.EngineBridge and NS.EngineBridge.On() then return NS.EngineBridge.MenuItems() end
   local route, _, on, i = PG.Current()
   if not route then return { { text = "No leveling route for your character", disabled = true } } end
   local c = SwiftLevelerCharDB
@@ -330,11 +333,13 @@ function PG.MenuItems()
 end
 
 function PG.ShowMenu(anchor)
+  if NS.EngineBridge and NS.EngineBridge.On() then return NS.EngineBridge.ShowMenu(anchor) end
   if NS.Style and NS.Style.Menu then NS.Style.Menu(anchor, PG.MenuItems()) end
 end
 
 -- /sl guide: what the guide sees and decides, to check it in the game.
 function PG.Status()
+  if NS.EngineBridge and NS.EngineBridge.On() then return NS.EngineBridge.Status() end
   local out = {}
   local function add(t) out[#out + 1] = t end
   local route, key, on, i = PG.Current()

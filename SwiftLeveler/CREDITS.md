@@ -1,5 +1,11 @@
 # Swift Leveler: credits
 
+- **Guide engine and leveling guides**: `Engine/` is Polestar's own guide engine and guide
+  packs (Polestar 0.4.5, (c) The Polestar authors, https://github.com/fitzforge/polestar,
+  GPL-3.0-only), copied by `tools/engine_import/vendor.py` with only its namespace, saved
+  variables and global names changed so it runs inside Swift Leveler next to a Polestar
+  install. The guides' data notices are in `LICENSE-POLESTAR-DATA`. Polestar's walking legs
+  (made on Leffe's navigation maps under a permission given to Polestar's author) are left out.
 - **Quest, NPC, object and item data**: QuestieDB (a separate addon, required).
 - **Walking routes**: the router and walking maps in `SwiftLeveler_Nav`,
   `SwiftLeveler_Nav_EK` and `SwiftLeveler_Nav_Kalimdor` are a lightly renamed copy of

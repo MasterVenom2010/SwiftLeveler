@@ -10,8 +10,46 @@
 ## X-License: GPL-3.0-only
 ## X-Website: https://github.com/MasterVenom2010/SwiftLeveler
 ## OptionalDeps: QuestieDB, EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
-## SavedVariables: SwiftLevelerDB
-## SavedVariablesPerCharacter: SwiftLevelerCharDB
+## SavedVariables: SwiftLevelerDB, SwiftLevelerEngineDB, SwiftLevelerEngineLanguage
+## SavedVariablesPerCharacter: SwiftLevelerCharDB, SwiftLevelerEngineCharDB
+
+# Polestar's guide engine and guides (GPL-3.0-only, see LICENSE-POLESTAR)
+Engine\Boot.lua
+Engine\Engine_Init.lua
+Engine\Engine_Compat.lua
+Engine\Engine_Data.lua
+Engine\Engine_LuaChunks.lua
+Engine\Engine_Names.lua
+Engine\Engine_Hooks.lua
+Engine\Engine_GuideTexts.lua
+Engine\Engine_Locale.lua
+Engine\Engine_Profiles.lua
+Engine\Engine_Guides.lua
+Engine\Engine_LegacySteps.lua
+Engine\Engine_Levels.lua
+Engine\Engine_Import.lua
+Engine\Engine_Search.lua
+Engine\Engine_FieldRoute.lua
+Engine\Engine_Engine.lua
+Engine\Engine_Materials.lua
+Engine\Engine_KindCraft.lua
+Engine\Engine_Gather.lua
+Engine\Engine_GatherData.lua
+Engine\Engine_NodeData.lua
+Engine\Engine_RoutePlan.lua
+Engine\Engine_ClassTrainers.lua
+Engine\Engine_ClassQuestList.lua
+Engine\Engine_RouteLevels.lua
+Engine\Engine_ProfessionTrainers.lua
+Engine\Engine_Closes.lua
+Engine\Engine_Unlocks.lua
+Engine\Engine_Pause.lua
+Engine\Engine_KindDungeon.lua
+Engine\Guides_Pack.lua
+Engine\Guides_MapFrames.lua
+Engine\Guides_Guides.lua
+Engine\Guides_Horde.lua
+Engine\Guides_Alliance.lua
 
 Locale.lua
 LocaleUI.lua
@@ -49,6 +87,7 @@ Plus2.lua
 Plus3.lua
 PolestarGuideData.lua
 PolestarGuides.lua
+EngineBridge.lua
 SpeedRoutes.lua
 Plus4.lua
 GuideImport.lua

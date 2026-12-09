@@ -61,9 +61,23 @@ function builders.guides()
   -- each guide by its title and levels ("Tirisfal Glades (1-13)"). Click one to follow the
   -- route from its start.
   local PG = NS.PolestarGuides
-  local route, _, on, at = PG and PG.Current()
+  local EB = NS.EngineBridge
+  if EB and EB.On() then
+    local cur = SwiftLevelerEngineNS.Engine.GetGuide()
+    for _, folder in ipairs(EB.Folders()) do
+      items[#items + 1] = { header = folder.label }
+      for _, h in ipairs(folder.guides) do
+        local here = cur and cur.id == h.id
+        items[#items + 1] = { text = GOLD .. EB.GuideLabel(h) .. "|r", right = here and ON or nil,
+          tip = "Click to follow this guide.",
+          onClick = function() EB.SetGuide(h.id) H.Refresh() end }
+      end
+    end
+  end
+  local route, _, on, at
+  if PG and not (EB and EB.On()) then route, _, on, at = PG.Current() end
   local curSec = on and PG.SectionAt(route, at)
-  for _, folder in ipairs(PG and PG.Folders() or {}) do
+  for _, folder in ipairs((PG and not (EB and EB.On())) and PG.Folders() or {}) do
     items[#items + 1] = { header = folder.label }
     for _, sec in ipairs(folder.guides) do
       local here = curSec and curSec.i == sec.i
@@ -561,7 +575,8 @@ function builders.home()
   items[#items + 1] = { header = L("Suggested for you") }
   do
     local PG = NS.PolestarGuides
-    local proute, _, pon = PG and PG.Current()
+    local proute, pon
+    if PG and not (NS.EngineBridge and NS.EngineBridge.On()) then proute, _, pon = PG.Current() end
     if proute and not pon then
       items[#items + 1] = { text = GOLD .. (PG.CurrentLabel() or "Leveling route") .. "|r", right = GRAY .. "Guide for your level|r",
         tip = "Leveling route, from the guide for your level.",
