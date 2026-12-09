@@ -422,7 +422,21 @@ function S.Menu(anchor, items, where)
     y = y + h
   end
   for i = #items + 1, #menu.rows do menu.rows[i]:Hide() end
-  menu:SetSize(MENU_W, y + 6)
+  -- Wide enough that every label shows in full (no "..." cut-off).
+  local w = MENU_W
+  for i, it in ipairs(items) do
+    local r = menu.rows[i]
+    if not it.divider and r.text.GetUnboundedStringWidth then
+      local tw = (r.text:GetUnboundedStringWidth() or 0) + ((it.icon and not it.header) and 32 or 10)
+        + ((it.submenu or it.checked ~= nil or it.right) and 28 or 12) + 12
+      if tw > w then w = tw end
+    elseif not it.divider and r.text.GetStringWidth then
+      local tw = (r.text:GetStringWidth() or 0) + 70
+      if tw > w then w = tw end
+    end
+  end
+  w = math.min(math.ceil(w), 560)
+  menu:SetSize(w, y + 6)
   menu:ClearAllPoints()
   if where == "right" then menu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 6, 0)
   else menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4) end

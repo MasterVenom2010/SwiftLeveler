@@ -592,6 +592,19 @@ function C.Refresh()
   if left then top = top .. ("  ·  %s"):format(left > 0 and (St.T("%d MIN LEFT")):format(math.ceil(left / 60)) or St.T("TIME TO STOP")) end
   frame.route:SetText(top)
   frame.section:SetText(sec or "")
+  -- Shrink the guide name until it fits in full (no "..." cut-off).
+  do
+    local fs = frame.section
+    local f, _, flags = fs:GetFont()
+    local base = math.floor(14 * St.TextScale() + 0.5)
+    local avail = (fs.GetWidth and fs:GetWidth()) or 0
+    if f and avail > 0 then
+      local size = base
+      fs:SetFont(f, size, flags)
+      local function w() return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0 end
+      while size > 9 and w() > avail do size = size - 1 fs:SetFont(f, size, flags) end
+    end
+  end
 
   local now = frame.now
   if status or not info then
