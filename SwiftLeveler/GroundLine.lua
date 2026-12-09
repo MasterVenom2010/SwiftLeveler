@@ -778,19 +778,10 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       local sv = math.min(len, base + W_.lead)
       tx, ty = onWalk(sv)
     end
-    -- In front of you (the default): it sits straight ahead of your character, 9 yd out, wherever
-    -- you face; the way to go is shown by sparks streaming out of it (below). rx, ry is where the
-    -- route wants you to head.
-    local front = SwiftLevelerDB.wispOnRoute ~= true
-    local rx, ry = tx, ty
-    if front then
-      local F = indoors and 5 or 9
-      tx, ty = here.x + ch * F, here.y + sh * F
-    end
     -- a very short glide only when it switches between the link and the walk (no corner cutting:
     -- the glide is ~0.1 s, far shorter than the time to walk past a corner)
     if W_.x and ((W_.x - tx) ^ 2 + (W_.y - ty) ^ 2) < 400 then
-      local e = 1 - math.exp(-dt / (front and 0.08 or 0.06))
+      local e = 1 - math.exp(-dt / 0.06)
       W_.x, W_.y = W_.x + (tx - W_.x) * e, W_.y + (ty - W_.y) * e
     else
       W_.x, W_.y = tx, ty
@@ -814,36 +805,8 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       if #W_.trail > 5 then table.remove(W_.trail) end
     end
     local WARM = { 1, 0.86, 0.5 }
-    -- In front of you: how far the way to go turns from where you face (1 = straight ahead).
-    local onTrack = 1
-    if front then
-      local vx, vy = rx - here.x, ry - here.y
-      local L = math.sqrt(vx * vx + vy * vy)
-      if L > 0.5 then onTrack = (vx * ch + vy * sh) / L end
-      G.wispAt = { x = W_.x, y = W_.y, lead = W_.lead, away = onTrack < 0.9, front = true, onTrack = onTrack, rx = rx, ry = ry }
-    end
-    if front and onTrack < 0.95 and not calm then
-      -- sparks stream out of the wisp the way to go (further and brighter the more you must turn)
-      local vx, vy = rx - here.x, ry - here.y
-      local L = math.max(0.01, math.sqrt(vx * vx + vy * vy))
-      local ux, uy = vx / L, vy / L
-      local reach = 4 + 6 * math.min(1, (1 - onTrack))
-      for i = 0, 4 do
-        local f = ((now * 1.1) + i / 5) % 1
-        local fx, fy = W_.x + ux * reach * f, W_.y + uy * reach * f
-        local sx, sy, scale = spot({ c = here.c, x = fx, y = fy }, ground + 1.7)
-        if sx then
-          local tex, glow = nextMark()
-          if tex then
-            tex:SetTexture(MEDIA .. "spark")
-            local size = math.max(6 * k, math.min(24 * k, scale * 0.22)) * (1 - f * 0.4)
-            put(tex, glow, sx, sy, size, size, now * 2 + i, WARM, 0.85 * math.sin(f * math.pi), 0)
-          end
-        end
-      end
-    end
-    -- facing away (wisp out on the route): sparks run from you out to it, "this way"
-    if not front and away and not calm then
+    -- facing away: sparks run from you out to it, "this way"
+    if away and not calm then
       for i = 0, 3 do
         local f = ((now * 0.9) + i / 4) % 1
         local fx, fy = here.x + (W_.x - here.x) * f, here.y + (W_.y - here.y) * f
@@ -888,10 +851,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       local halo, hg = nextMark()            -- the wide warm halo
       if halo then
         halo:SetTexture(MEDIA .. "halo")
-        -- in front of you and facing the right way: a brighter, wider glow ("on track")
-        local good = front and onTrack >= 0.95
-        local hs = good and 4.2 or 3.4
-        put(halo, hg, sx, sy, size * hs, size * hs, 0, WARM, (good and 0.62 or 0.42) * pulse, 0)
+        put(halo, hg, sx, sy, size * 3.4, size * 3.4, 0, WARM, 0.42 * pulse, 0)
       end
       local core, cg = nextMark()            -- the bright core
       if core then

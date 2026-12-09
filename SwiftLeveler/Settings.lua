@@ -45,8 +45,6 @@ local OPTIONS = {
   { key = "avoidEnemyTowns", text = "Walk around enemy towns", tip = "Walking routes go around the other faction's towns and camps, unless your stop is inside one." },
   { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
-  { key = "wispOnRoute", text = "Wisp walks out on the route", default = false, new = true,
-    tip = "Off: the wisp stays right in front of you and sparks stream from it the way to go (it glows brighter when you're facing the right way). On: it floats ahead along the route itself." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
   { key = "hubLoops", text = "Quest in hub loops", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
   { key = "speedAuto", text = "Follow the speed route", tip = "Follow your race's speed route automatically, from the part for your level, and keep up as you level. Picking another guide or Best route turns it off until you pick Speed route again on the Guides page." },
@@ -139,7 +137,7 @@ local PAGES = {
 local HEAD_PAGE = { Quests = "quests", Route = "route", ["Vendors and items"] = "items", Screen = "screen", Maps = "screen", ["Group and friends"] = "group", Recorder = "group" }
 local MOVE = {
   hubLoops = "quests", acceptOnGuide = "quests", suggestDrop = "quests", autoDrop = "quests", objectiveFlash = "quests", markTracker = "quests", questStage = "quests", giverMarker = "quests",
-  exactLine = "route", edgePointer = "route", speedAuto = "route", hideLineInArea = "route", lineEta = "route", wispOnRoute = "route",
+  exactLine = "route", edgePointer = "route", speedAuto = "route", hideLineInArea = "route", lineEta = "route",
   showBorder = "look", showHeader = "look", followEUI = "look", reduceMotion = "look", compact = "look", guideTabs = "look", locked = "look",
   recordJourney = "group", zoneArt = "screen", zoneBanner = "screen", gameOnFlights = "screen", localNames = "group", autoRoute = "group",
   tracker = "screen", trackerHideCombat = "screen", partyPanel = "group",
@@ -278,7 +276,7 @@ local LAYOUT = {
     { "Window", { "layout", "scale", "textSize", "cardOpacity", "accent", "colors", "compact", "locked", "moveFrames", "resetPositions" } },
     { "What it shows", { "cardNext", "cardLogRows", "itemButton", "extraButtons", "guideTabs" } },
     { "Ways to open it", { "minimapButton", "launcher", "gameMenuButton" } } },
-  line = { { "Line", { "lineStyle", "wispOnRoute", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
+  line = { { "Line", { "lineStyle", "edgePointer", "hideLineInArea", "lineEta", "reduceMotion" } },
     { "Fit", { "lineTilt", "lineDist", "lineFit", "exactLine" } },
     { "Map and minimap", { "mapPins", "miniTrail" } } },
   screen = { { "Markers", { "markers", "markerScale", "far", "markQuestMobs", "bagGlow", "mobHeat" } },
