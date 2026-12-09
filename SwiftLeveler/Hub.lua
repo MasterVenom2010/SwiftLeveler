@@ -626,14 +626,18 @@ end
 -- Window
 ---------------------------------------------------------------------------------------------
 
+-- The tabs: kept to the few players use most. The other pages still open from their own
+-- buttons and commands (/sl rares, ...), they just aren't tabs.
 local SECTIONS = {
-  { "home", "Home" }, { "guides", "Guides" }, { "lookup", "Lookup" }, { "dungeons", "Dungeons" }, { "rares", "Rares" },
-  { "professions", "Professions" }, { "talents", "Talents" }, { "collect", "Mounts & pets" }, { "explore", "Explore" }, { "stats", "Stats" },
+  { "home", "Home" }, { "guides", "Guides" }, { "lookup", "Lookup" }, { "dungeons", "Dungeons" },
+  { "professions", "Professions" }, { "talents", "Talents" },
 }
+local TAB = { home = true, guides = true, lookup = true, dungeons = true, professions = true, talents = true }
 
 -- Other files add pages: H.AddSection("alts", "Alts", function(items) ... end)
 function H.AddSection(key, label, fn)
   builders[key] = function() fn(items) end
+  if not TAB[key] then return end
   for _, x in ipairs(SECTIONS) do if x[1] == key then return end end
   SECTIONS[#SECTIONS + 1] = { key, label }
 end

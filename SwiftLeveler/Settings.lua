@@ -207,17 +207,24 @@ local St = NS.Style
 local WIN_W, WIN_H, NAV_W, TOP = 820, 600, 186, 70
 local MIN_W, MIN_H = 720, 440
 
+-- Three pages: the few settings most players touch, the look, and everything else on one page.
 local GROUPS = {
-  { "Guiding", { "basics", "quests", "route" } },
-  { "Look", { "cards", "line", "screen", "classic" } },
-  { "Quality of life", { "items", "group" } },
-  { "Setup", { "profiles", "bindings", "integrations", "about" } },
+  { "Settings", { "basics", "cards", "more" } },
+  { "Setup", { "profiles", "about" } },
+}
+local SIMPLE = {
+  basics = { { "Guide", { "guide", "lineStyle", "wispDistance", "arrowScale" } },
+    { "Quests", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip" } },
+    { "Travel and vendors", { "useFlights", "useHearth", "sellJunk", "autoRepair" } } },
+  cards = { { "Window", { "scale", "cardOpacity", "accent", "locked", "minimapButton" } },
+    { "On screen", { "markers", "mapPins", "objectiveBeacons" } } },
 }
 local PAGE_INFO = {
-  basics = { "Essentials", "The few things most players change.", "star" },
+  basics = { "General", "The few things most players change.", "star" },
+  more = { "More settings", "Everything else, for when you want it.", "sliders" },
   quests = { "Quests", "Accepting, handing in and choosing quests.", "exclaim" },
   route = { "Route", "How the guide gets you there.", "compass" },
-  cards = { "Card window", "The guide window: size, colours and what it shows.", "window" },
+  cards = { "Look", "The guide window and what shows on screen.", "window" },
   line = { "Line & arrow", "The line on the ground and how it fits your view.", "fly" },
   screen = { "Maps & markers", "Markers, map icons and alerts.", "map" },
   classic = { "Classic window", "The old window and quest tracker, for the Classic layout.", "layers" },
@@ -618,6 +625,26 @@ local function buildSpecs()
   for _, it in ipairs(INTEGRATIONS) do
     local present = loaded and loaded(it[1])
     if present then LAYOUT.integrations[#LAYOUT.integrations + 1] = { it[3] or it[1], it[2] } end
+  end
+  -- The simple layout: General and Look hold the few settings most players touch; every other
+  -- setting is on More settings, in its old sections (search finds them all).
+  do
+    local used = {}
+    local function pick(list)
+      local out = {}
+      for _, sec in ipairs(list) do
+        local keys = {}
+        for _, k in ipairs(sec[2]) do if specs[k] and not used[k] then keys[#keys + 1] = k used[k] = true end end
+        if #keys > 0 then out[#out + 1] = { sec[1], keys } end
+      end
+      return out
+    end
+    local basics, cards = pick(SIMPLE.basics), pick(SIMPLE.cards)
+    local rest = {}
+    for _, pg in ipairs({ "basics", "quests", "route", "cards", "line", "screen", "classic", "items", "group", "integrations", "bindings" }) do
+      for _, sec in ipairs(LAYOUT[pg] or {}) do rest[#rest + 1] = sec end
+    end
+    LAYOUT.basics, LAYOUT.cards, LAYOUT.more = basics, cards, pick(rest)
   end
   for _, sp in pairs(specs) do
     if PARENT[sp.key] then sp.child = true end
@@ -1366,7 +1393,7 @@ end
 
 -- Open on a page ("basics", "quests", "route", "cards", "line", "screen", "classic", "items",
 -- "group", "profiles", "bindings", "integrations", "about"). Old names still work.
-local OLD = { look = "cards" }
+local OLD = { look = "cards", quests = "more", route = "more", line = "more", screen = "more", classic = "more", items = "more", group = "more", bindings = "more", integrations = "more" }
 function S.Toggle(which)
   if not panel then create() end
   which = which and (OLD[which] or which)

@@ -263,21 +263,15 @@ local function create()
   local guides = hoverButton(head, UI.L("Guides"), 60)
   guides:SetPoint("RIGHT", close, "LEFT", -4, 0)
   guides:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() elseif NS.Dungeons then NS.Dungeons.Toggle() end end)
-  local bug = hoverButton(head, "Report a problem", 22, { 1, 0.55, 0.45 }, "bug")
-  bug:SetPoint("RIGHT", guides, "LEFT", -4, 0)
-  bug:SetScript("OnClick", function() if NS.Tools then NS.Tools.ShowReport() end end)
-  bug.tip = { "Report a problem", "Copy what Swift Leveler sees, to send with a bug report." }
+  -- the header keeps four buttons: Go to, ···, Guides and Hide (Report a problem and Reload are in ···)
   local where = hoverButton(head, "Go to", 22, DIM, "pin")
-  where:SetPoint("RIGHT", bug, "LEFT", -4, 0)
+  where:SetPoint("RIGHT", guides, "LEFT", -4, 0)
   where:SetScript("OnClick", function(self) if NS.Services then NS.Services.ShowMenu(self) end end)
   where.tip = { "Go to", "The nearest vendor, repair, innkeeper, flight master, trainers, bank, mailbox and more." }
   local more = hoverButton(head, "More", 28, DIM, "dots")
   more:SetPoint("RIGHT", where, "LEFT", -4, 0)
   more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
-  local reload = hoverButton(head, "Reload UI", 22, DIM, "reload")
-  reload:SetPoint("RIGHT", more, "LEFT", -4, 0)
-  reload:SetScript("OnClick", function() ReloadUI() end)
-  frame.buttons = { close, guides, bug, where, more, reload }
+  frame.buttons = { close, guides, where, more }
   -- keep the header buttons above the "pick a guide" area so they always take the click
   for _, b in ipairs(frame.buttons) do
     b:SetFrameLevel(math.max(b:GetFrameLevel(), (frame.pickGuide and frame.pickGuide:GetFrameLevel() or 0) + 3))

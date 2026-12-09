@@ -188,4 +188,15 @@ GetUnitSpeed = function() return 7 end
 local okA, errA = pcall(NS2.UI.UpdateArrow)
 assert(okA, "arrow: " .. tostring(errA))
 print("arrow what:", NS2.UI.ArrowWhat(C.steps[1]))
+-- Settings pages (the simple layout) open without errors
+for _, pg in ipairs({ "basics", "cards", "more", "profiles", "about", "line", "screen" }) do
+  local okS, errS = pcall(NS2.Settings.Toggle, pg)
+  assert(okS, "settings " .. pg .. ": " .. tostring(errS))
+  if NS2.Settings.IsShown() then pcall(NS2.Settings.Toggle) end
+end
+print("Settings pages ok")
+local okH, errH = pcall(NS2.Hub.Toggle, "guides")
+assert(okH, "hub: " .. tostring(errH))
+local okM, errM = pcall(NS2.Menus.Main, UIParent)
+assert(okM, "menu: " .. tostring(errM))
 print("SMOKE56 OK")

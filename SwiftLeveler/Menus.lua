@@ -84,21 +84,9 @@ end
 
 -- The ··· menu.
 function M.Main(anchor, where)
-  local db, cdb = SwiftLevelerDB, SwiftLevelerCharDB
+  local cdb = SwiftLevelerCharDB
   local items = {}
   local function add(t) items[#items + 1] = t end
-  local transparent = (db.cardOpacity or 0.88) < 0.6
-  add({ header = true, text = "Window" })
-  add({ text = "Compact", icon = "compact", checked = db.compact == true, onClick = toggle("compact", function() NS.UI.Update() end) })
-  add({ text = "Transparent", icon = "transparent", checked = transparent, onClick = function()
-    db.cardOpacity = transparent and nil or 0.45
-    if NS.Cards then NS.Cards.Restyle() end
-  end })
-  add({ text = "Lock windows", icon = "lock", checked = db.locked == true, onClick = toggle("locked") })
-  add({ text = "Pause the guide", icon = "pause", checked = cdb.paused == true, tip = "No line, arrow or quest automation until you go on.", onClick = function() NS.Core.TogglePause() end })
-  add({ divider = true })
-  add({ header = true, text = "Guide" })
-  add({ text = "All steps", icon = "list", onClick = function() M.ShowSteps() end })
   local ready = readyQuests()
   add({ text = #ready > 0 and (NS.Style.T("Hand in finished quests (%d)")):format(#ready) or "None to hand in", icon = "question", disabled = #ready == 0,
     tip = "Takes you to the nearest place to hand in a finished quest.",
@@ -106,36 +94,13 @@ function M.Main(anchor, where)
   local drop = NS.Plus and NS.Plus.LowValueCount and NS.Plus.LowValueCount() or 0
   add({ text = drop > 0 and (NS.Style.T("Clean up quest log (%d)")):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
     onClick = function() NS.Plus.CheckDrops(true) end })
-  add({ text = "Go to", icon = "pin", submenu = function() return NS.Services and NS.Services.MenuItems() or M.Services() end })
-  if NS.Session and NS.Session.Left() then
-    add({ text = "Stop the session timer", icon = "clock", right = (NS.Style.T("%d min left")):format(math.ceil(NS.Session.Left() / 60)), onClick = function() NS.Session.Stop() end })
-  else
-    add({ text = "Plan a session...", icon = "clock", tip = "Say how long you can play: the guide sends you to an inn in time to log out rested.", onClick = function() NS.Session.AskStart() end })
-  end
-  local last = NS.Tabs and NS.Tabs.LastClosed and NS.Tabs.LastClosed()
-  if last then add({ text = "Reopen closed tab", icon = "reset", right = last.name, onClick = function() NS.Tabs.ReopenLast() end }) end
   add({ text = "Skip this step", icon = "skip", disabled = not NS.Core.current, onClick = function() NS.Core.SkipCurrent() end })
+  add({ text = "Pause the guide", icon = "pause", checked = cdb.paused == true, tip = "No line, arrow or quest automation until you go on.", onClick = function() NS.Core.TogglePause() end })
   add({ divider = true })
-  add({ text = "Quick settings", icon = "sliders", keepOpen = true, onClick = function() St().CloseMenu() M.ShowQuick(anchor) end })
   add({ text = "Settings", icon = "gear", onClick = function() NS.Settings.Toggle("basics") end })
-  add({ text = "Guides menu", icon = "book", onClick = function() NS.Hub.Toggle() end })
   add({ text = "Move frames", icon = "move", onClick = function() if NS.Movers then NS.Movers.Start() end end })
-  add({ text = "Reset window position", icon = "window", onClick = function()
-    db.cardsPos = nil
-    if NS.Cards and NS.Cards.ResetPosition then NS.Cards.ResetPosition() end
-  end })
-  add({ text = "Reload UI", icon = "reload", onClick = function() ReloadUI() end })
-  add({ text = "Take the tour", icon = "compass", onClick = function() NS.Tour.Start() end })
   add({ text = "Report a problem", icon = "bug", onClick = function() if NS.Tools then NS.Tools.ShowReport() end end })
-  add({ text = "Reset guide progress", icon = "reset", danger = true,
-    confirm = "Bring back every quest you skipped and start the guide from your level again?",
-    confirmButton = "Reset progress",
-    onClick = function()
-      wipe(cdb.ignored or {})
-      if cdb.notOffered then wipe(cdb.notOffered) end
-      if NS.SpeedRoutes and cdb.route and cdb.route.key and cdb.route.key:find("^speed:") then NS.SpeedRoutes.Follow(cdb.route.key, true) end
-      NS.Core.Replan(true)
-    end })
+  add({ text = "Reload UI", icon = "reload", onClick = function() ReloadUI() end })
   return St().Menu(anchor, items, where)
 end
 
