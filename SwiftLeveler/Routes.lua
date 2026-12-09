@@ -173,10 +173,18 @@ end
 -- Following a route: the next steps in order, each done when the game says so.
 ---------------------------------------------------------------------------------------------
 
+-- a quest in your log, also when it's there under another ID (same name)
+local function logOf(st, id)
+  local P = NS.Planner
+  if P and P.LogEntry then return P.LogEntry(st, id) end
+  return st.log[id], id
+end
+
 local function satisfied(step, st)
   local kind, id = step[1], step[2]
-  if kind == "pickup" then return st.done[id] or st.log[id] ~= nil
-  elseif kind == "do" then return st.done[id] or (st.log[id] and st.log[id].complete) or false
+  local entry = logOf(st, id)
+  if kind == "pickup" then return st.done[id] or entry ~= nil
+  elseif kind == "do" then return st.done[id] or (entry and entry.complete) or false
   elseif kind == "turnin" then return st.done[id] or false
   elseif kind == "go" then return false end
   return true
@@ -195,9 +203,9 @@ function R.Plan(st, route, cursor)
       while route.steps[j] and route.steps[j][1] == "go" do j = j + 1 end
       local after = route.steps[j]
       if not pt or (P.dist(st.pos, pt) or 1e9) < 120 or (after and satisfied(after, st)) then i = i + 1 else break end
-    elseif satisfied(step, st) or (step[1] == "pickup" and not P.IsAvailable({ id = step[2], req = 1, lvl = 1 }, st, true)) and not st.log[step[2]]
+    elseif satisfied(step, st) or (step[1] == "pickup" and not P.IsAvailable({ id = step[2], req = 1, lvl = 1 }, st, true)) and not logOf(st, step[2])
       -- Can't do or hand in a quest you never picked up (skipped, or not for your race or class).
-      or (step[1] ~= "pickup" and not st.log[step[2]] and not st.done[step[2]])
+      or (step[1] ~= "pickup" and not logOf(st, step[2]) and not st.done[step[2]])
       or (route.imported and step[1] == "pickup" and NS.GuideImport and not NS.GuideImport.Usable(step[2])) then
       i = i + 1
     else
@@ -209,9 +217,11 @@ function R.Plan(st, route, cursor)
   for j = i, math.min(#route.steps, i + 5) do
     local step = route.steps[j]
     local kind, id = step[1], step[2]
+    -- the quest as it is in your log (its ID there can differ from the guide's)
+    local entry, logId = logOf(st, id)
     local pts
     if kind == "pickup" then pts = P.starterPoints(id, st.faction)
-    elseif kind == "do" then pts = P.objectivePoints(id, st.log[id] and st.log[id].open)
+    elseif kind == "do" then pts = P.objectivePoints(id, entry and entry.open)
     elseif kind == "turnin" then pts = P.finisherPoints(id)
     elseif kind == "go" then
       local pt = P.makePoint(step[4][1], step[4][2] / 10, step[4][3] / 10)
@@ -231,9 +241,9 @@ function R.Plan(st, route, cursor)
     end
     if best then
       out[#out + 1] = {
-        kind = kind == "go" and "zone" or kind, id = id ~= 0 and id or nil, name = kind == "go" and (step[5] or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
+        kind = kind == "go" and "zone" or kind, id = id ~= 0 and (logId or id) or nil, name = kind == "go" and (step[5] or (C_Map.GetMapInfo(best.pt.m) or {}).name or "Next area")
           or (P.QuestName(id) or "Quest"), xp = id ~= 0 and P.QuestXP(id, st.level) or nil, target = best, dist = d,
-        open = st.log[id] and st.log[id].open, count = 0, routeStep = j,
+        open = entry and entry.open, count = 0, routeStep = j,
       }
     end
   end

@@ -1229,7 +1229,9 @@ function W.Untangle(route)
   local n = #route
   local c = route[1] and route[1].c
   local sight = c and sightCheck(c, true)
-  if n < 4 or not sight then untangled[route] = route return route end
+  -- indoors (cities, caves, buildings) the walking maps can't tell floors and walls apart well
+  -- enough to cut corners safely: keep the walk exactly as worked out
+  if n < 4 or not sight or not outdoors() then untangled[route] = route return route end
   local cum = { 0 }
   for k = 2, n do cum[k] = cum[k - 1] + (dist(route[k - 1], route[k]) or 0) end
   local out, cut, checks = {}, 0, 0

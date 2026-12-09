@@ -1,6 +1,8 @@
 # Next version (not released yet)
 
 ### Speed routes for every race
+- A quest you already have is never offered again, also when the server has it under its own quest ID: it's matched by name, and the guide takes you straight to doing it.
+- Wisp: stays close in front of you when no walking route is known (no more flying through walls); walks indoors are no longer shortened through walls.
 - Quests are now suggested up to 2 levels above you (was 3), so no more red quests. Change it under Settings > Quests > "Quests above your level".
 - A planned 1-60 route for every race on both factions: Human, Dwarf, Gnome, Night Elf, Orc, Troll, Tauren and Undead. Quest givers are now checked against your faction.
 - Each route knows when it expects you to reach each level, so the card window can say how you're doing against the plan.

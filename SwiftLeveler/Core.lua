@@ -138,6 +138,9 @@ local function readCompleted()
   elseif GetQuestsCompleted then
     GetQuestsCompleted(state.done)
   end
+  -- quests you handed in under the server's own ID count as done under the data's ID too
+  local alias = SwiftLevelerCharDB and SwiftLevelerCharDB.doneAlias
+  if alias then for id in pairs(alias) do state.done[id] = true end end
 end
 
 local function readLog()
@@ -307,6 +310,8 @@ function Core.Replan(force)
     NS.Markers.Rebuild(state)
   end
   readPlayer()
+  -- the same quest under another ID counts as in your log (never offered again)
+  if P.LinkLog then P.LinkLog(state) end
   state.pos = Core.PlayerPoint()
   if not state.pos then
     Core.steps = {}
@@ -645,7 +650,7 @@ local function checkPickupArrival()
   if d and d < 15 and not onTop then
     if arrivedFor ~= cur.id then arrivedAt, arrivedFor = GetTime(), cur.id end
     -- At the giver for 20 seconds without getting the quest: it isn't there for you (yet).
-    if GetTime() - arrivedAt > 20 and not state.log[cur.id] and GetTime() - (Core.lastQuestWindow or 0) > 30 then
+    if GetTime() - arrivedAt > 20 and not P.InLog(state, cur.id) and GetTime() - (Core.lastQuestWindow or 0) > 30 then
       arrivedAt, arrivedFor = nil, nil
       Core.NotOffered(cur.id, (" here from %s (it may be gone, or want something done first). Moving on"):format(cur.target.label or "that giver"))
     end
@@ -976,7 +981,15 @@ onEvent = (function(_, event, arg1, arg2)
     C_Timer.After(0.2, function() dirtyLog = true Core.Replan(true) end)
     C_Timer.After(0.9, function() dirtyLog = true Core.Replan(true) end)
   elseif event == "QUEST_TURNED_IN" then
-    if arg1 then state.done[arg1] = true end
+    if arg1 then
+      state.done[arg1] = true
+      local entry = state.log[arg1]
+      if entry and entry.dataId and SwiftLevelerCharDB then
+        SwiftLevelerCharDB.doneAlias = SwiftLevelerCharDB.doneAlias or {}
+        SwiftLevelerCharDB.doneAlias[entry.dataId] = true
+        state.done[entry.dataId] = true
+      end
+    end
     dirtyLog = true
     C_Timer.After(0.3, function() Core.Replan(true) end)
     C_Timer.After(1.2, function() dirtyLog = true Core.Replan(true) end)

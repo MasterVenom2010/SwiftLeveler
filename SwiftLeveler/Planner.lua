@@ -263,7 +263,74 @@ P.AreaTarget = areaTarget
 ---------------------------------------------------------------------------------------------
 -- Quest index: every quest the character's race and class can take.
 ---------------------------------------------------------------------------------------------
+-- Your quest log, matched by name as well as by ID. Some quests exist under more than one ID
+-- (WoW Forever adds its own copies): the one in your log can have a different ID from the one
+-- the guide or the quest data knows. Matching by name too means a quest you already have is
+-- never offered again, and the guide takes you straight to it.
+---------------------------------------------------------------------------------------------
 
+P.byName = nil     -- normalised quest name -> { ids } (quests of your race and class)
+
+function P.NormName(n)
+  if type(n) ~= "string" or n == "" then return nil end
+  n = n:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  n = n:gsub("[%s%p]+", " "):gsub("^ +", ""):gsub(" +$", "")
+  return n ~= "" and n or nil
+end
+
+-- The log entry for quest `id`, by ID or by the same name under another ID; and the ID it has
+-- in your log.
+function P.LogEntry(st, id)
+  if not st or not st.log or not id then return nil end
+  local e = st.log[id]
+  if e then return e, id end
+  local other = st.logAlias and st.logAlias[id]
+  if other and st.log[other] then return st.log[other], other end
+  return nil
+end
+function P.InLog(st, id) return P.LogEntry(st, id) ~= nil end
+
+-- Two IDs of one name that are steps of a chain (part 1 and part 2 named alike) are not the
+-- same quest.
+local function listHas(v, id)
+  if v == id then return true end
+  if type(v) == "table" then for _, x in pairs(v) do if x == id then return true end end end
+  return false
+end
+function P.Chained(a, b)
+  local function link(x, y)
+    return get(QDB, x, "nextQuestInChain") == y or listHas(get(QDB, y, "preQuestSingle"), x)
+      or listHas(get(QDB, y, "preQuestGroup"), x) or get(QDB, y, "parentQuest") == x
+  end
+  return link(a, b) or link(b, a)
+end
+
+-- After reading the log: st.logAlias[dataId] = logId for every quest of the same name under
+-- another ID, and entry.dataId for log quests the quest data doesn't know by their own ID.
+function P.LinkLog(st)
+  st.logAlias = st.logAlias or {}
+  wipe(st.logAlias)
+  if not st.log or not P.byName then return end
+  for logId, entry in pairs(st.log) do
+    entry.dataId = nil
+    -- Only for a log quest the quest data doesn't know by its own ID (the server's own copy).
+    -- Many names are shared by different quests of one chain (Elixir of Agony has five), and
+    -- those the data knows by ID exactly.
+    local known = get(QDB, logId, "name") ~= nil
+    local nm = (not known) and P.NormName(entry.title)
+    local ids = nm and P.byName[nm]
+    if ids then
+      for _, did in ipairs(ids) do
+        if did ~= logId and not P.Chained(logId, did) then
+          if not st.log[did] then st.logAlias[did] = logId end
+          if not entry.dataId then entry.dataId = did end
+        end
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------------------------
 P.index = nil      -- array of {id, lvl, req}
 P.indexing = false
 
@@ -272,6 +339,7 @@ function P.BuildIndex(raceID, classID, onDone)
   P.indexing = true
   local ids = QDB.GetAllIds()
   local list, i = {}, 1
+  local byName = {}
   local co = coroutine.create(function()
     while i <= #ids do
       local id = ids[i]
@@ -286,6 +354,12 @@ function P.BuildIndex(raceID, classID, onDone)
         and not get(QDB, id, "requiredSpecialization")
         and not get(QDB, id, "requiredRanks")
         and not SKIP_SORT[get(QDB, id, "zoneOrSort") or 0] then
+        local nm = P.NormName(get(QDB, id, "name"))
+        if nm then
+          local b = byName[nm]
+          if not b then b = {} byName[nm] = b end
+          b[#b + 1] = id
+        end
         list[#list + 1] = {
           id = id,
           lvl = get(QDB, id, "questLevel") or 1,
@@ -309,6 +383,7 @@ function P.BuildIndex(raceID, classID, onDone)
     if coroutine.status(co) == "dead" then
       self:SetScript("OnUpdate", nil)
       P.index = list
+      P.byName = byName
       P.indexing = false
       if onDone then onDone(#list) end
     end
@@ -413,6 +488,7 @@ end
 function P.IsAvailable(entry, st, relaxed)
   local id = entry.id
   if st.done[id] or st.log[id] or st.ignored[id] then return false end
+  if st.logAlias and st.logAlias[id] then return false end   -- same quest, other ID, in your log
   -- The giver didn't offer it when you were there: wait until you level up.
   if st.notOffered and st.notOffered[id] and st.notOffered[id] >= (st.level or 0) then return false end
   if not relaxed then
@@ -664,10 +740,11 @@ function P.Plan(st)
   -- Turn-ins and objectives for quests already in the log.
   for id, entry in pairs(st.log) do
     if not st.ignored[id] then
-      local xp = P.QuestXP(id, st.level)
-      local name = entry.title or get(QDB, id, "name") or ("Quest " .. id)
+      local did = entry.dataId or id     -- the quest data's ID for it (same quest, other ID)
+      local xp = P.QuestXP(did, st.level)
+      local name = entry.title or get(QDB, did, "name") or ("Quest " .. id)
       if entry.complete then
-        local best, d = nearest(finisherPoints(id), pos)
+        local best, d = nearest(finisherPoints(did), pos)
         if best then
           steps[#steps + 1] = {
             kind = "turnin", id = id, name = name, xp = xp, target = best, dist = d,
@@ -677,7 +754,7 @@ function P.Plan(st)
       elseif not entry.failed then
         local okKey, openKey = pcall(function() return id .. ":" .. ((type(entry.open) == "table" and table.concat(entry.open, "|")) or "") end)
         if not okKey then openKey = tostring(id) end
-        local best, d = areaTarget(openKey, objectivePoints(id, entry.open), pos)
+        local best, d = areaTarget(openKey, objectivePoints(did, entry.open), pos)
         if best then
           local remaining = max(1, entry.remaining or 1)
           local work = min(600, max(40, remaining * 25))
