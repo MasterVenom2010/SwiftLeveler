@@ -720,13 +720,14 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     -- of how far along it you are. That distance is measured along the walk, not in a straight
     -- line, so at a corner it waits round the corner instead of cutting through the wall, and as
     -- it is tied to your progress it moves exactly as fast as you do and never drops behind.
-    local LEAD, MINLEAD = 7.5, 3.5
-    -- No walking route known (only the straight line to the stop, which goes through walls), or
-    -- you're off the route: it stays close in front of you instead of flying off through a wall,
-    -- and moves out to lead again once the walk is worked out.
+    -- It leads 7.5 yd ahead of you, so it's clearly showing the way (not trailing beside you).
+    -- Indoors (cities, buildings, caves), when there's no walking route or you're off it, the
+    -- straight way can cross a wall, so there it keeps closer: 3.5 yd.
+    local LEAD, MINLEAD = 7.5, 5
+    local indoors = IsIndoors and NS.Open(IsIndoors()) or false
     local straight = laid.straight and laid.route == laid.straight.route
-    if straight then LEAD, MINLEAD = 2.5, 1.5 end
-    local LINK = straight and 2.5 or 3
+    if straight and indoors then LEAD, MINLEAD = 3.5, 3 end
+    local LINK = indoors and 3.5 or LEAD
     local now = t
     local W_ = laid.wisp
     if not W_ or W_.c ~= here.c or W_.route ~= laid.route then
@@ -742,7 +743,15 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
       jx, jy = onWalk(joinS)
       D = math.sqrt((jx - here.x) ^ 2 + (jy - here.y) ^ 2)
     end
-    if joinS and D > LINK then
+    if straight and to and to.x and to.c == here.c then
+      -- No walking route: just the way to the stop from where you are now (not back onto the
+      -- line from where you were when this step began, which pointed off to the side).
+      local vx, vy = to.x - here.x, to.y - here.y
+      local L = math.sqrt(vx * vx + vy * vy)
+      local lead = math.min(LEAD, L)
+      if L > 0.01 then tx, ty = here.x + vx / L * lead, here.y + vy / L * lead else tx, ty = to.x, to.y end
+      W_.lead = LEAD
+    elseif joinS and D > LINK then
       -- off the walk: it waits just ahead of you on the short link toward where you'd rejoin it
       tx, ty = here.x + (jx - here.x) / D * LINK, here.y + (jy - here.y) / D * LINK
       W_.lead = MINLEAD
@@ -762,6 +771,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
     else
       W_.x, W_.y = tx, ty
     end
+    G.wispAt = { x = W_.x, y = W_.y, lead = W_.lead }     -- for /sl why and the tests
     -- the ground under it, eased too (no hopping over bumps)
     local gz = NS.Paths and NS.Paths.GroundAt and NS.Paths.GroundAt(here.c, W_.x, W_.y, W_.z or uz)
     if gz then
