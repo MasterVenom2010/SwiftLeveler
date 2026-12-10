@@ -630,9 +630,9 @@ end
 -- buttons and commands (/sl rares, ...), they just aren't tabs.
 local SECTIONS = {
   { "home", "Home" }, { "guides", "Guides" }, { "lookup", "Lookup" }, { "dungeons", "Dungeons" },
-  { "professions", "Professions" }, { "talents", "Talents" },
+  { "professions", "Professions" },
 }
-local TAB = { home = true, guides = true, lookup = true, dungeons = true, professions = true, talents = true }
+local TAB = { home = true, guides = true, lookup = true, dungeons = true, professions = true }
 
 -- Other files add pages: H.AddSection("alts", "Alts", function(items) ... end)
 function H.AddSection(key, label, fn)
