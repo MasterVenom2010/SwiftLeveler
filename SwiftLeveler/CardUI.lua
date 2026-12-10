@@ -467,9 +467,10 @@ local function fillBig(card, info)
   card.kindIcon:SetTexture(St.IconPath(icon))
   card.kindIcon:SetVertexColor(col[1], col[2], col[3], 1)
   local title = info.title or plain(info.name)
-  if info.level then title = title .. ("  |cff8899aa%d|r"):format(info.level) end
+  if info.level and not info.keepColors then title = title .. ("  |cff8899aa%d|r"):format(info.level) end
   card.title:SetText(title)
-  local line = info.instr and plain(info.instr):gsub("%.$", "") or ""
+  -- a RestedXP step: its lines word for word, in its colours
+  local line = info.keepColors and (info.instr or "") or (info.instr and plain(info.instr):gsub("%.$", "") or "")
   card.line:SetText(line)
   local where = {}
   if info.label and info.label ~= "" and not line:find(info.label, 1, true) then where[#where + 1] = info.label end

@@ -970,6 +970,8 @@ end
 ---------------------------------------------------------------------------------------------
 
 local function autoOK(setting)
+  -- following a RestedXP guide: RestedXP accepts and hands in by its own rules
+  if NS.RXP and NS.RXP.On() then return false end
   return SwiftLevelerDB[setting] and not IsShiftKeyDown() and not SwiftLevelerCharDB.paused
 end
 

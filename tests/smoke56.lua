@@ -216,6 +216,7 @@ print("rxp guide:", C.guideName)
 for i, s in ipairs(C.steps) do print("  rxp step", i, s.kind, s.id, s.name, s.target and "pt" or "-") end
 assert(C.guideName == "RestedXP · 14-20 The Barrens", "no RestedXP label")
 assert(C.steps[1].kind == "pickup" and C.steps[1].id == 869 and C.steps[1].target, "arrow step wrong")
+assert(C.steps[1].action:find("Accept Raptor Thieves", 1, true), "RestedXP's words missing")
 SwiftLevelerDB.followRXP = false
 C.Replan(true)
 assert(not (C.guideName or ""):find("RestedXP"), "switch off didn't work")

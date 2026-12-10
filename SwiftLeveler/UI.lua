@@ -1130,7 +1130,7 @@ function UI.Update()
       dist = cur.dist and fmtDist(cur.dist) or nil, zone = cur.target and cur.target.pt and C_Map.GetMapInfo(cur.target.pt.m) and C_Map.GetMapInfo(cur.target.pt.m).name,
       xp = cur.xp and fmtXP(cur.xp) or "", name = stepTitle(cur, questTitle), where = whereStr,
       instr = okI and instr or nil, objectives = objLines, notes = notes, have = have, need = need,
-      upcoming = up, rate = rateText, showBest = frame.best:IsShown(),
+      upcoming = up, rate = rateText, showBest = frame.best:IsShown(), keepColors = cur.keepColors,
     }
   end
   layout(SwiftLevelerDB.compact and 0 or n)

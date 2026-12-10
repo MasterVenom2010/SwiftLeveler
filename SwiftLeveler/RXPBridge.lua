@@ -43,69 +43,77 @@ local function questName(id)
   return id and P and P.QuestName and P.QuestName(id) or nil
 end
 
--- RestedXP's steps for Swift Leveler: the element its arrow points to first, then the other
--- open elements of its active steps, then the next steps.
+-- An element's line exactly as RestedXP's window shows it (its colours, icons and NPC names).
+local function lineOf(a, el)
+  local t = el.text
+  if type(t) ~= "string" or t == "" or t == " " then return nil end
+  if a.ReplaceNpcIds then local ok, r = pcall(a.ReplaceNpcIds, t, el) if ok and type(r) == "string" then t = r end end
+  if el.tag and not el.textOnly and el.completed then t = "|cff33ff66" .. t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+  return t
+end
+
+local QUESTTAG = { accept = "pickup", turnin = "turnin", complete = "do", collect = "do" }
+
+-- One card for a RestedXP step: its first line as the title, the rest of its lines under it,
+-- word for word; the quest part (accept, turn in, do) sets the card's kind.
+local function cardOf(a, step, st, arrowEl)
+  local P = NS.Planner
+  local lines, kind, qid, spot = {}, nil, nil, nil
+  for _, el in ipairs(step.elements or {}) do
+    local t = lineOf(a, el)
+    if t then lines[#lines + 1] = t end
+    if not kind and el.tag and QUESTTAG[el.tag] and not el.completed then
+      kind = QUESTTAG[el.tag]
+      qid = el.questId or (el.questIds and el.questIds[1])
+    end
+    if not spot and el.zone and el.x and el.y and not el.skip then spot = el end
+  end
+  if #lines == 0 then return nil end
+  local src = (arrowEl and arrowEl.step == step and arrowEl) or spot
+  local pt = src and point(src.zone, src.x, src.y)
+  local entry = qid and st.log and (P.LogEntry and P.LogEntry(st, qid) or st.log[qid]) or nil
+  -- the card's title: the quest's name (short); under it every line of the step, word for word
+  local plainFirst = lines[1]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", "")
+  local name = (qid and questName(qid)) or plainFirst
+  return {
+    kind = kind or (step.elements and step.elements[1] and KIND[step.elements[1].tag]) or "goto",
+    id = qid, name = name, title = name,
+    action = table.concat(lines, "\n"), keepColors = true,
+    target = pt and { pt = pt, label = "" } or nil, noTarget = not pt or nil,
+    dist = pt and st.pos and P.dist(st.pos, pt) or nil,
+    open = entry and entry.open or nil,
+    rxpStep = step.index,
+  }
+end
+
+-- RestedXP's steps for Swift Leveler: the active steps (the one its arrow points into first),
+-- then the next few, each as RestedXP words it.
 function R.Steps(st)
   local a = rxp()
   if not a then return nil end
-  local P = NS.Planner
-  local out, seen = {}, {}
+  local out = {}
   local af = a.arrowFrame
   local arrowEl = af and af.element
-  local function add(el, step, isArrow)
-    if #out >= 6 or seen[el] then return end
-    seen[el] = true
-    local kind = KIND[el.tag] or "goto"
-    local qid = el.questId or (el.questIds and el.questIds[1])
-    if kind == "do" and not qid then kind = "goto" end
-    local text = clean(el.text) or clean(el.tooltipText) or clean(el.rawtext)
-    local name = (qid and (kind == "pickup" or kind == "turnin" or kind == "do") and (questName(qid) or text)) or text
-      or (step and clean(step.title)) or "Next step"
-    local src = (isArrow and el) or el
-    local pt = point(src.zone, src.x, src.y)
-    if not pt and el.parent then pt = point(el.parent.zone, el.parent.x, el.parent.y) end
-    local entry = qid and st.log and (P.LogEntry and P.LogEntry(st, qid) or st.log[qid]) or nil
-    out[#out + 1] = {
-      kind = kind, id = qid, name = name, instruction = text,
-      target = pt and { pt = pt, label = clean(el.title) or name } or nil, noTarget = not pt or nil,
-      dist = pt and st.pos and P.dist(st.pos, pt) or nil,
-      open = entry and entry.open or nil,
-      rxpStep = step and step.index, note = step and clean(step.tip or step.note) or nil,
-    }
+  local active = {}
+  for _, step in ipairs(a.RXPFrame.activeSteps) do active[#active + 1] = step end
+  if arrowEl and arrowEl.step then
+    table.sort(active, function(x, y)
+      if (x == arrowEl.step) ~= (y == arrowEl.step) then return x == arrowEl.step end
+      return (x.index or 0) < (y.index or 0)
+    end)
   end
-  -- the arrow's target first: a "goto" with the step's main goal as its name
-  if arrowEl and not arrowEl.skip and arrowEl.step and arrowEl.step.active then
-    local step = arrowEl.step
-    local main
-    for _, el in ipairs(step.elements or {}) do
-      if el.tag and el.tag ~= "goto" and not el.completed and not el.skip and (el.text or el.questId) then main = el break end
-    end
-    if main then
-      seen[arrowEl] = true
-      local before = #out
-      add(main, step, false)
-      local e = out[before + 1]
-      local pt = point(arrowEl.zone, arrowEl.x, arrowEl.y)
-      if e and pt then e.target = { pt = pt, label = e.target and e.target.label or e.name } e.noTarget = nil e.dist = st.pos and P.dist(st.pos, pt) or nil end
-    else
-      add(arrowEl, step, true)
-    end
+  for _, step in ipairs(active) do
+    local c = cardOf(a, step, st, arrowEl)
+    if c then out[#out + 1] = c end
   end
-  for _, step in ipairs(a.RXPFrame.activeSteps) do
-    for _, el in ipairs(step.elements or {}) do
-      if el.tag and not el.completed and not el.skip and not el.textOnly and (el.text or el.questId) then add(el, step) end
-    end
-  end
-  -- the next few steps
   local steps = a.currentGuide.steps or {}
   local cur = tonumber(RXPCData and RXPCData.currentStep) or 1
-  for i = cur + 1, math.min(#steps, cur + 6) do
+  for i = cur + 1, math.min(#steps, cur + 8) do
     if #out >= 6 then break end
     local step = steps[i]
     if step and not step.active then
-      for _, el in ipairs(step.elements or {}) do
-        if el.tag and el.tag ~= "goto" and not el.completed and (el.text or el.questId) then add(el, step) out[#out].later = true break end
-      end
+      local c = cardOf(a, step, st, nil)
+      if c then c.later = true out[#out + 1] = c end
     end
   end
   if #out == 0 then out[1] = { kind = "goto", name = "Follow your RestedXP guide", noTarget = true } end
