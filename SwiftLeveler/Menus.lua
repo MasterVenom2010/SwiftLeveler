@@ -110,7 +110,12 @@ function M.HandInTrip(ready)
   for i = 1, #stops do left[i] = stops[i] end
   while #left > 0 do
     local bi, bd = 1, math.huge
-    for i, s in ipairs(left) do local d = from and P.dist(from, s.pt) or 0 if d and d < bd then bi, bd = i, d end end
+    -- a stop on another continent (no distance) goes last, not first
+    for i, s in ipairs(left) do
+      local d = from and P.dist(from, s.pt) or nil
+      if not d then d = 1e9 + i end
+      if d < bd then bi, bd = i, d end
+    end
     local s = table.remove(left, bi)
     order[#order + 1] = s
     from = s.pt
