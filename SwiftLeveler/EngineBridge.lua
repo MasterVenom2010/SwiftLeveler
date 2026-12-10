@@ -19,7 +19,7 @@ local KIND = {
   kill = "do", collect = "do", complete = "do", use = "do", interact = "do", cast = "do",
   ["goto"] = "goto", enter = "goto", sethome = "goto", talk = "goto", level = "goto", die = "goto",
   abandon = "goto", equip = "goto", auction = "goto", task = "goto",
-  fly = "fly", getfp = "fly", hearth = "hearth", train = "train", vendor = "repair", buy = "repair",
+  fly = "fly", getfp = "goto", hearth = "hearth", train = "train", vendor = "repair", buy = "repair",
 }
 
 local function point(map, x, y)
@@ -56,10 +56,29 @@ local function stepOf(view, goalIndex, g, st, wp, main)
     open = entry and entry.open or nil,
     note = clean((main and (g.note or view.note)) or g.note or nil),
     instruction = g.text,
+    action = B.Action(g),
     engineStep = view.index, engineGoal = goalIndex,
     xp = g.quest and P.QuestXP and P.QuestXP(g.quest, st.level) or nil,
   }
   return s
+end
+
+-- One plain sentence for the card: what to do there.
+local W = "|cffffffff"
+function B.Action(g)
+  local who = g.npcName and (W .. g.npcName .. "|r")
+  local t = g.t
+  if t == "getfp" then return who and ("Talk to %s, the flight master, to learn this flight path."):format(who) or "Talk to the flight master to learn this flight path." end
+  if t == "fly" then return (g.text or "Take the flight") .. (who and (": talk to " .. who .. ".") or ".") end
+  if t == "train" then return who and ("Talk to %s to train."):format(who) or "Train at your trainer." end
+  if t == "vendor" then return who and ("Talk to %s to sell and repair."):format(who) or "Sell and repair." end
+  if t == "buy" then return (g.text or "Buy") .. (who and (" from " .. who) or "") .. "." end
+  if t == "sethome" then return who and ("Talk to %s to make this inn your home."):format(who) or "Make this inn your home." end
+  if t == "talk" then return who and ("Talk to %s."):format(who) or g.text end
+  if t == "hearth" then return "Use your Hearthstone." end
+  if t == "goto" or t == "enter" then return g.text and (g.text:gsub("%.$", "") .. ".") or nil end
+  if t == "accept" or t == "turnin" or t == "kill" or t == "collect" or t == "complete" then return nil end
+  return g.text
 end
 
 -- The steps for Swift Leveler, the engine's current step first (the goal its arrow points to

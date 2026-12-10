@@ -1171,6 +1171,7 @@ local function plural(name, n)
 end
 
 function UI.Instruction(cur, st)
+  if cur.action then return cur.action end
   local label = cur.target and cur.target.label
   local pt = cur.target and cur.target.pt
   local kind = pt and pt.hk
@@ -1380,7 +1381,7 @@ function UI.ArrowWhat(cur)
     end
     if open and open[1] then line = line .. "\n" .. open[1] end
   else
-    line = cur.instruction or name
+    line = cur.action or cur.instruction or name
   end
   local who = cur.target and cur.target.label
   if who and who ~= name and (kind == "pickup" or kind == "turnin") then line = line .. "\n|cffbbbbbb" .. who .. "|r" end
