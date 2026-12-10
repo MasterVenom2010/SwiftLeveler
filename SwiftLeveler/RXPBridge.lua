@@ -175,6 +175,13 @@ function R.Skip(index)
     end
   end
   step.completed = true
+  -- then move RestedXP on to the step after it, as RestedXP's own "go to step" does; the
+  -- finished steps before it leave the list
+  local nextIndex = (step.index or index) + 1
+  if type(a.SetStep) == "function" then
+    local ok = pcall(a.SetStep, nextIndex)
+    if ok then return true end
+  end
   a.updateSteps = true
   if type(a.UpdateStepCompletion) == "function" then pcall(a.UpdateStepCompletion) end
   return true
