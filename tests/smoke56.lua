@@ -199,4 +199,25 @@ local okH, errH = pcall(NS2.Hub.Toggle, "guides")
 assert(okH, "hub: " .. tostring(errH))
 local okM, errM = pcall(NS2.Menus.Main, UIParent)
 assert(okM, "menu: " .. tostring(errM))
+-- RestedXP: its steps show in Swift Leveler while it runs
+SwiftLevelerCharDB.point = nil
+local goto1 = { tag = "goto", zone = 1413, x = 52.0, y = 30.5 }
+local acc = { tag = "accept", questId = 869, text = "Accept Raptor Thieves" }
+local comp = { tag = "complete", questId = 844, text = "Kill Plainstriders" }
+local step1 = { index = 5, active = true, elements = { goto1, acc } }
+goto1.step, acc.step = step1, step1
+local step2 = { index = 6, active = false, elements = { comp } }
+RXP = { currentGuide = { name = "14-20 The Barrens", steps = { [5] = step1, [6] = step2 } },
+  RXPFrame = { activeSteps = { step1 } }, arrowFrame = { element = goto1 } }
+RXPCData = { currentStep = 5 }
+assert(NS2.RXP.On(), "RestedXP not seen")
+C.Replan(true)
+print("rxp guide:", C.guideName)
+for i, s in ipairs(C.steps) do print("  rxp step", i, s.kind, s.id, s.name, s.target and "pt" or "-") end
+assert(C.guideName == "RestedXP · 14-20 The Barrens", "no RestedXP label")
+assert(C.steps[1].kind == "pickup" and C.steps[1].id == 869 and C.steps[1].target, "arrow step wrong")
+SwiftLevelerDB.followRXP = false
+C.Replan(true)
+assert(not (C.guideName or ""):find("RestedXP"), "switch off didn't work")
+RXP = nil SwiftLevelerDB.followRXP = nil
 print("SMOKE56 OK")

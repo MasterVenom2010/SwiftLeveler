@@ -356,8 +356,11 @@ function Core.Replan(force)
   end
   lastPlan = now
   -- Polestar's own engine leads the way (EngineBridge.lua): it picks the guide and the step.
-  local engineOn = NS.EngineBridge and NS.EngineBridge.On() or false
-  if engineOn and NS.EngineBridge.Hook then NS.EngineBridge.Hook() end
+  -- Your RestedXP guide, when RestedXP is running with a guide loaded (RXPBridge.lua), else
+  -- the built-in engine.
+  local rxpOn = NS.RXP and NS.RXP.On() or false
+  local engineOn = rxpOn or (NS.EngineBridge and NS.EngineBridge.On()) or false
+  if engineOn and not rxpOn and NS.EngineBridge.Hook then NS.EngineBridge.Hook() end
   if dirtyDone then readCompleted(); dirtyDone = false end
   if dirtyLog then
     readLog(); dirtyLog = false
@@ -452,11 +455,12 @@ function Core.Replan(force)
   end
   -- The engine's step (as in Polestar).
   if engineOn then
-    local okB, list = pcall(NS.EngineBridge.Steps, state)
+    local Src = rxpOn and NS.RXP or NS.EngineBridge
+    local okB, list = pcall(Src.Steps, state)
     if okB and list then
       steps = list
-      state.worthy = NS.EngineBridge.Worthy()
-      Core.guideName = NS.EngineBridge.Label()
+      state.worthy = Src.Worthy()
+      Core.guideName = Src.Label()
     elseif not okB and Core.engineError ~= list then
       Core.engineError = list
       msg("Guide engine error: " .. tostring(list))

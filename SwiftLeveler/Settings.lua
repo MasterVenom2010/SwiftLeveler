@@ -47,6 +47,8 @@ local OPTIONS = {
   { key = "avoidEnemyTowns", text = "Walk around enemy towns", tip = "Walking routes go around the other faction's towns and camps, unless your stop is inside one." },
   { key = "getFlightPaths", text = "Pick up flight paths I don't have", tip = "When a flight master of your faction is close and you don't have its flight path yet, the guide sends you to it." },
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
+  { key = "followRXP", text = "Follow my RestedXP guide", new = true, replan = true,
+    tip = "If you have RestedXP Guides with a guide loaded: Swift Leveler shows RestedXP's steps, with its own arrow, wisp and line. Off: the built-in guide." },
   { key = "objectiveBeacons", text = "Beacons over far-away objectives", new = true,
     tip = "Past name plate range (about 50 yd and more), a pillar of light with a kill or loot icon over the spots where your current objective's mobs or items are, up to 350 yd away." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
@@ -213,7 +215,7 @@ local GROUPS = {
   { "Setup", { "profiles", "about" } },
 }
 local SIMPLE = {
-  basics = { { "Guide", { "guide", "lineStyle", "wispDistance", "arrowScale" } },
+  basics = { { "Guide", { "followRXP", "guide", "lineStyle", "wispDistance", "arrowScale" } },
     { "Quests", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip" } },
     { "Travel and vendors", { "useFlights", "useHearth", "sellJunk", "autoRepair" } } },
   cards = { { "Window", { "scale", "cardOpacity", "accent", "locked", "minimapButton" } },
@@ -852,6 +854,11 @@ end
 local function visibleRow(r)
   local sp = r.spec
   if PARENT[sp.key] and not valueOf(PARENT[sp.key]) then return false end
+  -- RestedXP's switch only when RestedXP is installed
+  if sp.key == "followRXP" then
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    return loaded and loaded("RXPGuides") and true or false
+  end
   return true
 end
 

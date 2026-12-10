@@ -9,7 +9,7 @@
 ## AddonCompartmentFuncOnLeave: SwiftLeveler_OnAddonCompartmentLeave
 ## X-License: GPL-3.0-only
 ## X-Website: https://github.com/MasterVenom2010/SwiftLeveler
-## OptionalDeps: QuestieDB, EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
+## OptionalDeps: RXPGuides, QuestieDB, EllesmereUI, Polestar, Leatrix_Maps, TomTom, Auctionator, ForeverLevelingBiS, Baganator, FreedoomArcade
 ## SavedVariables: SwiftLevelerDB, SwiftLevelerEngineDB, SwiftLevelerEngineLanguage
 ## SavedVariablesPerCharacter: SwiftLevelerCharDB, SwiftLevelerEngineCharDB
 
@@ -90,6 +90,7 @@ Plus3.lua
 PolestarGuideData.lua
 PolestarGuides.lua
 EngineBridge.lua
+RXPBridge.lua
 SpeedRoutes.lua
 Plus4.lua
 GuideImport.lua
