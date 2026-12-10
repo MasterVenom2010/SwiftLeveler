@@ -929,7 +929,7 @@ function update(self, dt)
   end
   if self.rxpOnly then
     self.foot:Hide() self.xpBg:Hide() self.xp:Hide()
-    self:SetHeight(y + 4)
+    NS.SetHeightSafe(self, y + 4)
     return
   end
   self.foot:Show() self.xpBg:Show() self.xp:Show()
@@ -950,7 +950,7 @@ function update(self, dt)
   self.xp:SetPoint("TOPLEFT", self.xpBg, "TOPLEFT")
   self.xp:SetWidth(math.max(1, (W - 8) * share))
   y = y + 3
-  self:SetHeight(y + 4)
+  NS.SetHeightSafe(self, y + 4)
 end
 
 function C.Visibility(hidden)

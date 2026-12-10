@@ -21,7 +21,13 @@ function H.Results()
   local maps = 0
   if P and P.DebugInfo then local s = P.DebugInfo() maps = tonumber(s:match("maps (%d+)")) or 0 end
   add(maps > 0, ("Map table: %d areas"):format(maps))
-  add(loaded("SwiftLeveler_Nav") == true or loaded("SwiftLeveler_Nav") == 1, "Walking maps (SwiftLeveler_Nav)")
+  -- walking maps: ours or Polestar's both count (they load when first needed)
+  local src = NS.Paths and NS.Paths.NavSource and select(2, pcall(NS.Paths.NavSource)) or nil
+  if SwiftLevelerDB and SwiftLevelerDB.usePolestarNav == false then
+    add(true, "Walking maps switched off in settings")
+  else
+    add(type(src) == "string", type(src) == "string" and ("Walking maps (" .. src .. ")") or "Walking maps (SwiftLeveler_Nav) not found")
+  end
   local _, _, race = UnitRace("player")
   local hasRoute = NS.PolestarGuides and NS.PolestarGuides.Build() ~= nil
   add(hasRoute and true or false, hasRoute and "Leveling route for your race and class" or "No leveling route for your race yet")

@@ -187,6 +187,17 @@ function R.Steps(st)
       if c and not shown[c.action] then c.later = true shown[c.action] = true out[#out + 1] = c end
     end
   end
+  -- the first card leads where RestedXP's arrow points now, also when the arrow's spot is a
+  -- waypoint RestedXP made that belongs to no step (so the wisp and line agree with its arrow)
+  local first = out[1]
+  if first and arrowEl and arrowEl.zone and arrowEl.x and arrowEl.y
+    and (not arrowEl.step or arrowEl.step.index == first.rxpStep) then
+    local pt = point(arrowEl.zone, arrowEl.x, arrowEl.y)
+    if pt then
+      first.target, first.noTarget = { pt = pt, label = "" }, nil
+      first.dist = st.pos and NS.Planner.dist(st.pos, pt) or first.dist
+    end
+  end
   -- a step with no spot of its own (travel somewhere, talk) points where the step after it is
   for i = #out - 1, 1, -1 do
     local c, nx = out[i], out[i + 1]

@@ -8,9 +8,33 @@ local ADDON, NS = ...
 
 -- Reload the interface: C_UI.Reload where the client has it, else the old ReloadUI.
 function NS.Reload()
+  -- the game won't reload from an addon during combat
+  if InCombatLockdown and InCombatLockdown() then
+    print("|cff33ccffSwift Leveler:|r Can't reload during combat. Try again once the fight is over.")
+    return
+  end
   if C_UI and C_UI.Reload then return C_UI.Reload() end
   if ReloadUI then return ReloadUI() end
 end
+-- Our windows have secure buttons (quest item, hearthstone) anchored to them, which makes
+-- the game lock their size during combat. Resize safely: during combat, keep the newest size
+-- and apply it when the fight ends.
+local pendingSize = {}
+local sizeFrame = CreateFrame("Frame")
+sizeFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+sizeFrame:SetScript("OnEvent", function()
+  for f, h in pairs(pendingSize) do pcall(f.SetHeight, f, h) end
+  wipe(pendingSize)
+end)
+function NS.SetHeightSafe(f, h)
+  if InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected() then
+    pendingSize[f] = h
+    return
+  end
+  pendingSize[f] = nil
+  f:SetHeight(h)
+end
+
 local C = {}
 NS.Compat = C
 

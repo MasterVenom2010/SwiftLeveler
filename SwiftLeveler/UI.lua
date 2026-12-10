@@ -862,7 +862,7 @@ local function layout(nRows)
   frame.rate:SetJustifyH("CENTER")
 
   local top = modeOn and 48 or 34
-  frame:SetHeight(top + card:GetHeight() - footY + 5 + 18)
+  NS.SetHeightSafe(frame, top + card:GetHeight() - footY + 5 + 18)
 end
 
 function UI.SetStatus(text)

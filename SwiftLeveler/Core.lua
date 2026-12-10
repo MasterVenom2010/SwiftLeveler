@@ -280,13 +280,24 @@ end
 
 function Core.PlayerPoint()
   local mapID = C_Map.GetBestMapForUnit("player")
-  if not mapID then return nil end
-  local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-  if not pos then return nil end
-  local x, y = pos:GetXY()
-  local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, mapID, pos)
-  if not ok or not cont or not world then return nil end
-  return { c = cont, x = world.x, y = world.y, m = mapID, mx = x, my = y }
+  -- in a cave or building with its own little map, that map may have no position or no
+  -- world coordinates: try the zone map around it (up to the zone, not the continent)
+  for _ = 1, 3 do
+    if not mapID then return nil end
+    local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+    if pos then
+      local x, y = pos:GetXY()
+      local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, mapID, pos)
+      if ok and cont and world then
+        return { c = cont, x = world.x, y = world.y, m = mapID, mx = x, my = y }
+      end
+    end
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+    if not info or not info.parentMapID or info.parentMapID == 0 then return nil end
+    if Enum and Enum.UIMapType and info.mapType and info.mapType <= (Enum.UIMapType.Continent or 2) then return nil end
+    mapID = info.parentMapID
+  end
+  return nil
 end
 
 ---------------------------------------------------------------------------------------------

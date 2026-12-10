@@ -262,8 +262,16 @@ end
 local function abandon(e)
   local idx = logIndex(e.id)
   if not idx then return end
-  SelectQuestLogEntry(idx)
-  SetAbandonQuest()
+  -- this client has the newer quest log API; older clients the old one
+  if C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.SetAbandonQuest then
+    C_QuestLog.SetSelectedQuest(e.id)
+    C_QuestLog.SetAbandonQuest()
+  elseif SelectQuestLogEntry and SetAbandonQuest then
+    SelectQuestLogEntry(idx)
+    SetAbandonQuest()
+  else
+    return
+  end
   -- the game's own "Abandon quest?" asks before anything happens
   StaticPopup_Show("ABANDON_QUEST", GetAbandonQuestName and GetAbandonQuestName() or e.name)
 end

@@ -28,6 +28,45 @@ local CLASS_NAMES = {
 local PROFESSIONS = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Fishing",
   "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring" }
 
+-- Weapon masters and the weapons each one teaches (the classic trainers).
+local WEAPON_TEACHERS = {
+  ["Woo Ping"] = { "Crossbows", "Daggers", "One-Handed Swords", "Polearms", "Staves", "Two-Handed Swords" },
+  ["Bixi Wobblebonk"] = { "Crossbows", "Daggers", "Thrown" },
+  ["Buliwyf Stonehand"] = { "Fist Weapons", "Guns", "One-Handed Axes", "One-Handed Maces", "Two-Handed Axes", "Two-Handed Maces" },
+  ["Ilyenia Moonfire"] = { "Bows", "Daggers", "Fist Weapons", "Staves", "Thrown" },
+  ["Hanashi"] = { "Bows", "One-Handed Axes", "Staves", "Thrown", "Two-Handed Axes" },
+  ["Sayoc"] = { "Bows", "Daggers", "Fist Weapons", "One-Handed Axes", "Thrown", "Two-Handed Axes" },
+  ["Ansekhwa"] = { "Guns", "One-Handed Maces", "Staves", "Two-Handed Maces" },
+  ["Archibald"] = { "Crossbows", "Daggers", "One-Handed Swords", "Polearms", "Two-Handed Swords" },
+}
+-- The weapons each class can learn (wands come with the class, not from a weapon master).
+local CLASS_WEAPONS = {
+  WARRIOR = { "Bows", "Crossbows", "Daggers", "Fist Weapons", "Guns", "One-Handed Axes", "One-Handed Maces",
+    "One-Handed Swords", "Polearms", "Staves", "Thrown", "Two-Handed Axes", "Two-Handed Maces", "Two-Handed Swords" },
+  PALADIN = { "One-Handed Axes", "One-Handed Maces", "One-Handed Swords", "Polearms", "Two-Handed Axes",
+    "Two-Handed Maces", "Two-Handed Swords" },
+  HUNTER = { "Bows", "Crossbows", "Daggers", "Fist Weapons", "Guns", "One-Handed Axes", "One-Handed Swords",
+    "Polearms", "Staves", "Thrown", "Two-Handed Axes", "Two-Handed Swords" },
+  ROGUE = { "Bows", "Crossbows", "Daggers", "Fist Weapons", "Guns", "One-Handed Maces", "One-Handed Swords", "Thrown" },
+  PRIEST = { "Daggers", "One-Handed Maces", "Staves" },
+  SHAMAN = { "Daggers", "Fist Weapons", "One-Handed Axes", "One-Handed Maces", "Staves", "Two-Handed Axes", "Two-Handed Maces" },
+  MAGE = { "Daggers", "One-Handed Swords", "Staves" },
+  WARLOCK = { "Daggers", "One-Handed Swords", "Staves" },
+  DRUID = { "Daggers", "Fist Weapons", "One-Handed Maces", "Staves", "Two-Handed Maces" },
+}
+S.WEAPON_TEACHERS, S.CLASS_WEAPONS = WEAPON_TEACHERS, CLASS_WEAPONS
+
+-- Weapon skills you already have (from your skills list).
+local function knownWeapons()
+  local out = {}
+  if not (GetNumSkillLines and GetSkillLineInfo) then return out end
+  for i = 1, GetNumSkillLines() do
+    local name, header = GetSkillLineInfo(i)
+    if name and not header then out[name] = true end
+  end
+  return out
+end
+
 S.data = nil
 
 local function kindOf(sub)
@@ -138,7 +177,9 @@ local function row(label, icon, ids, kind)
   if p then
     return { text = label, icon = icon, right = fmt(d), tip = p.label, onClick = function() go(label, p) end }
   end
-  return { text = label, icon = icon, right = "none near", disabled = true }
+  local pos = NS.Core.state and NS.Core.state.pos
+  return { text = label, icon = icon, right = pos and "none near" or "can't tell here", disabled = true,
+    tip = not pos and "Swift Leveler can't read where you are here (inside a dungeon, for example)." or nil }
 end
 
 -- Professions you have (from your skills list).
@@ -184,17 +225,47 @@ function S.MenuItems()
   end
   items[#items + 1] = row("Riding trainer", "book", d.riding)
   items[#items + 1] = { text = "Weapon master", icon = "sword", submenu = function()
-    local sub = { { header = true, text = "Weapon master" } }
-    local list = {}
+    -- like Polestar: each weapon your class can learn, to the nearest master who teaches it
+    local sub = { { header = true, text = "Learn a weapon" } }
+    local P = NS.Planner
+    local _, classToken = UnitClass("player")
+    local known = knownWeapons()
+    local teachers = {} -- weapon -> list of master ids
+    local other = {}
     for _, id in ipairs(d.weapon) do
-      local p, dd = nearest({ id })
-      if p then list[#list + 1] = { p = p, d = dd } end
+      local nm = P.get(_G.LibQuestieDB.Npc, id, "name")
+      local list = nm and WEAPON_TEACHERS[nm]
+      if list then
+        for _, w in ipairs(list) do teachers[w] = teachers[w] or {} table.insert(teachers[w], id) end
+      else
+        other[#other + 1] = id
+      end
     end
-    table.sort(list, function(a, b) return a.d < b.d end)
-    for _, e in ipairs(list) do
-      sub[#sub + 1] = { text = e.p.label or "Weapon master", right = fmt(e.d), onClick = function() go("Weapon master", e.p) end }
+    for _, w in ipairs(CLASS_WEAPONS[classToken] or {}) do
+      if known[w] then
+        sub[#sub + 1] = { text = w .. " (known)", disabled = true }
+      else
+        local p, dd = nearest(teachers[w])
+        if p then
+          sub[#sub + 1] = { text = w, right = fmt(dd), tip = p.label, onClick = function() go("Learn " .. w, p) end }
+        else
+          sub[#sub + 1] = { text = w, right = "none near", disabled = true }
+        end
+      end
     end
-    if #list == 0 then sub[#sub + 1] = { text = "None on this continent", disabled = true } end
+    -- weapon masters this list doesn't know (a server's own), nearest first
+    if #other > 0 then
+      local list = {}
+      for _, id in ipairs(other) do
+        local p, dd = nearest({ id })
+        if p then list[#list + 1] = { p = p, d = dd } end
+      end
+      table.sort(list, function(a, b) return a.d < b.d end)
+      if #list > 0 then sub[#sub + 1] = { divider = true } end
+      for _, e in ipairs(list) do
+        sub[#sub + 1] = { text = e.p.label or "Weapon master", right = fmt(e.d), onClick = function() go("Weapon master", e.p) end }
+      end
+    end
     return sub
   end }
   items[#items + 1] = { divider = true }
