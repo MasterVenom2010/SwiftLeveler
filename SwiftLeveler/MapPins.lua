@@ -505,7 +505,7 @@ function MP.UpdateTrail(elapsed)
   if not SwiftLevelerDB.reduceMotion then trailTime = trailTime + (elapsed or 0) end
   local cur = NS.Core.current
   if not SwiftLevelerDB.mapPins or SwiftLevelerDB.miniTrail == false or not cur or not cur.target
-    or not Minimap:IsVisible() or SwiftLevelerCharDB.hidden then
+    or not Minimap:IsVisible() then
     hideTrail() return
   end
   local tdx, tdy = NS.UI.Offset(cur.target.pt)

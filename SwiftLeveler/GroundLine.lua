@@ -1515,7 +1515,6 @@ function G.Update(elapsedTotal)
   local why
   if not db then why = "settings not loaded yet"
   elseif db.guide == "arrow" then why = "the guide is set to Arrow only. Type /sl guide line (or pick Ground line in /sl settings)"
-  elseif SwiftLevelerCharDB.hidden then why = "Swift Leveler is hidden. Type /sl to show it"
   elseif SwiftLevelerCharDB.paused then why = "the guide is paused (/sl pause to go on)"
   elseif not cur then why = "there is no current step yet (still reading quest data, or nothing to do at your level)"
   elseif not cur.target then why = "the current step has no place to go to"
