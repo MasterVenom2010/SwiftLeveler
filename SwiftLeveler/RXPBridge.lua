@@ -116,11 +116,50 @@ local function cardOf(a, step, st, arrowEl)
   }
 end
 
+-- Enemies the active steps want killed or looted, for the markers over their heads:
+-- .collect items (who drops them), .mob / .unitscan / .target names.
+local function feedMarkers(a)
+  local M, P = NS.Markers, NS.Planner
+  if not (M and M.SetGuideTargets) then return end
+  local byId, byName = {}, {}
+  local IDB, get
+  if P and P.Entities then local _, _, _, idb = P.Entities() IDB, get = idb, P.get end
+  for _, step in ipairs(a.RXPFrame.activeSteps) do
+    for _, el in ipairs(step.elements or {}) do
+      if not el.completed and not el.skip then
+        if el.tag == "collect" and el.id and IDB then
+          local have = (NS.API and NS.API.GetItemCount(el.id)) or 0
+          local need = el.qty or 1
+          if have < need then
+            local drops = get(IDB, el.id, "npcDrops")
+            local label = el.itemName or get(IDB, el.id, "name")
+            if type(drops) == "table" then
+              for _, npc in pairs(drops) do
+                if not byId[npc] then byId[npc] = { kind = "loot", label = label, progress = ("%d/%d"):format(have, need) } end
+              end
+            end
+          end
+        end
+        for _, list in ipairs({ el.mobs, el.unitscan, el.targets }) do
+          if type(list) == "table" then
+            for _, nm in pairs(list) do
+              if type(nm) == "string" and nm ~= "" then byName[nm] = byName[nm] or { kind = "kill", label = nm } end
+            end
+          end
+        end
+      end
+    end
+  end
+  M.SetGuideTargets(byId, byName)
+end
+R.FeedMarkers = function() local a = rxp() if a then pcall(feedMarkers, a) elseif NS.Markers and NS.Markers.SetGuideTargets then NS.Markers.SetGuideTargets() end end
+
 -- RestedXP's steps for Swift Leveler: the active steps (the one its arrow points into first),
 -- then the next few, each as RestedXP words it.
 function R.Steps(st)
   local a = rxp()
   if not a then return nil end
+  pcall(feedMarkers, a)
   local out = {}
   local af = a.arrowFrame
   local arrowEl = af and af.element

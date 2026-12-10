@@ -11,7 +11,22 @@ local LOOT_COLOR = { 1, 0.82, 0.2 }
 
 local targets = {}   -- npcID -> { kind = "kill"|"loot", quest = id, label = text, progress = "3/10" }
 local neededItems = {} -- itemID -> { quest = id, label = text }
-function M.Target(npcID) return npcID and targets[npcID] end
+-- From your RestedXP guide's current steps (RXPBridge.lua): enemies to kill or loot that the
+-- quest log doesn't name, such as an item that starts a quest. By NPC ID, or by name.
+local guideTargets, guideNames = {}, {}
+function M.SetGuideTargets(byId, byName)
+  local changed = false
+  local function same(a, b)
+    for k, v in pairs(a) do local w = b[k] if not w or w.kind ~= v.kind or w.progress ~= v.progress then return false end end
+    for k in pairs(b) do if not a[k] then return false end end
+    return true
+  end
+  byId, byName = byId or {}, byName or {}
+  if not same(byId, guideTargets) or not same(byName, guideNames) then changed = true end
+  guideTargets, guideNames = byId, byName
+  if changed then M.RefreshAll() end
+end
+function M.Target(npcID) return npcID and (targets[npcID] or guideTargets[npcID]) end
 function M.NeededItem(itemID) return itemID and neededItems[itemID] end
 local markers = {}   -- unit token -> marker frame
 local pool = {}
@@ -283,7 +298,11 @@ local function show(unit)
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
   if not plate then return end
   local npc = npcIDFor(unit)
-  local t = npc and targets[npc]
+  local t = npc and (targets[npc] or guideTargets[npc])
+  if not t and next(guideNames) then
+    local okN, nm = pcall(UnitName, unit)
+    if okN and nm and not isSecret(nm) then t = guideNames[nm] end
+  end
   if not t and not npc then t = tooltipObjective(unit) end
   if not t then return end
   local f = table.remove(pool) or newMarker()

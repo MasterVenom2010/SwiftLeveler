@@ -361,6 +361,7 @@ function Core.Replan(force)
   local rxpOn = NS.RXP and NS.RXP.On() or false
   local engineOn = rxpOn or (NS.EngineBridge and NS.EngineBridge.On()) or false
   if engineOn and not rxpOn and NS.EngineBridge.Hook then NS.EngineBridge.Hook() end
+  if not rxpOn and NS.Markers and NS.Markers.SetGuideTargets then NS.Markers.SetGuideTargets() end
   if dirtyDone then readCompleted(); dirtyDone = false end
   if dirtyLog then
     readLog(); dirtyLog = false
