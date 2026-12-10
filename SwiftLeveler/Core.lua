@@ -10,6 +10,7 @@ NS.Core = Core
 local defaults = {
   autoAccept = true,
   autoTurnIn = true,
+  turnInAll = true,
   skipElite = true,
   worthyOnly = true,
   minXPPct = 4,
@@ -979,8 +980,14 @@ end
 ---------------------------------------------------------------------------------------------
 
 local function autoOK(setting)
-  -- following a RestedXP guide: RestedXP accepts and hands in by its own rules
-  if NS.RXP and NS.RXP.On() then return false end
+  -- following a RestedXP guide: RestedXP accepts and hands in by its own rules, except that
+  -- "Hand in every finished quest" still hands in whatever is finished
+  if NS.RXP and NS.RXP.On() then
+    if setting == "autoTurnIn" and SwiftLevelerDB.turnInAll then
+      return not IsShiftKeyDown() and not SwiftLevelerCharDB.paused
+    end
+    return false
+  end
   return SwiftLevelerDB[setting] and not IsShiftKeyDown() and not SwiftLevelerCharDB.paused
 end
 

@@ -13,6 +13,8 @@ local OPTIONS = {
   { head = "Quests" },
   { key = "autoAccept", text = "Auto accept worthy quests", tip = "Hold Shift when talking to stop it." },
   { key = "autoTurnIn", text = "Auto turn in quests" },
+  { key = "turnInAll", text = "Hand in every finished quest", new = true,
+    tip = "Talking to someone you can hand finished quests to hands them all in, not just the guide's. Works with a RestedXP guide too. Hold Shift to stop it." },
   { key = "autoReward", text = "Auto pick the best reward", tip = "Takes an upgrade for your class, or the one that sells for the most." },
   { key = "worthyOnly", text = "Only worthy, high-XP quests", replan = true },
   { key = "skipElite", text = "Skip quests with elite enemies", replan = true },
@@ -216,7 +218,7 @@ local GROUPS = {
 }
 local SIMPLE = {
   basics = { { "Guide", { "followRXP", "guide", "lineStyle", "wispDistance", "arrowScale" } },
-    { "Quests", { "autoAccept", "autoTurnIn", "autoReward", "skipGossip" } },
+    { "Quests", { "autoAccept", "autoTurnIn", "turnInAll", "autoReward", "skipGossip" } },
     { "Travel and vendors", { "useFlights", "useHearth", "sellJunk", "autoRepair" } } },
   cards = { { "Window", { "scale", "cardOpacity", "accent", "locked", "minimapButton" } },
     { "On screen", { "markers", "mapPins", "objectiveBeacons" } } },

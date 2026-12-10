@@ -49,6 +49,12 @@ function G.Check(goal)
     local n = (G.kills[goal.npc] or 0) - (goal.base or 0)
     local name = NS.Planner.get(select(2, NS.Planner.Entities()), goal.npc, "name") or "enemies"
     return n >= goal.count, ("Kill %s: %d/%d"):format(name, math.min(n, goal.count), goal.count)
+  elseif t == "handin" then
+    -- done once none of these quests is in your log any more
+    local log = NS.Core.state and NS.Core.state.log or {}
+    local left = 0
+    for _, q in ipairs(goal.quests or {}) do if log[q] then left = left + 1 end end
+    return left == 0, ("Hand in %d finished quest%s here"):format(left, left == 1 and "" or "s")
   elseif t == "loot" then
     local n = NS.API.GetItemCount(goal.item) or 0
     local name = GetItemInfo(goal.item) or NS.Planner.get(select(4, NS.Planner.Entities()), goal.item, "name") or "items"

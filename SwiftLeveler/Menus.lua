@@ -82,6 +82,52 @@ local function toggle(key, after)
   end
 end
 
+-- Following a RestedXP guide: a trip to everyone you can hand finished quests to, nearest
+-- first (quests handed in to the same person are one stop), then back to the guide.
+function M.HandInTrip(ready)
+  local P, st = NS.Planner, NS.Core.state
+  local stops = {}
+  for _, r in ipairs(ready) do
+    local pts = P.finisherPoints and P.finisherPoints(r.id) or {}
+    local best = (#pts > 0 and st.pos and P.nearest) and P.nearest(pts, st.pos) or pts[1]
+    local pt = best and (best.pt or best)
+    if pt and pt.c then
+      local key = ("%d:%d:%d"):format(pt.c, math.floor(pt.x / 20), math.floor(pt.y / 20))
+      local s = stops[key]
+      if not s then
+        s = { pt = pt, who = best.label, quests = {}, names = {} }
+        stops[key] = s
+        stops[#stops + 1] = s
+      end
+      s.quests[#s.quests + 1] = r.id
+      s.names[#s.names + 1] = r.name
+    end
+  end
+  if #stops == 0 then NS.Core.msg("Couldn't find where to hand those in.") return end
+  -- nearest stop first, then the nearest to that one, and so on
+  local order, from = {}, st.pos
+  local left = {}
+  for i = 1, #stops do left[i] = stops[i] end
+  while #left > 0 do
+    local bi, bd = 1, math.huge
+    for i, s in ipairs(left) do local d = from and P.dist(from, s.pt) or 0 if d and d < bd then bi, bd = i, d end end
+    local s = table.remove(left, bi)
+    order[#order + 1] = s
+    from = s.pt
+  end
+  local queue = {}
+  for _, s in ipairs(order) do
+    queue[#queue + 1] = { pt = s.pt, label = "Hand in: " .. table.concat(s.names, ", ") .. (s.who and (" (" .. s.who .. ")") or ""),
+      goal = { type = "handin", quests = s.quests } }
+  end
+  local first = table.remove(queue, 1)
+  SwiftLevelerCharDB.point = { pt = first.pt, label = first.label, goal = first.goal, queue = queue,
+    guide = "your RestedXP guide", total = #queue + 1 }
+  NS.Core.current = nil
+  NS.Core.Replan(true)
+  NS.Core.msg(("Handing in %d finished quest%s at %d stop%s, then back to your guide."):format(#ready, #ready == 1 and "" or "s", #order, #order == 1 and "" or "s"))
+end
+
 -- The ··· menu.
 function M.Main(anchor, where)
   local cdb = SwiftLevelerCharDB
@@ -90,7 +136,9 @@ function M.Main(anchor, where)
   local ready = readyQuests()
   add({ text = #ready > 0 and (NS.Style.T("Hand in finished quests (%d)")):format(#ready) or "None to hand in", icon = "question", disabled = #ready == 0,
     tip = "Takes you to the nearest place to hand in a finished quest.",
-    onClick = function() NS.Core.Focus(ready[1].id) end })
+    onClick = function()
+      if NS.RXP and NS.RXP.On() and M.HandInTrip then M.HandInTrip(ready) else NS.Core.Focus(ready[1].id) end
+    end })
   local drop = NS.Plus and NS.Plus.LowValueCount and NS.Plus.LowValueCount() or 0
   add({ text = drop > 0 and (NS.Style.T("Clean up quest log (%d)")):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
     onClick = function() NS.Plus.CheckDrops(true) end })
