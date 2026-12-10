@@ -73,7 +73,12 @@ local function cardOf(a, step, st, arrowEl)
       kind = QUESTTAG[el.tag]
       qid = el.questId or (el.questIds and el.questIds[1])
     end
-    if not spot and el.zone and el.x and el.y and not el.skip then spot = el end
+    if el.zone and el.x and el.y then
+      -- the first spot not yet reached; a reached one (RestedXP ticks those off) still counts
+      -- when it's the only one, so the step can still be shown on the map
+      if not el.skip and not (spot and not spot.skip) then spot = el
+      elseif not spot then spot = el end
+    end
   end
   if #lines == 0 then return nil end
   local src = (arrowEl and arrowEl.step == step and arrowEl) or spot
