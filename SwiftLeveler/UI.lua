@@ -1340,6 +1340,12 @@ function UI.UpdateArrow()
   d = d or mapDist
   local facing = GetPlayerFacing and GetPlayerFacing()
   if facing and NS.Open then facing = NS.Open(facing) end
+  -- following RestedXP: aim and measure exactly as RestedXP's own arrow does (same spot,
+  -- same map data), so the two arrows always agree
+  if cur.rxpStep and NS.RXP and NS.RXP.ArrowVector then
+    local okR, a2, d2 = pcall(NS.RXP.ArrowVector)
+    if okR and a2 and d2 then angle, d = a2, d2 end
+  end
   local okh, hint = false, nil
   if NS.Paths and NS.Paths.FloorHint then okh, hint = pcall(NS.Paths.FloorHint, cur.target.pt) end
   if not okh then hint = nil end

@@ -159,6 +159,20 @@ function R.Steps(st)
   return out
 end
 
+-- Where RestedXP's arrow points right now: the heading (radians, counter-clockwise from north)
+-- and the distance in yards, worked out the way RestedXP does it (HereBeDragons).
+function R.ArrowVector()
+  local a = rxp()
+  local el = a and a.arrowFrame and a.arrowFrame.element
+  if not (el and el.wx and el.wy) then return nil end
+  local HBD = LibStub and LibStub("HereBeDragons-2.0", true)
+  if not HBD then return nil end
+  local x, y, inst = HBD:GetPlayerWorldPosition()
+  if not x then return nil end
+  if el.instance and inst and el.instance ~= inst then return nil end
+  return HBD:GetWorldVector(inst, x, y, el.wx, el.wy)
+end
+
 -- Skip: ticks every box of the step, as clicking them in RestedXP's window does,
 -- so RestedXP moves on by itself.
 function R.Skip(index)
