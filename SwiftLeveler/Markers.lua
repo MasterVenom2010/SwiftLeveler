@@ -207,21 +207,38 @@ end
 local GIVER_COLOR = { 1, 0.15, 0.1 }
 
 -- The NPC the current step wants you to talk to: its id (when known) and name.
+-- The quest's own givers (to take it) or finishers (to hand it in), from the quest data: for
+-- guide steps that don't name the NPC (the built-in guide, RestedXP).
+local function questNpcs(qid, kind)
+  local P = NS.Planner
+  if not (qid and P and P.Entities and P.get) then return nil end
+  local QDB = P.Entities()
+  if not QDB then return nil end
+  local by = P.get(QDB, qid, kind == "turnin" and "finishedBy" or "startedBy")
+  if type(by) ~= "table" or type(by[1]) ~= "table" then return nil end
+  local set, any = {}, false
+  for _, npc in pairs(by[1]) do set[npc] = true any = true end
+  return any and set or nil
+end
+
 local function giverWanted()
   local cur = NS.Core and NS.Core.current
-  if not cur or not cur.target or (cur.kind ~= "pickup" and cur.kind ~= "turnin") then return nil end
-  local pt = cur.target.pt
+  if not cur or (cur.kind ~= "pickup" and cur.kind ~= "turnin") then return nil end
+  local pt = cur.target and cur.target.pt
   local id = pt and pt.hk == "n" and pt.hid or nil
-  local name = cur.target.label
+  local name = cur.target and cur.target.label
   if name then name = name:gsub("^Flight master: ", "") end
-  return id, name, cur.kind, pt
+  local ids = not id and questNpcs(cur.id, cur.kind) or nil
+  if not (pt or id or ids) then return nil end
+  return id, name, cur.kind, pt, ids
 end
 
 local function isGiver(unit)
-  local id, name, kind = giverWanted()
+  local id, name, kind, _, ids = giverWanted()
   if not kind then return nil end
   local npc = npcIDFor(unit)
   if id and npc then return npc == id and kind or nil end
+  if ids and npc then return ids[npc] and kind or nil end
   local ok, uname = pcall(UnitName, unit)
   if ok and uname and not isSecret(uname) and name and uname == name then return kind end
   return nil
@@ -408,7 +425,8 @@ giverTick:SetScript("OnUpdate", NS.Guard("markers", function(_, e)
   acc = 0
   if not SwiftLevelerDB or not NS.Core then return end
   local id, name, kind, pt = giverWanted()
-  local key = kind and (tostring(id) .. ":" .. tostring(name)) or nil
+  local cur = NS.Core.current
+  local key = kind and (tostring(id) .. ":" .. tostring(name) .. ":" .. tostring(cur and cur.id)) or nil
   local near = false
   if kind and pt and SwiftLevelerDB.giverMarker ~= false and SwiftLevelerDB.markers then
     local here = NS.Core.LivePos and NS.Core.LivePos()
