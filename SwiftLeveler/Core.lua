@@ -586,7 +586,7 @@ function Core.Replan(force)
       table.insert(steps, sp.soft and math.min(2, #steps + 1) or 1, sp)
     end
   end
-  local tr = not engineOn and (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
+  local tr = (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
   if tr then table.insert(steps, 1, tr) end
   Core.steps = steps
   if NS.Plus then NS.Plus.Want(steps) end
