@@ -1096,7 +1096,8 @@ function UI.Update()
         seen[key] = true
         local kc = KINDCOL[s.kind] or DIM
         up[#up + 1] = { kind = UI.L(KINDTXT[s.kind] or s.kind) .. (s.rxpStep and ("  ·  Step " .. s.rxpStep) or ""), col = kc,
-          lines = s.keepColors and s.lines or nil, later = s.later, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
+          lines = s.keepColors and s.lines or nil, later = s.later,
+          pt = s.target and s.target.pt or nil, spot = s.target and s.target.label or nil, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
           title = stepTitle(s, function(x) return x.name or "" end), id = s.id, key = key, dist = s.dist and fmtDist(s.dist) or "",
           right = (s.xp and (fmtXP(s.xp) .. "  ") or "") .. (s.dist and fmtDist(s.dist) or "") }
         if #up >= (cur.keepColors and 5 or 3) then break end

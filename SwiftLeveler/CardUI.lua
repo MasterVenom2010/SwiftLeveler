@@ -357,10 +357,13 @@ local function create()
   frame.now:SetScript("OnClick", function()
     local info = UI.cardInfo
     local cur = NS.Core.current
-    if cur and cur.target and cur.target.pt and NS.Tracker and NS.Tracker.ShowOnMap then
-      local p = { pt = cur.target.pt, label = cur.target.label }
-      NS.Tracker.ShowOnMap(p, { p }, (info and info.title) or cur.name or "There")
+    if not (cur and cur.target and cur.target.pt) then
+      NS.Core.msg("This step has no spot to show on the map.")
+      return
     end
+    local p = { pt = cur.target.pt, label = cur.target.label }
+    local ok, err = pcall(NS.Tracker.ShowOnMap, p, { p }, plain((info and info.title) or cur.name or "There"))
+    if not ok then NS.Core.msg("Couldn't open the map: " .. tostring(err)) end
   end)
   frame.now:SetScript("OnEnter", function(self)
     self:SetPanelColor(0.1, 0.12, 0.17, 0.92)
@@ -380,14 +383,26 @@ local function create()
   for i = 1, 5 do
     local n = smallCard(frame)
     n:SetScript("OnClick", function(self)
-      if self.u and self.u.id then NS.Core.Focus(self.u.id) end
+      local u = self.u
+      if not u then return end
+      -- a RestedXP step: show its spot on the map (RestedXP decides the order, not us)
+      if u.lines then
+        if not u.pt then NS.Core.msg("This step has no spot to show on the map.") return end
+        local p = { pt = u.pt, label = u.spot }
+        local ok, err = pcall(NS.Tracker.ShowOnMap, p, { p }, plain(u.title or u.name or "There"))
+        if not ok then NS.Core.msg("Couldn't open the map: " .. tostring(err)) end
+        return
+      end
+      if u.id then NS.Core.Focus(u.id) end
     end)
     n:SetScript("OnEnter", function(self)
       self:SetPanelColor(0.1, 0.12, 0.17, 0.92)
       if not self.u then return end
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:SetText(plain(self.u.name))
-      if self.u.id then GameTooltip:AddLine(St.T("Click: do this one now"), 0.55, 0.6, 0.68) end
+      if self.u.lines then
+        if self.u.pt then GameTooltip:AddLine(St.T("Click: show it on the map"), 0.55, 0.6, 0.68) end
+      elseif self.u.id then GameTooltip:AddLine(St.T("Click: do this one now"), 0.55, 0.6, 0.68) end
       GameTooltip:Show()
     end)
     n:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
