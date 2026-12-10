@@ -728,6 +728,12 @@ function C.Refresh()
   frame.extra = #entries - frame.nLog
   frame.more:SetText(frame.extra > 0 and (St.T("+%d more")):format(frame.extra) or "")
   frame.foot:SetText(info and info.rate or ("Level %d"):format(UnitLevel("player") or 1))
+  -- following a RestedXP guide: only the guide (no quest log, group, tabs, level or XP)
+  frame.rxpOnly = NS.RXP and NS.RXP.On() or false
+  if frame.rxpOnly then
+    frame.nLog, frame.extra, frame.nParty, frame.nTabs = 0, 0, 0, 0
+    frame.dungeonText, frame.otherTab = nil, nil
+  end
   frame.dirty = true
 end
 
@@ -739,6 +745,7 @@ function update(self, dt)
   for _, b in ipairs(self.buttons) do
     local a = self.hover
     if b == self.now.best and not b.wanted then a = 0 end
+    if self.rxpOnly and (b == self.now.best or b == self.now.skip) then a = 0 end
     b:SetAlpha(a)
     b:SetShown(a > 0.05)
   end
@@ -874,6 +881,12 @@ function update(self, dt)
   else
     self.more:Hide()
   end
+  if self.rxpOnly then
+    self.foot:Hide() self.xpBg:Hide() self.xp:Hide()
+    self:SetHeight(y + 4)
+    return
+  end
+  self.foot:Show() self.xpBg:Show() self.xp:Show()
   -- level and XP
   y = y + 8
   self.foot:ClearAllPoints()
