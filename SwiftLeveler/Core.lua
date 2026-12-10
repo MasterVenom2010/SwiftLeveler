@@ -1151,6 +1151,8 @@ onEvent = (function(_, event, arg1, arg2)
       if SwiftLevelerDB[k] == nil then SwiftLevelerDB[k] = v end
     end
     -- 2.9.0: everyone starts from the author's own settings once (change them again any time).
+    -- beacons over far-away objectives: off again (only the markers up close), once for everyone
+    if not SwiftLevelerDB.beaconsOff then SwiftLevelerDB.objectiveBeacons = nil SwiftLevelerDB.beaconsOff = true end
     if not SwiftLevelerDB.preset290 then
       for k, v in pairs({ followEUI = false, frameWidth = 300, gearSource = "flb", hubLoops = true, lineStyle = "wisp", minXPPct = 4, opacity = 0.5, scale = 1.291, scheme = "graphite", showArrow = false, skin = "blizzard", tracker = true, windowStyle = "transparent", cardOpacity = 0.45, showRewards = true }) do SwiftLevelerDB[k] = v end
       SwiftLevelerDB.scaleSet = true

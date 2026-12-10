@@ -887,7 +887,7 @@ local function drawStatic(style, cur, here, facing, camBack, camUp, w, h, k, c, 
   -- the markers on the mobs themselves) don't reach: a pillar of light with the kill or loot
   -- icon. Spots close together count once; at most 8, nearest first.
   local usedB = 0
-  if db.objectiveBeacons ~= false and cur.kind == "do" and cur.id and here then
+  if db.objectiveBeacons == true and cur.kind == "do" and cur.id and here then
     local bc = G.beaconCache
     local key = cur.id .. ":" .. tostring(cur.open and #cur.open or 0)
     if not bc or bc.key ~= key or t - bc.at > 1.5 then
@@ -1578,7 +1578,7 @@ function G.Update(elapsedTotal)
       G.reason = "you're in the quest area: the marked targets show what to kill or loot (it comes back when you leave)"
       hideAll()
       -- the line goes, but beacons still show the spots past name plate range
-      if db.objectiveBeacons ~= false then G.onlyBeacons = true else G.beacons = 0 return end
+      if db.objectiveBeacons == true then G.onlyBeacons = true else G.beacons = 0 return end
     else
       G.onlyBeacons = false
     end

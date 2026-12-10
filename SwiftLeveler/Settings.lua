@@ -49,7 +49,7 @@ local OPTIONS = {
   { key = "transitAlerts", text = "Warn before boats and zeppelins leave", tip = "Once their times are learned: a warning 30 seconds before it leaves while you wait at the dock." },
   { key = "followRXP", text = "Follow my RestedXP guide", new = true, replan = true,
     tip = "If you have RestedXP Guides with a guide loaded: Swift Leveler shows RestedXP's steps, with its own arrow, wisp and line. Off: the built-in guide." },
-  { key = "objectiveBeacons", text = "Beacons over far-away objectives", new = true,
+  { key = "objectiveBeacons", text = "Beacons over far-away objectives", default = false,
     tip = "Past name plate range (about 50 yd and more), a pillar of light with a kill or loot icon over the spots where your current objective's mobs or items are, up to 350 yd away." },
   { key = "lineEta", text = "Show walking time on the line", tip = "Yards along the real route and about how long it takes at your speed." },
   { key = "hubLoops", text = "Quest in hub loops", tip = "Take every good quest at a hub, do them in one planned loop, hand them in together, then go to the next hub. Off: always the single best next quest.", after = function() if NS.Core then NS.Core.Replan(true) end end },
