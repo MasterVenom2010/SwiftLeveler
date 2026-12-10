@@ -5,6 +5,12 @@
 -- each with a one-click fix. /sl check shows it again.
 
 local ADDON, NS = ...
+
+-- Reload the interface: C_UI.Reload where the client has it, else the old ReloadUI.
+function NS.Reload()
+  if C_UI and C_UI.Reload then return C_UI.Reload() end
+  if ReloadUI then return ReloadUI() end
+end
 local C = {}
 NS.Compat = C
 
@@ -211,7 +217,7 @@ local function show(done, problems)
     x:SetScript("OnClick", close)
     win.rows = {}
     win.reload = NS.UI.FlatButton(win, "Reload now", 110, { 0.4, 1, 0.5 })
-    win.reload:SetScript("OnClick", function() ReloadUI() end)
+    win.reload:SetScript("OnClick", function() NS.Reload() end)
     win.done = NS.UI.FlatButton(win, "Done", 80)
     win.done:SetScript("OnClick", close)
   end

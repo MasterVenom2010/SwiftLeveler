@@ -100,7 +100,7 @@ function M.Main(anchor, where)
   add({ text = "Settings", icon = "gear", onClick = function() NS.Settings.Toggle("basics") end })
   add({ text = "Move frames", icon = "move", onClick = function() if NS.Movers then NS.Movers.Start() end end })
   add({ text = "Report a problem", icon = "bug", onClick = function() if NS.Tools then NS.Tools.ShowReport() end end })
-  add({ text = "Reload UI", icon = "reload", onClick = function() ReloadUI() end })
+  add({ text = "Reload UI", icon = "reload", onClick = function() NS.Reload() end })
   return St().Menu(anchor, items, where)
 end
 

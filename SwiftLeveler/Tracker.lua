@@ -69,7 +69,7 @@ local function askReload(text)
   if not (StaticPopupDialogs and StaticPopup_Show) then NS.Core.msg(text .. " Type /reload when you're ready.") return end
   StaticPopupDialogs.SWIFTLEVELER_TRACKER_RELOAD = {
     text = "%s", button1 = "Reload now", button2 = "Later",
-    OnAccept = function() ReloadUI() end,
+    OnAccept = function() NS.Reload() end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
   StaticPopup_Show("SWIFTLEVELER_TRACKER_RELOAD", text)

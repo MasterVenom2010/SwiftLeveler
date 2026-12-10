@@ -263,7 +263,7 @@ local function create()
   local guides = hoverButton(head, UI.L("Guides"), 60)
   guides:SetPoint("RIGHT", close, "LEFT", -4, 0)
   guides:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() elseif NS.Dungeons then NS.Dungeons.Toggle() end end)
-  -- the header keeps four buttons: Go to, ···, Guides and Hide (Report a problem and Reload are in ···)
+  -- the header buttons: Reload, ···, Go to, Guides and Hide (Report a problem is in ···)
   local where = hoverButton(head, "Go to", 22, DIM, "pin")
   where:SetPoint("RIGHT", guides, "LEFT", -4, 0)
   where:SetScript("OnClick", function(self) if NS.Services then NS.Services.ShowMenu(self) end end)
@@ -271,7 +271,11 @@ local function create()
   local more = hoverButton(head, "More", 28, DIM, "dots")
   more:SetPoint("RIGHT", where, "LEFT", -4, 0)
   more:SetScript("OnClick", function(self) if NS.Menus then NS.Menus.Main(self) end end)
-  frame.buttons = { close, guides, where, more }
+  local reload = hoverButton(head, "Reload UI", 22, DIM, "reload")
+  reload:SetPoint("RIGHT", more, "LEFT", -4, 0)
+  reload:SetScript("OnClick", function() NS.Reload() end)
+  reload.tip = { "Reload UI", "Reload the interface (same as /reload)." }
+  frame.buttons = { close, guides, where, more, reload }
   -- keep the header buttons above the "pick a guide" area so they always take the click
   for _, b in ipairs(frame.buttons) do
     b:SetFrameLevel(math.max(b:GetFrameLevel(), (frame.pickGuide and frame.pickGuide:GetFrameLevel() or 0) + 3))

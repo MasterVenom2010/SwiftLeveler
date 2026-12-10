@@ -339,7 +339,7 @@ function UI.UserPickedLook()
         StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK = StaticPopupDialogs.SWIFTLEVELER_RELOAD_LOOK or {
           text = "Swift Leveler will use your own skin, colours and opacity instead of EllesmereUI's look.\n\nReload the interface now to switch?",
           button1 = RELOADUI or "Reload", button2 = LATER or "Later",
-          OnAccept = function() ReloadUI() end,
+          OnAccept = function() NS.Reload() end,
           timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
         }
         StaticPopup_Show("SWIFTLEVELER_RELOAD_LOOK")
@@ -441,7 +441,7 @@ function UI.Create()
       print("|cff33ccffSwift Leveler:|r Can't reload in combat. Try again once the fight is over.")
       return
     end
-    ReloadUI()
+    NS.Reload()
   end)
   reload.tip = { "Reload the UI", "Same as typing /reload." }
   dungeonsBtn:SetScript("OnClick", function() if NS.Hub then NS.Hub.Toggle() else NS.Dungeons.Toggle() end end)
