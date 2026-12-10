@@ -232,6 +232,29 @@ function R.Hook()
   end
 end
 
+-- RestedXP stops working out its steps while its window is hidden. When Swift Leveler shows the
+-- guide instead, keep RestedXP running behind the scenes (its window stays hidden).
+local loading = false -- during a loading screen RestedXP rests on purpose
+local lw = CreateFrame("Frame")
+lw:RegisterEvent("PLAYER_LEAVING_WORLD")
+lw:RegisterEvent("PLAYER_ENTERING_WORLD")
+lw:SetScript("OnEvent", function(_, e)
+  if e == "PLAYER_LEAVING_WORLD" then loading = true
+  else C_Timer.After(3, function() loading = false end) end
+end)
+local function keepAwake()
+  if loading then return end
+  local a = rxp()
+  if not a or not a.isHidden then return end
+  if SwiftLevelerDB and SwiftLevelerDB.followRXP == false then return end
+  local prof = a.settings and a.settings.profile
+  if prof and prof.standbyMode and not prof.showEnabled then return end -- RestedXP switched off
+  if not (IsLoggedIn and IsLoggedIn()) then return end
+  a.isHidden = false
+end
+R.KeepAwake = keepAwake
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(0.5, function() pcall(keepAwake) end) end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("ADDON_LOADED")
