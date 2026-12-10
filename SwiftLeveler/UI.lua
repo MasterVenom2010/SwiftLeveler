@@ -103,6 +103,7 @@ end
 
 -- The headline for a step.
 local function stepTitle(s, questTitle)
+  if s.keepColors then return s.name or "" end
   if s.kind == "goto" then return s.name .. " entrance" end
   if s.kind == "zone" then return ("%s  (%d quests)"):format(s.name, s.count or 0) end
   if QUESTKIND[s.kind] then return questTitle(s) end

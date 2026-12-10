@@ -66,13 +66,16 @@ local QUESTTAG = { accept = "pickup", turnin = "turnin", complete = "do", collec
 local function cardOf(a, step, st, arrowEl)
   local P = NS.Planner
   local lines, kind, qid, spot = {}, nil, nil, nil
+  local anyKind, anyQid, openTag
   for _, el in ipairs(step.elements or {}) do
     local t = lineOf(a, el)
     if t then lines[#lines + 1] = t end
-    if not kind and el.tag and QUESTTAG[el.tag] and not el.completed then
-      kind = QUESTTAG[el.tag]
-      qid = el.questId or (el.questIds and el.questIds[1])
+    if el.tag and QUESTTAG[el.tag] then
+      local id = el.questId or (el.questIds and el.questIds[1])
+      if not anyKind then anyKind, anyQid = QUESTTAG[el.tag], id end
+      if not kind and not el.completed then kind, qid = QUESTTAG[el.tag], id end
     end
+    if not openTag and el.tag and KIND[el.tag] and not el.completed and not el.textOnly then openTag = KIND[el.tag] end
     if el.zone and el.x and el.y then
       -- the first spot not yet reached; a reached one (RestedXP ticks those off) still counts
       -- when it's the only one, so the step can still be shown on the map
@@ -80,15 +83,30 @@ local function cardOf(a, step, st, arrowEl)
       elseif not spot then spot = el end
     end
   end
+  kind, qid = kind or anyKind, qid or anyQid
   if #lines == 0 then return nil end
   local src = (arrowEl and arrowEl.step == step and arrowEl) or spot
   local pt = src and point(src.zone, src.x, src.y)
+  -- no spot in the step: where the quest is done, picked up or handed in (nearest to you)
+  if not pt and qid and P then
+    local fn = (kind == "pickup" and P.starterPoints) or (kind == "turnin" and P.finisherPoints) or P.objectivePoints
+    local ok, pts = pcall(fn, qid)
+    if ok and type(pts) == "table" then
+      local best, bd
+      for _, e in ipairs(pts) do
+        local q = e.pt or e
+        local d = (st.pos and P.dist and P.dist(st.pos, q)) or 0
+        if q and q.c and (not bd or d < bd) then best, bd = q, d end
+      end
+      pt = best
+    end
+  end
   local entry = qid and st.log and (P.LogEntry and P.LogEntry(st, qid) or st.log[qid]) or nil
   -- the card's title: the quest's name (short); under it every line of the step, word for word
   local plainFirst = lines[1]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", "")
   local name = (qid and questName(qid)) or plainFirst
   return {
-    kind = kind or (step.elements and step.elements[1] and KIND[step.elements[1].tag]) or "goto",
+    kind = kind or openTag or (step.elements and step.elements[1] and KIND[step.elements[1].tag]) or "goto",
     id = qid, name = name, title = name,
     action = table.concat(lines, "\n"), keepColors = true,
     target = pt and { pt = pt, label = "" } or nil, noTarget = not pt or nil,
@@ -128,6 +146,13 @@ function R.Steps(st)
       local c = cardOf(a, step, st, nil)
       -- a later step that repeats one already shown (same words) isn't listed twice
       if c and not shown[c.action] then c.later = true shown[c.action] = true out[#out + 1] = c end
+    end
+  end
+  -- a step with no spot of its own (travel somewhere, talk) points where the step after it is
+  for i = #out - 1, 1, -1 do
+    local c, nx = out[i], out[i + 1]
+    if not c.target and nx.target then
+      c.target, c.noTarget, c.dist = { pt = nx.target.pt, label = "" }, nil, nx.dist
     end
   end
   if #out == 0 then out[1] = { kind = "goto", name = "Follow your RestedXP guide", noTarget = true } end
