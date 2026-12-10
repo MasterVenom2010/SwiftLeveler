@@ -45,8 +45,15 @@ end
 
 -- An element's line exactly as RestedXP's window shows it (its colours, icons and NPC names).
 local function lineOf(a, el)
-  local t = el.text
-  if type(t) ~= "string" or t == "" or t == " " then return nil end
+  if el.hideTooltip then return nil end
+  local t = el.tooltipText
+  if type(t) ~= "string" or t == "" then
+    t = el.text
+    if type(t) ~= "string" or t == "" or t == " " then return nil end
+    local icon = el.icon or (type(a.icons) == "table" and a.icons[el.tag]) or ""
+    if type(icon) ~= "string" then icon = "" end
+    t = icon .. t
+  end
   if a.ReplaceNpcIds then local ok, r = pcall(a.ReplaceNpcIds, t, el) if ok and type(r) == "string" then t = r end end
   if el.tag and not el.textOnly and el.completed then t = "|cff33ff66" .. t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
   return t
@@ -82,7 +89,7 @@ local function cardOf(a, step, st, arrowEl)
     target = pt and { pt = pt, label = "" } or nil, noTarget = not pt or nil,
     dist = pt and st.pos and P.dist(st.pos, pt) or nil,
     open = entry and entry.open or nil,
-    rxpStep = step.index,
+    rxpStep = step.index, lines = lines,
   }
 end
 

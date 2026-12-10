@@ -177,6 +177,14 @@ local function smallCard(parent)
   f.title:SetPoint("BOTTOMLEFT", 14, 7)
   f.title:SetPoint("RIGHT", f.dist, "LEFT", -6, 0)
   f.title:SetWordWrap(false)
+  -- a RestedXP step: every line of it under the title, in its colours
+  f.body = font(f, "GameFontHighlightSmall", 11, { 1, 1, 1, 0.9 })
+  f.body:SetPoint("TOPLEFT", f.kind, "BOTTOMLEFT", 0, -20)
+  f.body:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+  f.body:SetJustifyH("LEFT")
+  f.body:SetWordWrap(true)
+  f.body:Hide()
+  f.h = SMALL_H
   return f
 end
 
@@ -369,7 +377,7 @@ local function create()
   frame.now:SetScript("OnLeave", function(self) self:ResetPanel() GameTooltip_Hide() end)
 
   frame.next = {}
-  for i = 1, 3 do
+  for i = 1, 5 do
     local n = smallCard(frame)
     n:SetScript("OnClick", function(self)
       if self.u and self.u.id then NS.Core.Focus(self.u.id) end
@@ -631,7 +639,8 @@ function C.Refresh()
     now.best.wanted = info.showBest == true
     frame.upcoming = {}
     if not SwiftLevelerDB.compact then
-      for i = 1, math.min(nextCount(), #(info.upcoming or {})) do frame.upcoming[i] = info.upcoming[i] end
+      local cap = info.keepColors and 5 or math.min(3, nextCount())
+      for i = 1, math.min(cap, #(info.upcoming or {})) do frame.upcoming[i] = info.upcoming[i] end
     end
   end
   for _, n in ipairs(frame.next) do n.u = nil end
@@ -643,6 +652,27 @@ function C.Refresh()
       n.kind:SetText(hexOf(u.col) .. u.kind .. "|r")
       n.title:SetText(u.title or plain(u.name))
       n.dist:SetText(u.dist or "")
+      n.title:ClearAllPoints()
+      if u.lines and #u.lines > 0 then
+        -- RestedXP: title under the kind, then all of the step's lines
+        n.title:SetPoint("TOPLEFT", n.kind, "BOTTOMLEFT", 0, -3)
+        n.title:SetPoint("RIGHT", n.dist, "LEFT", -6, 0)
+        n.body:SetText(table.concat(u.lines, "\n"))
+        n.body:Show()
+        local bh = n.body:GetStringHeight() or 0
+        if bh < 1 then bh = 13 * #u.lines end
+        n.h = math.max(SMALL_H, 7 + 11 + 3 + 15 + 2 + bh + 8)
+        n.dist:ClearAllPoints()
+        n.dist:SetPoint("TOPRIGHT", -12, -7)
+      else
+        n.title:SetPoint("BOTTOMLEFT", 14, 7)
+        n.title:SetPoint("RIGHT", n.dist, "LEFT", -6, 0)
+        n.body:Hide()
+        n.h = SMALL_H
+        n.dist:ClearAllPoints()
+        n.dist:SetPoint("BOTTOMRIGHT", -12, 8)
+      end
+      n:SetHeight(n.h)
     end
   end
 
@@ -822,11 +852,12 @@ function update(self, dt)
     if n.u then
       n:Show()
       n:ClearAllPoints()
-      n:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + (1 - sw) * (SMALL_H + GAP)))
+      local nh = n.h or SMALL_H
+      n:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + (1 - sw) * (nh + GAP)))
       n:SetAlpha(((i == nUp) and sw or 1))
-      n.fade = 1 - (i - 1) * 0.18
+      n.fade = 1 - (i - 1) * (n.u.lines and 0.08 or 0.18)
       n:ResetPanel()
-      y = y + SMALL_H + GAP
+      y = y + nh + GAP
     else
       n:Hide()
     end

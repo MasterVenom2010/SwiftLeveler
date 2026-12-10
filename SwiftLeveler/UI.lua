@@ -1091,14 +1091,15 @@ function UI.Update()
     local up, seen = {}, {}
     for i = 2, #steps do
       local s = steps[i]
-      local key = s.kind .. (s.id or s.name or "")
+      local key = s.rxpStep and ("rxp" .. s.rxpStep) or (s.kind .. (s.id or s.name or ""))
       if not seen[key] then
         seen[key] = true
         local kc = KINDCOL[s.kind] or DIM
-        up[#up + 1] = { kind = UI.L(KINDTXT[s.kind] or s.kind), col = kc, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
+        up[#up + 1] = { kind = UI.L(KINDTXT[s.kind] or s.kind) .. (s.rxpStep and ("  ·  Step " .. s.rxpStep) or ""), col = kc,
+          lines = s.keepColors and s.lines or nil, later = s.later, name = stepTitle(s, questTitle) .. (s.danger and " |cffff5544!|r" or ""),
           title = stepTitle(s, function(x) return x.name or "" end), id = s.id, key = key, dist = s.dist and fmtDist(s.dist) or "",
           right = (s.xp and (fmtXP(s.xp) .. "  ") or "") .. (s.dist and fmtDist(s.dist) or "") }
-        if #up >= 3 then break end
+        if #up >= (cur.keepColors and 5 or 3) then break end
       end
     end
     local objLines = (cur.kind == "do" and cur.id and st.log[cur.id] and not st.log[cur.id].complete) and UI.ObjectiveLines(cur.id) or {}
@@ -1125,7 +1126,7 @@ function UI.Update()
     end
     UI.cardInfo = {
       help = help,
-      mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind), col = col, kindKey = cur.kind,
+      mode = frame.mode:GetText() or "", kind = UI.L(KINDTXT[cur.kind] or cur.kind) .. (cur.rxpStep and ("  ·  Step " .. cur.rxpStep) or ""), col = col, kindKey = cur.kind,
       key = cur.kind .. (cur.id or cur.name or ""), id = cur.id, level = cur.id and NS.Planner.QuestLevel(cur.id),
       title = stepTitle(cur, function(x) return x.name or "" end), label = cur.target and cur.target.label,
       dist = cur.dist and fmtDist(cur.dist) or nil, zone = cur.target and cur.target.pt and C_Map.GetMapInfo(cur.target.pt.m) and C_Map.GetMapInfo(cur.target.pt.m).name,
