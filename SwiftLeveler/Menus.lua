@@ -133,6 +133,36 @@ function M.HandInTrip(ready)
   NS.Core.msg(("Handing in %d finished quest%s at %d stop%s, then back to your guide."):format(#ready, #ready == 1 and "" or "s", #order, #order == 1 and "" or "s"))
 end
 
+-- Keeps a hand-in trip nearest-first from where you are now (called on every replan).
+function M.ReorderTrip(pos)
+  local cp = SwiftLevelerCharDB.point
+  if not (cp and cp.goal and cp.goal.type == "handin") then return end
+  local P, G = NS.Planner, NS.Goals
+  local all = { { pt = cp.pt, label = cp.label, goal = cp.goal } }
+  for _, q in ipairs(cp.queue or {}) do all[#all + 1] = q end
+  local keep = {}
+  for _, s in ipairs(all) do
+    local done = G and s.goal and G.Check(s.goal)
+    if not done then keep[#keep + 1] = s end
+  end
+  if #keep == 0 then return end -- the normal "done" path finishes the trip
+  local bi, bd = 1, math.huge
+  for i, s in ipairs(keep) do
+    local d = pos and P.dist(pos, s.pt) or nil
+    if not d then d = 1e9 + i end
+    if d < bd then bi, bd = i, d end
+  end
+  local first = table.remove(keep, bi)
+  local function dd(s) return (pos and P.dist(pos, s.pt)) or 1e9 end
+  table.sort(keep, function(a, b) return dd(a) < dd(b) end)
+  local same = first.label == cp.label and #keep == #(cp.queue or {})
+  if same then for i, s in ipairs(keep) do if cp.queue[i].label ~= s.label then same = false break end end end
+  if same then return end
+  local newFirst = first.label ~= cp.label
+  cp.pt, cp.label, cp.goal, cp.queue = first.pt, first.label, first.goal, keep
+  if newFirst then NS.Core.current = nil end
+end
+
 -- The ··· menu.
 function M.Main(anchor, where)
   local cdb = SwiftLevelerCharDB

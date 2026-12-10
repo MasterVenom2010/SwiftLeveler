@@ -411,6 +411,11 @@ function Core.Replan(force)
     return
   end
   -- A place picked in Lookup or Rares: go there, then back to the route.
+  -- a hand-in trip: always go to the nearest stop from where you are now, and drop stops
+  -- whose quests are already handed in (you may have walked past one on the way)
+  if cdb.point and not cdb.dungeon and cdb.point.goal and cdb.point.goal.type == "handin" and NS.Menus and NS.Menus.ReorderTrip then
+    pcall(NS.Menus.ReorderTrip, state.pos)
+  end
   if cdb.point and not cdb.dungeon then
     local pt = cdb.point.pt
     local d = P.dist(state.pos, pt)
