@@ -1280,6 +1280,9 @@ end
 -- path or zone pass, or `to` itself.
 function W.Steer(to)
   if not to or SwiftLevelerDB.usePaths == false then return to end
+  -- following a RestedXP guide: point straight at RestedXP's spot, as its own arrow does
+  -- (old learned paths and zone passes sent the arrow off in another direction)
+  if NS.RXP and NS.RXP.On() then return to end
   local from = (NS.Core.LivePos and NS.Core.LivePos() or NS.Core.state.pos)
   if not from or from.c ~= to.c then return to end
   local straight = dist(from, to)
