@@ -1006,6 +1006,15 @@ function Core.TogglePause(on)
 end
 Core.DEFAULTS = defaults
 
+-- Stop a trip (hand-ins, a picked place) and go back to the guide.
+function Core.BackToGuide()
+  if not SwiftLevelerCharDB.point then msg("You're already on your guide.") return end
+  SwiftLevelerCharDB.point = nil
+  Core.current = nil
+  Core.Replan(true)
+  msg("Back to your guide.")
+end
+
 local function isIgnored(id) return id and SwiftLevelerCharDB.ignored[id] end
 
 -- Auto accept only takes quests that are on the guide: the ones the planner picked for the
@@ -1415,6 +1424,8 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "" then
     SwiftLevelerCharDB.hidden = not SwiftLevelerCharDB.hidden
     NS.UI.ApplyVisibility()
+  elseif cmd == "back" then
+    Core.BackToGuide()
   elseif cmd == "skip" then
     Core.SkipCurrent()
   elseif cmd == "best" then

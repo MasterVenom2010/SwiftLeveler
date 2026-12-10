@@ -177,6 +177,10 @@ function M.Main(anchor, where)
   local drop = NS.Plus and NS.Plus.LowValueCount and NS.Plus.LowValueCount() or 0
   add({ text = drop > 0 and (NS.Style.T("Clean up quest log (%d)")):format(drop) or "Quest log is clean", icon = "trash", disabled = drop == 0,
     onClick = function() NS.Plus.CheckDrops(true) end })
+  if SwiftLevelerCharDB.point then
+    add({ text = "Back to your guide", icon = "chevron-left", tip = "Stops this trip (hand-ins, a place you picked) and goes back to the guide.",
+      onClick = function() NS.Core.BackToGuide() end })
+  end
   add({ text = "Skip this step", icon = "skip", disabled = not NS.Core.current, onClick = function() NS.Core.SkipCurrent() end })
   add({ text = "Pause the guide", icon = "pause", checked = cdb.paused == true, tip = "No line, arrow or quest automation until you go on.", onClick = function() NS.Core.TogglePause() end })
   add({ divider = true })
