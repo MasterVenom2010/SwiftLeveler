@@ -109,9 +109,10 @@ function R.Steps(st)
       return (x.index or 0) < (y.index or 0)
     end)
   end
+  local shown = {}
   for _, step in ipairs(active) do
     local c = cardOf(a, step, st, arrowEl)
-    if c then out[#out + 1] = c end
+    if c then out[#out + 1] = c shown[c.action] = true end
   end
   local steps = a.currentGuide.steps or {}
   local cur = tonumber(RXPCData and RXPCData.currentStep) or 1
@@ -120,11 +121,33 @@ function R.Steps(st)
     local step = steps[i]
     if step and not step.active then
       local c = cardOf(a, step, st, nil)
-      if c then c.later = true out[#out + 1] = c end
+      -- a later step that repeats one already shown (same words) isn't listed twice
+      if c and not shown[c.action] then c.later = true shown[c.action] = true out[#out + 1] = c end
     end
   end
   if #out == 0 then out[1] = { kind = "goto", name = "Follow your RestedXP guide", noTarget = true } end
   return out
+end
+
+-- Skip: ticks every box of the step, as clicking them in RestedXP's window does,
+-- so RestedXP moves on by itself.
+function R.Skip(index)
+  local a = rxp()
+  if not a then return false end
+  local step
+  for _, s in ipairs(a.RXPFrame.activeSteps) do if s.index == index then step = s break end end
+  step = step or (a.currentGuide.steps and a.currentGuide.steps[index])
+  if not step then return false end
+  for _, el in ipairs(step.elements or {}) do
+    if not el.textOnly then
+      if type(a.SetElementComplete) == "function" then pcall(a.SetElementComplete, el)
+      else el.completed, el.skip = true, true end
+    end
+  end
+  step.completed = true
+  a.updateSteps = true
+  if type(a.UpdateStepCompletion) == "function" then pcall(a.UpdateStepCompletion) end
+  return true
 end
 
 -- "RestedXP · Durotar 1-6": the guide's own name.

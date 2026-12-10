@@ -775,7 +775,7 @@ function update(self, dt)
   for _, b in ipairs(self.buttons) do
     local a = self.hover
     if b == self.now.best and not b.wanted then a = 0 end
-    if self.rxpOnly and (b == self.now.best or b == self.now.skip) then a = 0 end
+    if self.rxpOnly and b == self.now.best then a = 0 end
     b:SetAlpha(a)
     b:SetShown(a > 0.05)
   end

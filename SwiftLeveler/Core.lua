@@ -921,6 +921,14 @@ end
 function Core.SkipCurrent()
   local cur = Core.current
   if not cur then msg("Nothing to skip.") return end
+  -- following a RestedXP guide: tick off its step there, RestedXP moves on
+  if cur.rxpStep and NS.RXP and NS.RXP.On() then
+    local ok = NS.RXP.Skip(cur.rxpStep)
+    Core.current = nil
+    Core.Replan(true)
+    if ok then msg("Skipped this step.") end
+    return
+  end
   -- following the guide engine: skip its step, as Polestar's Skip does
   if cur.engineStep and NS.EngineBridge and NS.EngineBridge.On() then
     local Eng = SwiftLevelerEngineNS.Engine
