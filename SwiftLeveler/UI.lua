@@ -133,7 +133,7 @@ local function whereText(s)
   local map = s.target.pt and C_Map.GetMapInfo(s.target.pt.m)
   local parts = {}
   if t and t ~= "" then parts[#parts + 1] = t end
-  if map and map.name then
+  if map and map.name and s.target.pt.mx and s.target.pt.my then
     parts[#parts + 1] = ("%s %.0f, %.0f"):format(map.name, s.target.pt.mx * 100, s.target.pt.my * 100)
   end
   return table.concat(parts, "  ·  ")

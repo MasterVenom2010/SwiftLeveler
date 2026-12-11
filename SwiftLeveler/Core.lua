@@ -608,7 +608,10 @@ function Core.Replan(force)
       table.insert(steps, sp.soft and math.min(2, #steps + 1) or 1, sp)
     end
   end
-  local tr = (GetTime() > (Core.noTravelUntil or 0)) and travelStep(steps[1]) or nil
+  -- a skipped flight or hearth only stays off for the trip it was for (5 minutes)
+  local skipKey = steps[1] and ((steps[1].rxpStep and ("rxp" .. steps[1].rxpStep)) or (steps[1].kind .. (steps[1].id or steps[1].name or "")))
+  local travelOff = GetTime() < (Core.noTravelUntil or 0) and Core.noTravelFor == skipKey
+  local tr = (not travelOff) and travelStep(steps[1]) or nil
   if tr then table.insert(steps, 1, tr) end
   Core.steps = steps
   if NS.Plus then NS.Plus.Want(steps) end
@@ -975,7 +978,10 @@ function Core.SkipCurrent()
     if cur.kind == "talent" then Core.noTalentUntil = GetTime() + 600
     elseif cur.kind == "train" then SwiftLevelerCharDB.trainedLevel = UnitLevel("player")
     elseif cur.kind == "repair" then SwiftLevelerDB.repairReminder = false msg("Repair reminders off. Turn them back on in settings.")
-    elseif cur.kind == "fly" or cur.kind == "hearth" then Core.noTravelUntil = GetTime() + 300
+    elseif cur.kind == "fly" or cur.kind == "hearth" or cur.kind == "boat" then
+      Core.noTravelUntil = GetTime() + 300
+      local a = cur.after
+      Core.noTravelFor = a and ((a.rxpStep and ("rxp" .. a.rxpStep)) or (a.kind .. (a.id or a.name or ""))) or nil
     elseif cur.kind == "zone" then state.suggestZonesOff = true end
     Core.current = nil
     Core.Replan(true)
@@ -1435,6 +1441,26 @@ SlashCmdList.SWIFTLEVELER = function(input)
   elseif cmd == "" then
     SwiftLevelerCharDB.hidden = not SwiftLevelerCharDB.hidden
     NS.UI.ApplyVisibility()
+  elseif cmd == "travel" then
+    -- why a flight, boat or hearth is (or isn't) offered for the step you're on
+    local s = Core.current and (Core.current.after or Core.current)
+    local pos = state.pos
+    local fl = 0
+    for _ in pairs(SwiftLevelerCharDB.flights or {}) do fl = fl + 1 end
+    msg(("Flight paths known: %d. Flights %s, hearth %s."):format(fl, SwiftLevelerDB.useFlights ~= false and "on" or "off",
+      SwiftLevelerDB.useHearth ~= false and "on" or "off"))
+    if not pos then msg("Can't read where you are right now.") return end
+    if not (s and s.target and s.target.pt) then msg("This step has no spot to travel to.") return end
+    if NS.Travel.ResetCache then NS.Travel.ResetCache() end
+    local secs, mode, info = NS.Travel.Best(pos, s.target.pt, state.speed)
+    local walk = NS.Travel.dist(pos, s.target.pt)
+    msg(("To %s: walking %s, best: %s (%s)."):format(s.name or "the step",
+      walk and ("%d yd, about %d min"):format(walk, math.ceil(walk / state.speed / 60)) or "another continent",
+      mode or "?", secs and secs < math.huge and ("about %d min"):format(math.ceil(secs / 60)) or "no way found"))
+    if info and info.fromName then msg(("Via %s to %s."):format(info.fromName, info.toName or "?")) end
+    if GetTime() < (Core.noTravelUntil or 0) then
+      msg(("A skipped trip is off for %d s more (only for that step)."):format(math.ceil((Core.noTravelUntil or 0) - GetTime())))
+    end
   elseif cmd == "back" then
     Core.BackToGuide()
   elseif cmd == "skip" then

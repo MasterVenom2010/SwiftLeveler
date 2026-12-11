@@ -161,6 +161,7 @@ end
 ---------------------------------------------------------------------------------------------
 
 local cache = { key = nil, time = 0, nodes = nil }
+function T.ResetCache() cache.key = nil end
 
 local function buildGraph(from, speed)
   if not transportNodes then buildStatic() end
@@ -293,7 +294,7 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
   if not SwiftLevelerCharDB then return end
   if event == "TAXIMAP_OPENED" then
     local n = T.RecordTaxiMap()
-    if n and n > 0 then NS.Core.Replan(true) end
+    if n and n > 0 then T.ResetCache() NS.Core.Replan(true) end
   elseif event == "HEARTHSTONE_BOUND" or event == "CONFIRM_BINDER" then
     C_Timer.After(1, T.SetHomeHere)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
