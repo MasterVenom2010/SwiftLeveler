@@ -1529,8 +1529,7 @@ function G.Update(elapsedTotal)
   if not why and taxi then why = "you're on a flight (it comes back when you land)" end
   if why then G.reason = why hideAll() return end
   if not frame then create() end
-  -- Alt+Z (UI hidden) hides the line too.
-  if not UIParent:IsShown() then G.reason = "the interface is hidden (Alt+Z)" hideAll() return end
+  -- Alt+Z (UI hidden) keeps the wisp and line: they live on the 3D view, not the interface.
   -- Looking around with the left mouse button turns only the camera, and the game doesn't tell
   -- addons which way it points: the line would turn with it. It steps aside from the moment you
   -- drag until the camera is behind you again (you turn with the right button, or walk on a few
