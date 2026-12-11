@@ -63,6 +63,7 @@ MapPins.lua
 MapClick.lua
 GroundLine.lua
 Dungeons.lua
+DungeonBrief.lua
 Travel.lua
 Heights.lua
 Paths.lua

@@ -13,6 +13,8 @@ local OPTIONS = {
   { head = "Quests" },
   { key = "autoAccept", text = "Auto accept worthy quests", tip = "Hold Shift when talking to stop it." },
   { key = "autoTurnIn", text = "Auto turn in quests" },
+  { key = "dungeonBrief", text = "Dungeon quest briefing", new = true,
+    tip = "Inside a dungeon, a bright panel shows what your quests need there: monsters and bosses to kill, what to loot and who drops it, what to pick up. A banner flashes on the way in." },
   { key = "turnInAll", text = "Hand in every finished quest", new = true,
     tip = "Talking to someone you can hand finished quests to hands them all in, not just the guide's. Works with a RestedXP guide too. Hold Shift to stop it." },
   { key = "autoReward", text = "Auto pick the best reward", tip = "Takes an upgrade for your class, or the one that sells for the most." },
@@ -218,7 +220,7 @@ local GROUPS = {
 }
 local SIMPLE = {
   basics = { { "Guide", { "followRXP", "guide", "lineStyle", "wispDistance", "arrowScale" } },
-    { "Quests", { "autoAccept", "autoTurnIn", "turnInAll", "autoReward", "skipGossip" } },
+    { "Quests", { "autoAccept", "autoTurnIn", "turnInAll", "autoReward", "skipGossip", "dungeonBrief" } },
     { "Travel and vendors", { "useFlights", "useHearth", "sellJunk", "autoRepair" } } },
   cards = { { "Window", { "scale", "cardOpacity", "accent", "locked", "minimapButton" } },
     { "On screen", { "markers", "mapPins", "objectiveBeacons" } } },

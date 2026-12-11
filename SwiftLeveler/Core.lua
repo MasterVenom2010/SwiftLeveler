@@ -11,6 +11,7 @@ local defaults = {
   autoAccept = true,
   autoTurnIn = true,
   turnInAll = true,
+  dungeonBrief = true,
   skipElite = true,
   worthyOnly = true,
   minXPPct = 4,
@@ -397,7 +398,8 @@ function Core.Replan(force)
   state.pos = Core.PlayerPoint()
   -- Inside a dungeon: its quests and objectives take over until you leave (also when the game
   -- gives no position in there).
-  if not engineOn and Core.PlanDungeonInside() then return end
+  -- (also while following RestedXP or the guide engine: inside, the dungeon's quests come first)
+  if Core.PlanDungeonInside() then return end
   if not state.pos then
     Core.steps = {}
     NS.UI.Update()
@@ -1611,8 +1613,11 @@ SlashCmdList.SWIFTLEVELER = function(input)
       b and "made" or "missing", tostring(b and b:IsVisible()), tostring(bx and floor(bx)), tostring(by and floor(by)),
       tostring(mx and floor(mx)), tostring(my and floor(my)), tostring(floor(Minimap:GetWidth() or 0)),
       tostring(GetMinimapShape and GetMinimapShape())))
-  elseif cmd == "dungeons" or cmd == "dungeon" or cmd == "d" then
+  elseif cmd == "dungeons" or cmd == "d" then
     NS.Hub.Toggle("dungeons")
+  elseif cmd == "dungeon" or cmd == "brief" then
+    -- inside a dungeon: the quest briefing; outside: the dungeons list
+    if IsInInstance() and NS.DungeonBrief then NS.DungeonBrief.Toggle() else NS.Hub.Toggle("dungeons") end
   elseif cmd == "unskip" then
     wipe(SwiftLevelerCharDB.ignored)
     if SwiftLevelerCharDB.notOffered then wipe(SwiftLevelerCharDB.notOffered) end
