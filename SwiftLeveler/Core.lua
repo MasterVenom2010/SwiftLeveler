@@ -229,9 +229,58 @@ local function readPlayer()
 end
 
 -- Before a far trip: take a flight path or use the Hearthstone when that is faster.
+-- The flight (or boat) we last chose, kept steady: re-planning every few seconds must not
+-- flip the card between flying and walking (or between two flight masters) as you move.
+local lastTravel
+local function travelKey(step)
+  return (step.rxpStep and ("rxp" .. step.rxpStep)) or (step.kind .. (step.id or step.name or ""))
+end
+
+local travelStepCore
 local function travelStep(step)
   if not NS.Travel or not step or not step.target or not state.pos then return nil end
-  if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) then return nil end
+  if UnitOnTaxi and NS.Open(UnitOnTaxi("player")) then lastTravel = nil return nil end
+  local key = travelKey(step)
+  local fresh = travelStepCore(step)
+  local now = GetTime()
+  if fresh then
+    -- a new choice for this step only replaces the kept one if it's a different kind of trip
+    -- that's clearly decided (seen twice in a row)
+    if lastTravel and lastTravel.key == key and lastTravel.step.kind == fresh.kind and lastTravel.step.name == fresh.name then
+      lastTravel.t, lastTravel.at, lastTravel.pending = now, state.pos, nil
+      lastTravel.step.note = fresh.note
+      lastTravel.step.after = step
+      return lastTravel.step
+    end
+    if fresh.kind == "fly" or fresh.kind == "boat" then
+      if lastTravel and lastTravel.key == key and (lastTravel.step.kind == "fly" or lastTravel.step.kind == "boat")
+        and not (lastTravel.pending == fresh.name) then
+        lastTravel.pending = fresh.name -- different flight master: wait for the next re-plan to confirm
+        lastTravel.step.after = step
+        return lastTravel.step
+      end
+      lastTravel = { key = key, step = fresh, t = now, at = state.pos }
+    else
+      lastTravel = nil
+    end
+    return fresh
+  end
+  -- walking came out best this time: keep a kept flight for up to 45 s while you head for its
+  -- flight master, unless you jumped (hearth, teleport) or the guide moved on
+  if lastTravel and lastTravel.key == key and now - lastTravel.t < 45
+    and (lastTravel.step.kind == "fly" or lastTravel.step.kind == "boat") then
+    -- a jump much farther than you could run means a hearth or teleport: drop it
+    local moved = lastTravel.at and NS.Planner.dist(lastTravel.at, state.pos)
+    if moved and moved < (now - lastTravel.t) * 15 + 150 then
+      lastTravel.step.after = step
+      return lastTravel.step
+    end
+  end
+  lastTravel = nil
+  return nil
+end
+
+function travelStepCore(step)
   local secs, mode, info = NS.Travel.Best(state.pos, step.target.pt, state.speed)
   local mins = math.ceil(secs / 60)
   if mode == "fly" then

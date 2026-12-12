@@ -599,9 +599,11 @@ function UI.Create()
   local elapsed = 0
   arrow:SetScript("OnUpdate", NS.Guard("arrow", function(self, e)
     elapsed = elapsed + e
-    if elapsed < 0.04 then return end
-    elapsed = 0
-    UI.UpdateArrow()
+    if elapsed >= 0.04 then
+      elapsed = 0
+      UI.UpdateArrow()
+    end
+    UI.ArrowAnimate(e)
   end, 1.5))
 
   placeFrames()
@@ -1411,16 +1413,30 @@ function UI.ArrowTurn(a, r, g, b)
   if not arrow or not arrow.sheet then return end
   if not a then
     arrow.sheet:SetAlpha(0.35) arrow.sheet2:SetAlpha(0) arrow.spec:SetAlpha(0.2) arrow.spec2:SetAlpha(0)
+    arrow.wantA = nil
     return
   end
   arrow.sheet:SetAlpha(1) arrow.spec:SetAlpha(1) arrow.sheet2:SetAlpha(1) arrow.spec2:SetAlpha(1)
-  -- ease toward the heading so it turns smoothly
-  if shownA then
-    local diff = (a - shownA + math.pi) % (2 * math.pi) - math.pi
-    shownA = shownA + diff * 0.35
-  else
-    shownA = a
-  end
+  -- the heading to turn to; UI.ArrowAnimate turns the arrow there a little every frame
+  arrow.wantA, arrow.r, arrow.g, arrow.b = a, r, g, b
+  if not shownA then shownA = a end
+  UI.ArrowDraw()
+end
+
+-- Every frame: ease the shown heading toward the wanted one (by time, so the turn is just as
+-- smooth at 30 or 240 frames a second), then draw it.
+function UI.ArrowAnimate(dt)
+  if not arrow or not arrow.wantA or not shownA then return end
+  local diff = (arrow.wantA - shownA + math.pi) % (2 * math.pi) - math.pi
+  if math.abs(diff) < 0.001 then return end
+  local k = 1 - math.exp(-(dt or 0.016) * 12)
+  shownA = shownA + diff * k
+  UI.ArrowDraw()
+end
+
+function UI.ArrowDraw()
+  if not arrow or not shownA then return end
+  local r, g, b = arrow.r or 1, arrow.g or 0.82, arrow.b or 0.2
   local u = (shownA % (2 * math.pi)) / STEP
   local f = math.floor(u + 0.5)
   local s = u - f
