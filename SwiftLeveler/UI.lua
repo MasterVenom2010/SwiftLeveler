@@ -768,10 +768,31 @@ do
   end)
 end
 
+-- The window holds a secure button (quest items), which makes it protected:
+-- the game blocks showing or hiding it in combat. So in combat we wait and
+-- apply the change as soon as combat ends.
+local pendingVisibility = false
+do
+  local regen = CreateFrame("Frame")
+  regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+  regen:SetScript("OnEvent", function()
+    if pendingVisibility and frame then
+      pendingVisibility = false
+      pcall(UI.ApplyVisibility)
+    end
+  end)
+end
+
 function UI.ApplyVisibility()
   local hidden = SwiftLevelerCharDB.hidden
   local cards = NS.Cards and NS.Cards.On()
-  frame:SetShown(not hidden and not cards)
+  local wantShown = not hidden and not cards
+  if InCombatLockdown() and frame:IsProtected() then
+    if frame:IsShown() ~= wantShown then pendingVisibility = true end
+  else
+    pendingVisibility = false
+    frame:SetShown(wantShown)
+  end
   if NS.Cards and NS.Cards.Visibility then NS.Cards.Visibility(hidden) end
   local cur = NS.Core.current
   local fp = NS.GroundLine and NS.GroundLine.firstPerson and SwiftLevelerDB.guide ~= "arrow"

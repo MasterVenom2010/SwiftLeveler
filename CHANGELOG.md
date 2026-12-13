@@ -17,6 +17,7 @@
 - Your last session's summary at login and on the Home page: time, XP, XP an hour, quests, levels and your best zone.
 
 ### Never in the way
+- No more "blocked action" error when the guide window shows or hides during a fight: it now waits until combat ends.
 - Every per-frame job runs safely: an error is noted once (and kept for /sl report) instead of flooding the screen, and a job that takes too long each frame backs off on its own.
 - Values the game hides in combat no longer cause errors anywhere.
 - /sl check (or About > Check my setup) checks quest data, maps, walking maps, your race's route, errors, frame times and clashes with other addons. It also runs quietly at login and only speaks up about a problem.
