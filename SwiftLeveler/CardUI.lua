@@ -609,10 +609,10 @@ end
 
 -- Fill everything in from the main window's latest update.
 function C.Refresh()
-  if not C.On() then if frame then frame:Hide() end return end
+  if not C.On() then if frame then NS.SetShownSafe(frame, false) end return end
   if not frame then create() end
-  if SwiftLevelerCharDB and SwiftLevelerCharDB.hidden then frame:Hide() return end
-  frame:Show()
+  if SwiftLevelerCharDB and SwiftLevelerCharDB.hidden then NS.SetShownSafe(frame, false) return end
+  NS.SetShownSafe(frame, true)
   local UI = NS.UI
   local info = UI.cardInfo
   local status = UI.statusText
@@ -954,7 +954,7 @@ function update(self, dt)
 end
 
 function C.Visibility(hidden)
-  if not C.On() or hidden then if frame then frame:Hide() end return end
+  if not C.On() or hidden then if frame then NS.SetShownSafe(frame, false) end return end
   C.Refresh()
 end
 
@@ -964,7 +964,7 @@ function C.Apply()
   if UI and UI.ApplyVisibility then UI.ApplyVisibility() end
   if NS.Tracker and NS.Tracker.Refresh then pcall(NS.Tracker.Refresh, true) end
   if NS.Extras and NS.Extras.AnchorItemButton then NS.Extras.AnchorItemButton() end
-  if C.On() then C.Refresh() elseif frame then frame:Hide() end
+  if C.On() then C.Refresh() elseif frame then NS.SetShownSafe(frame, false) end
 end
 
 function C.Frame() return frame end

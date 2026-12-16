@@ -804,7 +804,7 @@ end
 function UI.ApplyVisibility()
   local hidden = SwiftLevelerCharDB.hidden
   local cards = NS.Cards and NS.Cards.On()
-  frame:SetShown(not hidden and not cards)
+  NS.SetShownSafe(frame, not hidden and not cards)
   if NS.Cards and NS.Cards.Visibility then NS.Cards.Visibility(hidden) end
   local cur = NS.Core.current
   local fp = NS.GroundLine and NS.GroundLine.firstPerson and SwiftLevelerDB.guide ~= "arrow"

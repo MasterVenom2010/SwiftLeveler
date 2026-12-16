@@ -18,14 +18,25 @@ function NS.Reload()
 end
 -- Our windows have secure buttons (quest item, hearthstone) anchored to them, which makes
 -- the game lock their size during combat. Resize safely: during combat, keep the newest size
--- and apply it when the fight ends.
-local pendingSize = {}
+-- and apply it when the fight ends. Showing or hiding them is locked the same way.
+local pendingSize, pendingShown = {}, {}
 local sizeFrame = CreateFrame("Frame")
 sizeFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 sizeFrame:SetScript("OnEvent", function()
   for f, h in pairs(pendingSize) do pcall(f.SetHeight, f, h) end
   wipe(pendingSize)
+  for f, show in pairs(pendingShown) do pcall(f.SetShown, f, show) end
+  wipe(pendingShown)
 end)
+function NS.SetShownSafe(f, show)
+  show = show and true or false
+  if InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected() then
+    if f:IsShown() == show then pendingShown[f] = nil else pendingShown[f] = show end
+    return
+  end
+  pendingShown[f] = nil
+  f:SetShown(show)
+end
 function NS.SetHeightSafe(f, h)
   if InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected() then
     pendingSize[f] = h
